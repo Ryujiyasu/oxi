@@ -1,0 +1,40 @@
+{
+  "_schema": {
+    "description": "Shared state across oxi-1/2/3/4 worktrees. Updated at start and end of each loop iteration via sync rule in TASK.md.",
+    "fields": {
+      "target": "bottom-5 target doc + page (e.g., 'd77a p.9')",
+      "current_hypothesis": "short label for what's being investigated right now",
+      "status": "investigating | implementing | verifying | blocked | idle",
+      "blocked_on": "if status=blocked, what it's waiting for (e.g., 'oxi-4 LM0 formula')",
+      "updated": "ISO timestamp"
+    }
+  },
+  "oxi-1": {
+    "target": "0e7a p.2 (rank 1, 0.5767)",
+    "current_hypothesis": "",
+    "status": "idle",
+    "blocked_on": null,
+    "updated": "2026-04-18T00:00:00"
+  },
+  "oxi-2": {
+    "target": "b837 p.4 (rank 4, 0.6325)",
+    "current_hypothesis": "",
+    "status": "idle",
+    "blocked_on": "oxi-4 LM0 cell formula (may supersede b837 p.4 fix scope)",
+    "updated": "2026-04-18T00:00:00"
+  },
+  "oxi-3": {
+    "target": "d77a p.9 (rank 2, 0.6042)",
+    "current_hypothesis": "",
+    "status": "idle",
+    "blocked_on": null,
+    "updated": "2026-04-18T00:00:00"
+  },
+  "oxi-4": {
+    "target": "LM0 cell formula (gates b35 p.1 rank 3 + 683f p.2 rank 5)",
+    "current_hypothesis": "closed-form line_gap(size) + last_alloc(size) from font metrics",
+    "status": "investigating",
+    "blocked_on": null,
+    "updated": "2026-04-18T00:00:00"
+  }
+}
