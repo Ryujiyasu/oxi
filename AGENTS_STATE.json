@@ -18,12 +18,12 @@
     "updated": "2026-04-18T00:00:00"
   },
   "oxi-2": {
-    "target": "footnote area page-spill (unblocks oxi-4 charGrid fix 39ebdb9)",
-    "current_hypothesis": "Word splits long multi-line footnote bodies across pages; Oxi over-reserves full body height on reference page",
-    "status": "investigating",
+    "target": "VML shape tg catalog + font metrics asset building (Phase C pivot)",
+    "current_hypothesis": "systematic COM measurement of VML shape types and font metrics for long-term reference assets; no code changes in /loop per user directive",
+    "status": "pivoting",
     "blocked_on": null,
-    "unblocks": "oxi-4 charGrid fix 39ebdb9 (both fixes needed together for b837 bottom-5 gain)",
-    "updated": "2026-04-18T06:30:00"
+    "note": "Handed off to dedicated: 2ea81 line=exact +2pt bug (see RESEARCH_LOG). Ceased: yakumono investigation (already landed+reverted in main). Policy: /loop = COM measurement + memos only.",
+    "updated": "2026-04-18T07:00:00"
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
