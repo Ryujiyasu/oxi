@@ -17,11 +17,12 @@
     "updated": "2026-04-18T00:00:00"
   },
   "oxi-2": {
-    "target": "b837 p.4 (rank 4, 0.6325)",
-    "current_hypothesis": "",
-    "status": "idle",
-    "blocked_on": "oxi-4 LM0 cell formula (may supersede b837 p.4 fix scope)",
-    "updated": "2026-04-18T00:00:00"
+    "target": "footnote area page-spill (unblocks oxi-4 charGrid fix 39ebdb9)",
+    "current_hypothesis": "Word splits long multi-line footnote bodies across pages; Oxi over-reserves full body height on reference page",
+    "status": "investigating",
+    "blocked_on": null,
+    "unblocks": "oxi-4 charGrid fix 39ebdb9 (both fixes needed together for b837 bottom-5 gain)",
+    "updated": "2026-04-18T06:30:00"
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042)",
