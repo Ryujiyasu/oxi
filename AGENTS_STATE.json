@@ -10,20 +10,31 @@
     }
   },
   "oxi-1": {
-    "target": "0e7a p.2 (rank 1, 0.5767)",
-    "current_hypothesis": "",
-    "status": "idle",
+    "target": "session close (all 4 tasks complete, all bottom-5 diagnosed)",
+    "current_hypothesis": "Task #1 COMPLETE: line=exact boundary rule additively confirmed, 2ea81 rank 6 unblocked. Task #2: per-para Y measurement of 0e7a p.2 to locate any remaining drift source, or confirm layout-ceiling status per prior memos.",
+    "status": "measurement-complete-task4-4-crown",
     "blocked_on": null,
     "notice_from_oxi3": "RETRACTED 2026-04-18: earlier cSC+compat15 claim was subtractive artifact, now downgraded to measurement-reconciliation-needed.",
-    "updated": "2026-04-18T00:00:00"
+    "updated": "2026-04-18T10:30:00",
+    "task1_outcome": "FIRST successful additive-primary confirmation. line=exact boundary rule established via 5 scratch variants. Dedicated-session ready fix target: mod.rs paragraph cursor advance when prev lineRule=exact.",
+    "rules": "PURE MEASUREMENT MODE: no code changes, RESEARCH_LOG + memory + AGENTS_STATE updates only. Additive-primary for any hypothesis test.",
+    "task2_outcome": "0e7a p.2 layout ceiling CONFIRMED (median Δ=+0.00pt, 20 paragraphs aligned). Rank 1 NOT layout-improvable. Future sessions skip for layout work.",
+    "task3_outcome": "b837 footnote spill hypothesis DEFINITIVELY FALSIFIED. 42 fns measured (25 real + 17 additive), zero spill. oxi-2 unblocked to pivot to per-fn estimate over-count investigation.",
+    "task4_outcome": "b35 p.1 Class B drift CONFIRMED (+2.50pt body offset). Same root hypothesis as Task #1 line=exact rule. Completes bottom-5 measurement coverage: 1 ceiling + 3 drift-localized + 1 refutation + 1 rule.",
+    "session_summary": "4-crown: Task #1 positive (line=exact rule), Task #2 negative (0e7a ceiling), Task #3 refutation (fn spill), Task #4 drift-localized (b35 Class B). Methodology validation complete across 4 outcome types. Zero code changes, zero regression, bottom-5 floor unchanged."
   },
   "oxi-2": {
-    "target": "VML shape tg catalog + font metrics asset building (Phase C pivot)",
-    "current_hypothesis": "systematic COM measurement of VML shape types and font metrics for long-term reference assets; no code changes in /loop per user directive",
-    "status": "pivoting",
+    "target": "feat/comments-tracked-changes — Phase 1 inventory + measurement",
+    "current_hypothesis": "Phase C methodology (inventory → matrix → index) re-application to Comments + Tracked Changes domain; /loop = measurement + memo only, no code changes",
+    "status": "starting",
+    "mission": "Comments + Tracked Changes rendering preparation (new independent territory)",
     "blocked_on": null,
-    "note": "Handed off to dedicated: 2ea81 line=exact +2pt bug (see RESEARCH_LOG). Ceased: yakumono investigation (already landed+reverted in main). Policy: /loop = COM measurement + memos only.",
-    "updated": "2026-04-18T07:00:00"
+    "prior_session_notes": {
+      "footnote_spill": "REFUTED by oxi-1 Task #3 (see RESEARCH_LOG + project_b837_footnote_spill_FALSIFIED). Pivot target (mod.rs:631 per-fn over-count) handed off to dedicated session.",
+      "gdi_preset_blocker": "PresetShape handler only renders bracketPair — 2ea81/b35/b837 missing shape borders. Path A fix target for dedicated session.",
+      "line_exact_bug": "+2pt boundary bug handed off to dedicated session (oxi-1 additively confirmed 2026-04-18)."
+    },
+    "updated": "2026-04-18T11:00:00"
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
