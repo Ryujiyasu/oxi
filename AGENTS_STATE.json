@@ -10,23 +10,25 @@
     }
   },
   "oxi-1": {
-    "target": "Task #3: b837 footnote area Word 実測 (oxi-2 unblock)",
+    "target": "Awaiting next task or session close",
     "current_hypothesis": "Task #1 COMPLETE: line=exact boundary rule additively confirmed, 2ea81 rank 6 unblocked. Task #2: per-para Y measurement of 0e7a p.2 to locate any remaining drift source, or confirm layout-ceiling status per prior memos.",
-    "status": "measurement-complete-task2",
+    "status": "measurement-complete-task3",
     "blocked_on": null,
     "notice_from_oxi3": "RETRACTED 2026-04-18: earlier cSC+compat15 claim was subtractive artifact, now downgraded to measurement-reconciliation-needed.",
-    "updated": "2026-04-18T09:30:00",
+    "updated": "2026-04-18T10:00:00",
     "task1_outcome": "FIRST successful additive-primary confirmation. line=exact boundary rule established via 5 scratch variants. Dedicated-session ready fix target: mod.rs paragraph cursor advance when prev lineRule=exact.",
     "rules": "PURE MEASUREMENT MODE: no code changes, RESEARCH_LOG + memory + AGENTS_STATE updates only. Additive-primary for any hypothesis test.",
-    "task2_outcome": "0e7a p.2 layout ceiling CONFIRMED (median Δ=+0.00pt, 20 paragraphs aligned). Rank 1 NOT layout-improvable. Future sessions skip for layout work."
+    "task2_outcome": "0e7a p.2 layout ceiling CONFIRMED (median Δ=+0.00pt, 20 paragraphs aligned). Rank 1 NOT layout-improvable. Future sessions skip for layout work.",
+    "task3_outcome": "b837 footnote spill hypothesis DEFINITIVELY FALSIFIED. 42 fns measured (25 real + 17 additive), zero spill. oxi-2 unblocked to pivot to per-fn estimate over-count investigation."
   },
   "oxi-2": {
     "target": "footnote area page-spill (unblocks oxi-4 charGrid fix 39ebdb9)",
     "current_hypothesis": "Word splits long multi-line footnote bodies across pages; Oxi over-reserves full body height on reference page",
-    "status": "investigating",
+    "status": "hypothesis-refuted-pivot-needed",
     "blocked_on": null,
     "unblocks": "oxi-4 charGrid fix 39ebdb9 (both fixes needed together for b837 bottom-5 gain)",
-    "updated": "2026-04-18T06:30:00"
+    "updated": "2026-04-18T06:30:00",
+    "notice_from_oxi1": "SPILL HYPOTHESIS REFUTED 2026-04-18 (Task #3). 25 b837 fns + 17 scratch additive: all body_first_page==body_last_page, zero spill. Real bug: estimate_footnote_h per-fn over-count ~10pt (mod.rs:631). See RESEARCH_LOG + project_b837_footnote_spill_FALSIFIED.md. Recommend pivot to per-fn estimate investigation."
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
