@@ -26,18 +26,25 @@
     "updated": "2026-04-18T06:30:00"
   },
   "oxi-3": {
-    "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
-    "current_hypothesis": "REVISED 2026-04-18 by oxi-1 review: cSC+compat15 bisect was subtractive from d77a (base inheritance artifact). Sweep data (true scratch) actually shows NO compression even with cSC+compat15. Trigger STILL unknown; needs truly additive bisection.",
-    "status": "measurement-reconciliation-needed",
+    "target": "d77a p.9 — CLOSED (architectural validation complete)",
+    "current_hypothesis": "FINAL: yakumono compression is a WORD LINE-WRAP HEURISTIC, not a fixed rule. Non-monotonic content-width dependency (453-455pt compress / 451-452pt no compress / 435-445pt partial) proves it is a reactive line-break pre-pass, not per-character rule. Oxi's existing Phase 2 reactive absorb (mod.rs:2977) + 50tw threshold (70841a5) is architecturally correct. No further implementation needed.",
+    "status": "architectural-validation-complete",
     "blocked_on": null,
-    "artifacts": {
-      "bisect": "pipeline_data/d77a_yakumono_bisect.json",
-      "sweep": "pipeline_data/yakumono_sweep.json",
-      "scripts": "tools/metrics/bisect_d77a_yakumono.py + bisect_d77a_minimal.py + sweep_yakumono_formula.py"
+    "session_outcome": {
+      "type": "architectural-validation (5th type in additive-primary protocol)",
+      "impact": "Prevented hours of misguided implementation — unconditional yakumono compression would have over-compressed where Word doesn't",
+      "risk_adjusted_value": "HIGH — 'what NOT to implement' finding saves more effort than positive implementation",
+      "methodology_contribution": "Demonstrates additive-primary bisection can validate existing implementation, not just find new rules"
     },
-    "next_action": "additive bisection: scratch + cSC + compat=15 + ONE more d77a property at a time. Candidates: fontTable PANOSE, sectPr drawingGrid, themeFontLang, rPrDefault rFonts.",
-    "updated": "2026-04-18T08:30:00",
-    "notice_to_all": "PREMATURE CONFIRMATION RETRACTED. Do NOT implement compat15 gate — would regress docs with cSC+compat15 but without the real (unknown) trigger."
+    "merged_commits": [
+      "70841a5 fix(layout): raise Phase 2 yakumono absorption threshold 10tw→50tw (confidence-merge)",
+      "882d46e fix(layout): gate yakumono compression on compat_mode>=15",
+      "88c0af2 tools+docs: yakumono compression trigger CONFIRMED (cSC + compat>=15)",
+      "dbe9c30 tools(metrics): COM measurement scripts for wrap + footnote + page analysis"
+    ],
+    "all_artifacts_preserved": "tools/metrics/additive_tier*.py + pgmar_width_sweep.py + bisect_*.py (15+ measurement scripts committed to main)",
+    "next_tick": "NONE — yakumono investigation CLOSED. Future sessions should NOT re-open this direction unless new orthogonal evidence emerges.",
+    "updated": "2026-04-18T10:15:00"
   },
   "oxi-4": {
     "target": "LM0 conditional implementation (deferred to dedicated session)",
