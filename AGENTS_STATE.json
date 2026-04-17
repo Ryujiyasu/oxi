@@ -26,15 +26,16 @@
   "oxi-2": {
     "target": "feat/comments-tracked-changes — Phase 1 inventory + measurement",
     "current_hypothesis": "Phase C methodology (inventory → matrix → index) re-application to Comments + Tracked Changes domain; /loop = measurement + memo only, no code changes",
-    "status": "starting",
+    "status": "tick-1-complete",
     "mission": "Comments + Tracked Changes rendering preparation (new independent territory)",
     "blocked_on": null,
+    "tick1_outcome": "Baseline 184 docs scanned. Comments: 0 docs with word/comments.xml. Tracked changes: 5 docs with markers (all 1×w:del, one with +1×w:pPrChange; single author, likely e-stat incidental). Implication: baseline provides no regression risk for these features; all Phase 1 COM measurements and Phase 2 integration testing MUST use self-authored fixtures. Outputs: tools/metrics/output/{comments_inventory,tracked_changes_inventory}.json. Script: tools/metrics/inventory_comments_tracked_changes.py.",
     "prior_session_notes": {
       "footnote_spill": "REFUTED by oxi-1 Task #3 (see RESEARCH_LOG + project_b837_footnote_spill_FALSIFIED). Pivot target (mod.rs:631 per-fn over-count) handed off to dedicated session.",
       "gdi_preset_blocker": "PresetShape handler only renders bracketPair — 2ea81/b35/b837 missing shape borders. Path A fix target for dedicated session.",
       "line_exact_bug": "+2pt boundary bug handed off to dedicated session (oxi-1 additively confirmed 2026-04-18)."
     },
-    "updated": "2026-04-18T11:00:00"
+    "updated": "2026-04-18T11:30:00"
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",

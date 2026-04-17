@@ -1,0 +1,125 @@
+{
+  "baseline_total_docs": 184,
+  "docs_with_any_revision_marker": 5,
+  "marker_totals": {
+    "ins": 0,
+    "del": 5,
+    "moveFrom": 0,
+    "moveTo": 0,
+    "moveFromRangeStart": 0,
+    "moveToRangeStart": 0,
+    "rPrChange": 0,
+    "pPrChange": 1,
+    "tblPrChange": 0,
+    "tblGridChange": 0,
+    "trPrChange": 0,
+    "tcPrChange": 0,
+    "sectPrChange": 0,
+    "numberingChange": 0
+  },
+  "authors_global": {
+    "福岡県": 5
+  },
+  "per_doc": [
+    {
+      "file": "15f9755cbccc_190094.docx",
+      "authors": [
+        "福岡県"
+      ],
+      "ins": 0,
+      "del": 1,
+      "moveFrom": 0,
+      "moveTo": 0,
+      "moveFromRangeStart": 0,
+      "moveToRangeStart": 0,
+      "rPrChange": 0,
+      "pPrChange": 0,
+      "tblPrChange": 0,
+      "tblGridChange": 0,
+      "trPrChange": 0,
+      "tcPrChange": 0,
+      "sectPrChange": 0,
+      "numberingChange": 0
+    },
+    {
+      "file": "338c92d6e393_190097.docx",
+      "authors": [
+        "福岡県"
+      ],
+      "ins": 0,
+      "del": 1,
+      "moveFrom": 0,
+      "moveTo": 0,
+      "moveFromRangeStart": 0,
+      "moveToRangeStart": 0,
+      "rPrChange": 0,
+      "pPrChange": 0,
+      "tblPrChange": 0,
+      "tblGridChange": 0,
+      "trPrChange": 0,
+      "tcPrChange": 0,
+      "sectPrChange": 0,
+      "numberingChange": 0
+    },
+    {
+      "file": "8efcd416dfb8_190098.docx",
+      "authors": [
+        "福岡県"
+      ],
+      "ins": 0,
+      "del": 1,
+      "moveFrom": 0,
+      "moveTo": 0,
+      "moveFromRangeStart": 0,
+      "moveToRangeStart": 0,
+      "rPrChange": 0,
+      "pPrChange": 0,
+      "tblPrChange": 0,
+      "tblGridChange": 0,
+      "trPrChange": 0,
+      "tcPrChange": 0,
+      "sectPrChange": 0,
+      "numberingChange": 0
+    },
+    {
+      "file": "d6fd9a516382_190095.docx",
+      "authors": [
+        "福岡県"
+      ],
+      "ins": 0,
+      "del": 1,
+      "moveFrom": 0,
+      "moveTo": 0,
+      "moveFromRangeStart": 0,
+      "moveToRangeStart": 0,
+      "rPrChange": 0,
+      "pPrChange": 0,
+      "tblPrChange": 0,
+      "tblGridChange": 0,
+      "trPrChange": 0,
+      "tcPrChange": 0,
+      "sectPrChange": 0,
+      "numberingChange": 0
+    },
+    {
+      "file": "d94cb2a61ef4_190096.docx",
+      "authors": [
+        "福岡県"
+      ],
+      "ins": 0,
+      "del": 1,
+      "moveFrom": 0,
+      "moveTo": 0,
+      "moveFromRangeStart": 0,
+      "moveToRangeStart": 0,
+      "rPrChange": 0,
+      "pPrChange": 1,
+      "tblPrChange": 0,
+      "tblGridChange": 0,
+      "trPrChange": 0,
+      "tcPrChange": 0,
+      "sectPrChange": 0,
+      "numberingChange": 0
+    }
+  ]
+}
