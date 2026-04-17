@@ -40,10 +40,11 @@
     "notice_to_all": "PREMATURE CONFIRMATION RETRACTED. Do NOT implement compat15 gate — would regress docs with cSC+compat15 but without the real (unknown) trigger."
   },
   "oxi-4": {
-    "target": "LM0 cell formula (gates b35 p.1 rank 3 + 683f p.2 rank 5)",
-    "current_hypothesis": "closed-form line_gap(size) + last_alloc(size) from font metrics",
-    "status": "investigating",
-    "blocked_on": null,
-    "updated": "2026-04-18T00:00:00"
+    "target": "LM0 conditional implementation (deferred to dedicated session)",
+    "current_hypothesis": "LM0 cell formula derived (9981bbf) but not implemented; charGrid fix (39ebdb9) reverted per Ra §9",
+    "status": "idle-pending-dedicated-session",
+    "blocked_on": "dedicated human-in-the-loop session; /loop unsuitable for full fix-verify cycles",
+    "retirement_notice": "2026-04-18: /loop stopped. 19 tool commits merged to main via tools/oxi4-tooling (b741e58). charGrid fix reverted. Assets: tools/metrics/output/cell_formula_lookup.json + LM0/LM1/LM2 sweep data + 2ea81 boundary repro.",
+    "updated": "2026-04-18T08:45:00"
   }
 }
