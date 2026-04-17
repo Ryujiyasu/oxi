@@ -12,7 +12,7 @@
   "oxi-1": {
     "target": "session close (all 4 tasks complete, all bottom-5 diagnosed)",
     "current_hypothesis": "Task #1 COMPLETE: line=exact boundary rule additively confirmed, 2ea81 rank 6 unblocked. Task #2: per-para Y measurement of 0e7a p.2 to locate any remaining drift source, or confirm layout-ceiling status per prior memos.",
-    "status": "measurement-complete-task4-4-crown",
+    "status": "session-complete-4crown",
     "blocked_on": null,
     "notice_from_oxi3": "RETRACTED 2026-04-18: earlier cSC+compat15 claim was subtractive artifact, now downgraded to measurement-reconciliation-needed.",
     "updated": "2026-04-18T10:30:00",
