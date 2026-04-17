@@ -14,6 +14,7 @@
     "current_hypothesis": "",
     "status": "idle",
     "blocked_on": null,
+    "notice_from_oxi3": "RETRACTED 2026-04-18: earlier cSC+compat15 claim was subtractive artifact, now downgraded to measurement-reconciliation-needed.",
     "updated": "2026-04-18T00:00:00"
   },
   "oxi-2": {
@@ -25,17 +26,25 @@
     "updated": "2026-04-18T06:30:00"
   },
   "oxi-3": {
-    "target": "d77a p.9 (rank 2, 0.6042)",
-    "current_hypothesis": "",
-    "status": "idle",
+    "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
+    "current_hypothesis": "REVISED 2026-04-18 by oxi-1 review: cSC+compat15 bisect was subtractive from d77a (base inheritance artifact). Sweep data (true scratch) actually shows NO compression even with cSC+compat15. Trigger STILL unknown; needs truly additive bisection.",
+    "status": "measurement-reconciliation-needed",
     "blocked_on": null,
-    "updated": "2026-04-18T00:00:00"
+    "artifacts": {
+      "bisect": "pipeline_data/d77a_yakumono_bisect.json",
+      "sweep": "pipeline_data/yakumono_sweep.json",
+      "scripts": "tools/metrics/bisect_d77a_yakumono.py + bisect_d77a_minimal.py + sweep_yakumono_formula.py"
+    },
+    "next_action": "additive bisection: scratch + cSC + compat=15 + ONE more d77a property at a time. Candidates: fontTable PANOSE, sectPr drawingGrid, themeFontLang, rPrDefault rFonts.",
+    "updated": "2026-04-18T08:30:00",
+    "notice_to_all": "PREMATURE CONFIRMATION RETRACTED. Do NOT implement compat15 gate — would regress docs with cSC+compat15 but without the real (unknown) trigger."
   },
   "oxi-4": {
-    "target": "LM0 cell formula (gates b35 p.1 rank 3 + 683f p.2 rank 5)",
-    "current_hypothesis": "closed-form line_gap(size) + last_alloc(size) from font metrics",
-    "status": "investigating",
-    "blocked_on": null,
-    "updated": "2026-04-18T00:00:00"
+    "target": "LM0 conditional implementation (deferred to dedicated session)",
+    "current_hypothesis": "LM0 cell formula derived (9981bbf) but not implemented; charGrid fix (39ebdb9) reverted per Ra §9",
+    "status": "idle-pending-dedicated-session",
+    "blocked_on": "dedicated human-in-the-loop session; /loop unsuitable for full fix-verify cycles",
+    "retirement_notice": "2026-04-18: /loop stopped. 19 tool commits merged to main via tools/oxi4-tooling (b741e58). charGrid fix reverted. Assets: tools/metrics/output/cell_formula_lookup.json + LM0/LM1/LM2 sweep data + 2ea81 boundary repro.",
+    "updated": "2026-04-18T08:45:00"
   }
 }
