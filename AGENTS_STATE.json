@@ -14,7 +14,7 @@
     "current_hypothesis": "",
     "status": "idle",
     "blocked_on": null,
-    "notice_from_oxi3": "REVERT HOLD: do NOT revert yakumono-related work. oxi-3 confirmed trigger = characterSpacingControl=compressPunctuation AND compatibilityMode=15. Parallel session yakumono rule 'unconfirmed' memory is partial — main rule now confirmed per bisect; see d77a_yakumono_bisect.json + yakumono_sweep.json. Pending dedicated session to implement compat15-gated compression. Retain all measurement artifacts.",
+    "notice_from_oxi3": "RETRACTED 2026-04-18: earlier cSC+compat15 claim was subtractive artifact, now downgraded to measurement-reconciliation-needed.",
     "updated": "2026-04-18T00:00:00"
   },
   "oxi-2": {
@@ -27,16 +27,17 @@
   },
   "oxi-3": {
     "target": "d77a p.9 (rank 2, 0.6042) — yakumono compression fix",
-    "current_hypothesis": "trigger = characterSpacingControl=compressPunctuation AND compatibilityMode>=15; '）、' adjacent pair halves '）' width; '（' compression context-dependent (ideograph prev?)",
-    "status": "measurement-complete, implementation-pending",
+    "current_hypothesis": "REVISED 2026-04-18 by oxi-1 review: cSC+compat15 bisect was subtractive from d77a (base inheritance artifact). Sweep data (true scratch) actually shows NO compression even with cSC+compat15. Trigger STILL unknown; needs truly additive bisection.",
+    "status": "measurement-reconciliation-needed",
     "blocked_on": null,
     "artifacts": {
       "bisect": "pipeline_data/d77a_yakumono_bisect.json",
       "sweep": "pipeline_data/yakumono_sweep.json",
       "scripts": "tools/metrics/bisect_d77a_yakumono.py + bisect_d77a_minimal.py + sweep_yakumono_formula.py"
     },
-    "next_action": "dedicated session: implement compat15 gate at layout, apply '）、' adjacent pair half-width at break_into_lines (not just absorb path), verify SSIM",
-    "updated": "2026-04-18T07:25:00"
+    "next_action": "additive bisection: scratch + cSC + compat=15 + ONE more d77a property at a time. Candidates: fontTable PANOSE, sectPr drawingGrid, themeFontLang, rPrDefault rFonts.",
+    "updated": "2026-04-18T08:30:00",
+    "notice_to_all": "PREMATURE CONFIRMATION RETRACTED. Do NOT implement compat15 gate — would regress docs with cSC+compat15 but without the real (unknown) trigger."
   },
   "oxi-4": {
     "target": "LM0 cell formula (gates b35 p.1 rank 3 + 683f p.2 rank 5)",
