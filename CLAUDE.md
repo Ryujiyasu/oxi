@@ -73,12 +73,40 @@ At the start of each session, check the current state and continue autonomous sp
 8. **Primary verification**: Word EMF vs Oxi GDI pixel diff via `pipeline.verify`
    on the full baseline. DML diff is **secondary only** (Information(6) is line-box
    top, not glyph top — see com-info6-caveat)
-9. **Bottom-N floor rule** (2026-04-16 FINAL, phase-based):
+9. **Merge gate — two paths** (2026-04-18 updated):
+
+   **Path A — Bottom-N floor (primary, SSIM-driven)**:
    - Compute `pre_b3 = sum of 3 lowest min(SSIM) per doc` from pre-fix baseline
    - Phase 1 (`pre_b3 ≤ 1.5`): N=3. Merge if post-fix bottom-3 sum > pre_b3
    - Phase 2 (`pre_b3 > 1.5`): N=5. Merge if post-fix bottom-5 sum > pre-fix bottom-5 sum
    - Phase切替は不可逆。rank ≥(N+1) は無視。Averages and net Δ are NOT the gate
-   - Phase 2 への自動拡大は whack-a-mole nesting（rank 4-5 の隠れregressionが後で噴出）を抑える
+
+   **Path B — Confidence merge (secondary, correctness-driven)**:
+   For fixes that are *known correct* but don't yet show SSIM gain (e.g., Ruby,
+   vertical writing, features affecting few docs in the baseline).
+   ALL conditions required:
+   - COM-measured on ≥3 distinct docs + self-authored minimal repro
+   - Spec reference cited (ECMA-376 §X, JIS X 4051 §Y, or explicit "undocumented
+     Word quirk" tag with COM evidence)
+   - Bottom-N floor sum does NOT regress (equal is OK, strict decrease is NG)
+   - Commit tagged `[confidence-merge]` in message, with evidence section:
+     ```
+     [confidence-merge] fix(layout): <what>
+
+     Evidence:
+     - COM: <doc list>
+     - Minimal repro: <path>
+     - Spec: <reference or 'undocumented quirk'>
+     - Bottom-5: <pre> → <post>
+     - Rationale: why this is correct regardless of immediate SSIM impact
+     ```
+   - Append to `RESEARCH_LOG.md` under a `## Confidence merges` section.
+
+   Why Path B exists: Path A alone biases against Phase C features (Ruby,
+   vertical, VML minor) that are specified but affect few baseline docs.
+   Without Path B, correct spec implementations pile up unmerged. But the
+   gate stays strict: no "I think this is right" without COM + 3 docs + repro.
+
 10. If an EXCEPTION must be carved out for a doc → the original spec is **wrong**,
     not incomplete. Re-derive it from a richer input space (PANOSE, proportional
     flag, etc.) before re-implementing. Do not stack exceptions
