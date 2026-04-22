@@ -107,6 +107,45 @@ At the start of each session, check the current state and continue autonomous sp
    Without Path B, correct spec implementations pile up unmerged. But the
    gate stays strict: no "I think this is right" without COM + 3 docs + repro.
 
+   **Path D — Internal consistency merge (tertiary, unification-driven)** (2026-04-22 added):
+   For fixes that unify two divergent Oxi code paths computing the same thing
+   (e.g., estimate vs render line count, different wrap loops). This is NOT a
+   claim about Word behavior — it is a claim about Oxi's own internal consistency.
+   Because there is no Word-behavior claim, COM measurement is not required.
+   ALL conditions required:
+   - Demonstrate the divergence with concrete before/after evidence (e.g., "estimate
+     produced N lines, render produced M lines for input X, N≠M")
+   - Bottom-N floor sum does NOT regress (equal is OK, strict decrease is NG)
+   - Net Δ > 0 strict (informational-only in Path A becomes load-bearing here —
+     if unifying two paths causes net regression, the unification is wrong)
+   - No single-page regression larger than the largest single-page improvement
+     (bounds whack-a-mole volatility)
+   - Commit tagged `[consistency-merge]` in message, with evidence section:
+     ```
+     [consistency-merge] fix(layout): <what>
+
+     Divergence:
+     - Path A (<where>): <what it computes / how>
+     - Path B (<where>): <what it computes / how>
+     - Example input: <concrete example showing the mismatch>
+
+     Results:
+     - Bottom-5: <pre> → <post>
+     - Net Δ: <value>
+     - Max improvement: <+value on doc p.N>
+     - Max regression: <-value on doc p.N>
+     - Improvements / regressions: <counts>
+
+     Rationale: why unifying these paths is correct regardless of SSIM floor
+     ```
+   - Append to `RESEARCH_LOG.md` under a `## Consistency merges` section.
+
+   Why Path D exists: Path A+B bias against correctness fixes that improve mid-tier
+   pages without touching the bottom-5. Internal consistency bugs (two code paths
+   disagreeing) are real bugs even when their impact lands off-floor. Path D lets
+   those merge with equal-floor, while net Δ + bounded regression prevents
+   "I think this is cleaner" refactors from sneaking through.
+
 10. If an EXCEPTION must be carved out for a doc → the original spec is **wrong**,
     not incomplete. Re-derive it from a richer input space (PANOSE, proportional
     flag, etc.) before re-implementing. Do not stack exceptions
