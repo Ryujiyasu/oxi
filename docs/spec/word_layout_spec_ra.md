@@ -668,10 +668,61 @@ fn needs_page_break(cursor_y, line_height, page_bottom) -> bool:
 
 **COM confirmed:** With KeepTogether=True, a long paragraph moved to page 2
 
-### 5.4 Table Row Splitting
+### 5.4 Table Row Splitting (confirmed 2026-04-23)
 
-- AllowBreakAcrossPages = True (default): Row is split across pages
-- AllowBreakAcrossPages = False: Entire row moves to the next page
+Status: **confirmed**. 3 real docs (d77a, d4d126, a1d6e4) + 7 self-authored
+minimal repros (`tools/metrics/row_split_content_repro/RS_A..G`) agree.
+Raw data in `pipeline_data/row_split_content_measurements.json` and
+`pipeline_data/row_split_real_doc_measurements.json`.
+
+**Rule**:
+
+```
+if <w:cantSplit/> is set on <w:tr>:
+    entire row moves to next page (ROW-LEVEL push)
+else:
+    split wrapped lines LINE-LEVEL:
+      - every line whose bottom <= page_bottom stays on current page
+      - first line whose bottom > page_bottom, and all subsequent lines,
+        move to next page (cursor resets to page_top of next page)
+    Split boundary is independent of paragraph boundaries within the cell
+    (the break can occur inside a paragraph's wrapped lines).
+```
+
+**Modifiers**: `<w:keepLines/>` and `<w:widowControl w:val="0"/>` on a
+cell paragraph are **IGNORED**. They only affect body paragraphs, not
+inside-cell paragraphs. Confirmed by RS_C and RS_G (both produce the
+same 6/7 split as the RS_A baseline).
+
+**Reference**: ECMA-376 §17.4.80 (`cantSplit`). The line-level default
+is not explicitly documented — treat it as an undocumented Word quirk
+with COM evidence above.
+
+**Minimal repro outcomes**:
+
+| Repro | Setting | Result |
+|---|---|---|
+| RS_A | default | 13 lines → 6 on p.1 / 7 on p.2 (line-level) |
+| RS_B | `<w:cantSplit/>` | 13 lines → all on p.2 (row-level push) |
+| RS_C | `<w:keepLines/>` on cell para | 6/7 split (same as A) |
+| RS_D | 2-cell × 11 lines | 6/5 per cell, cells sync at break |
+| RS_E | 3-row, row 3 = 6 lines | rows 1-2 on p.1, row 3 splits 3/3 |
+| RS_F | 1 cell × 3 paras (2+2+4 lines) | paras 1+2 on p.1, para 3 splits line 0/1 |
+| RS_G | `<w:widowControl w:val="0"/>` | 6/7 split (same as A) |
+
+**Real doc evidence**:
+
+- `d77a58485f16_outline_08`: tbl5 para95 (3 lines split p.6/p.7),
+  tbl8 para135 (6 lines split p.8/p.9). Both single-cell single-row boxes.
+- `d4d126dfe1d9_tokumei_08_01-3`: tbl4 row23 col2 (3 lines p.4/p.5),
+  row30 col1+2 (3 lines each, p.5/p.6). Multi-row multi-col; cells on the
+  same row sync at break.
+- `a1d6e4efa2e7_tokumei_08_01-4`: tbl5 row14 para178 (9 lines split p.3/p.4).
+
+Docs where no line-level split occurs despite multi-page table presence
+(ed025, de6e32, 6514, db9ca18): either the row content already fits one
+page per row, or the row has `<w:cantSplit/>` — not a counter-example to
+the rule.
 
 ### 5.5 spaceBeforeAutoSpacing
 
