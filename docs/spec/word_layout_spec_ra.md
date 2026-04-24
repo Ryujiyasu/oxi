@@ -724,6 +724,54 @@ Docs where no line-level split occurs despite multi-page table presence
 page per row, or the row has `<w:cantSplit/>` — not a counter-example to
 the rule.
 
+### 5.4b Cursor_y After Split Row (spec confirmed, implementation FALSIFIED 2026-04-24)
+
+Spec status: **confirmed**. 2 real docs + 5 self-authored minimal repros agree.
+Implementation status: **FALSIFIED** (5th attempt, same cascade pattern).
+
+When a table row splits across pages, the body content that follows the
+table on the continuation page is placed at:
+
+```
+body_y = last_new_page_y + cell_line_height + (tr_empty_lh if has_trailing_empty else 0)
+```
+
+Where:
+- `last_new_page_y` = top of the last continuation line (Word COM `Information(6)`)
+- `cell_line_height` = effective line height of cell content on continuation page
+- `has_trailing_empty` = the cell's last `<w:p>` has no `<w:r>` runs
+- `tr_empty_lh` = line height of that trailing empty paragraph
+
+**Evidence**:
+
+| Source | TE | last_y | lh | body_y | pred | Δ |
+|---|---|---|---|---|---|---|
+| d77a tbl#5 (p.7) | 0 | 73.5 | 17.5 | 91.0 | 91.0 | 0 |
+| d77a tbl#8 (p.9) | 1 | 307.5 | 18 | 343.0 | 343.5 | -0.5 |
+| d77a tbl#10 (p.11) | 1 | 163.5 | 18 | 199.0 | 199.5 | -0.5 |
+| e3c545 tbl#2 | 1 | 314.0 | 11.5 | 338.0 | 337.0 | +1.0 |
+| e3c545 tbl#3 | 1 | 173.5 | 11.5 | 198.0 | 196.5 | +1.5 |
+| SB_A..E minimal repros | mixed | — | — | — | — | ±0.5pt |
+
+All Δ within ±1.5pt of prediction.
+
+**Reference**: ECMA-376 §17.4.80 (cantSplit) governs when a row splits;
+the post-split cursor position is an undocumented Word quirk — treat as
+spec by COM evidence above.
+
+**Implementation attempt (2026-04-24, FALSIFIED)**: min-guard at mod.rs:~5355
+`cursor_y = max(cursor_y, max_cont_text_bottom)` was added. Local effect on
+d77a p.7 was **+0.1338 SSIM** and p.8 **+0.1653**, confirming the spec for
+TE=0 cases. However, **79 pages regressed net −71.1192** across the baseline:
+fix shifts d77a content down → page count 12→14 → all subsequent pages
+mis-aligned with Word pagination → SSIM collapses on p.9-p.12 and cascades
+across the baseline. Reverted. This matches the pattern from 4 earlier
+`cursor_y` attempts in memory: spec-correct ≠ Oxi-shippable unless the
+upstream Oxi-Word line-count divergence is resolved first.
+
+Minimal repros kept at `tools/metrics/split_box_padding_repro/SB_A..F.docx`
+for future re-attempt once line-count alignment is fixed.
+
 ### 5.5 spaceBeforeAutoSpacing
 
 spaceBefore for the first paragraph on a page is **completely suppressed** (treated as 0pt).
