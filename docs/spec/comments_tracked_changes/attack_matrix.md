@@ -34,7 +34,7 @@ Baseline risk is **none** for virtually every row below — the 184-doc baseline
 | P-09 | Parse paragraph-mark ins/del via `pPr/rPr/ins` or `pPr/rPr/del` and flag paragraph as block-ins / block-del | S     | parser    | —          | N    | none          | Common miss; see `revisions_notes.md` §2                                   |
 | P-10 | Parse `word/commentsExtended.xml` → attach `resolved: bool` + parent pointer to Comments by `paraId` | S     | parser    | 02,03       | N    | none          | **LANDED** 2026-04-25 — `parse_comments_extended_xml` merges `resolved` + `parent_para_id` + `para_id` onto `Comment`. Accepts both `paraIdParent` and legacy `parentParaId`. |
 | P-11 | Parse `word/commentsIds.xml` (`w16cid:commentId`) — store durable IDs on Comments for round-trip | XS     | parser    | —          | N    | none          | Optional, only needed for save-preserving roundtrip                        |
-| P-12 | Parse `word/people.xml` → `authors: Map<name, Person{providerId, userId, presence}>` | XS     | parser    | 10          | N    | none          | Author color assignment uses this as the canonical author list             |
+| P-12 | Parse `word/people.xml` → `authors: Map<name, Person{providerId, userId, presence}>` | XS     | parser    | 10          | N    | none          | **LANDED** 2026-04-25 — `ir::Person{author, provider_id, user_id}`; surfaced on `Document.people` in document order (palette-friendly). |
 
 ## IR / model rows (Phase 2.1 late)
 
