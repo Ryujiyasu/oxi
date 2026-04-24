@@ -24,9 +24,9 @@
     "session_summary": "4-crown: Task #1 positive (line=exact rule), Task #2 negative (0e7a ceiling), Task #3 refutation (fn spill), Task #4 drift-localized (b35 Class B). Methodology validation complete across 4 outcome types. Zero code changes, zero regression, bottom-5 floor unchanged."
   },
   "oxi-2": {
-    "target": "feat/comments-tracked-changes — Phase 1 inventory + measurement",
-    "current_hypothesis": "Phase C methodology (inventory → matrix → index) re-application to Comments + Tracked Changes domain; /loop = measurement + memo only, no code changes",
-    "status": "phase-1-complete",
+    "target": "feat/comments-tracked-changes — Phase 2 parser rows (P-01 landed)",
+    "current_hypothesis": "Phase 2 start: P-01 comments.xml parse completed with initials field + integration test; next = P-02 commentReference, P-10 commentsExtended.xml, P-12 people.xml",
+    "status": "phase-2-in-progress",
     "mission": "Comments + Tracked Changes rendering preparation (new independent territory)",
     "blocked_on": null,
     "tick1_outcome": "Baseline 184 docs scanned. Comments: 0 docs with word/comments.xml. Tracked changes: 5 docs with markers (all 1×w:del, one with +1×w:pPrChange; single author, likely e-stat incidental). Implication: baseline provides no regression risk for these features; all Phase 1 COM measurements and Phase 2 integration testing MUST use self-authored fixtures. Outputs: tools/metrics/output/{comments_inventory,tracked_changes_inventory}.json. Script: tools/metrics/inventory_comments_tracked_changes.py.",
@@ -34,12 +34,13 @@
     "tick3_outcome": "ECMA-376 §17.13.1 (comments) + §17.13.5 (revisions) spec notes written: docs/spec/comments_tracked_changes/{comments_notes,revisions_notes}.md. Covers parts + content types, inline markers, element schemas, accept/reject semantics, Word display rules (not in spec), JIS X 4051 interaction (essentially no-op for these features), known Word-vs-spec divergences, parser checklists, and cross-reference to Tick 2 fixtures. IR sketch drafted in revisions_notes.md §8 for Phase 2 planning reference. Next: Tick 7 (attack matrix + master index), or Tick 2-3 (Word COM measurement — requires live Word session).",
     "tick4_outcome": "Attack matrix (33 rows: 12 parser + 4 IR + 13 renderer + 4 settings) + master INDEX written. attack_matrix.md weights each row by effort/blast/fixture/COM-dependency/baseline-risk and proposes execution order: P-01→P-12, then I-01→I-04, then renderer starting with R-01/R-03/R-04. INDEX.md cross-references every Phase 1 asset (spec notes, inventory, fixtures, coordination) + includes 3 dogfood lookup simulations. Phase 1 is COMPLETE except for deferred Tick 2-3 (Word COM measurement requiring live Word — 12-target checklist embedded in attack matrix). Phase 2 can start at any parser row without the COM measurement.",
     "tick23_outcome": "Partial Word COM measurement landed (Word 16.0 available). 7/10 fixtures opened cleanly: Word's Revisions + Comments collections exactly match the authored intent (01 single comment scope='brown fox', 05-07 ins/del with correct text, 08 MovedFrom+MovedTo pair, 09 wdRevisionProperty for rPrChange). 3 fixtures fail to open (02/03 commentsExtended, 10 people.xml) — syntactically valid XML (scanner reads them) but Word's validator rejects; fixture-authoring defect to fix in a follow-up tick. Output: docs/spec/comments_tracked_changes/com_measurements/{comments_tracked_changes_com.json,README.md}. Script: tools/metrics/measure_comments_tracked_changes_com.py. Balloon geometry + RGB capture still deferred (needs UIA / pixel-sampling).",
+    "p01_outcome": "2026-04-25 P-01 comments.xml parse completed. Added `initials: Option<String>` to ir::Comment; parser captures w:initials attribute. 2 unit tests + 1 integration test against fixture_01 green. Confidence-merge: COM ground truth at comments_tracked_changes_com.json shows Initial='AR' matches parsed output. Baseline 184 docs have 0 comments.xml so zero regression risk.",
     "prior_session_notes": {
       "footnote_spill": "REFUTED by oxi-1 Task #3 (see RESEARCH_LOG + project_b837_footnote_spill_FALSIFIED). Pivot target (mod.rs:631 per-fn over-count) handed off to dedicated session.",
       "gdi_preset_blocker": "PresetShape handler only renders bracketPair — 2ea81/b35/b837 missing shape borders. Path A fix target for dedicated session.",
       "line_exact_bug": "+2pt boundary bug handed off to dedicated session (oxi-1 additively confirmed 2026-04-18)."
     },
-    "updated": "2026-04-18T12:55:00"
+    "updated": "2026-04-25T00:00:00"
   },
   "oxi-3": {
     "target": "d77a p.9 — CLOSED (architectural validation complete)",

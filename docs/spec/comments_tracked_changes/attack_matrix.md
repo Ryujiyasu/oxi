@@ -23,7 +23,7 @@ Baseline risk is **none** for virtually every row below — the 184-doc baseline
 
 | #    | Task                                                              | Effort | Blast     | Fixture    | COM? | Baseline risk | Notes                                                                     |
 |------|-------------------------------------------------------------------|--------|-----------|------------|------|---------------|---------------------------------------------------------------------------|
-| P-01 | Detect + parse `word/comments.xml` (bodies → `Comment{ id, author, date, initials, runs }`) | S     | parser    | 01,02,03,04 | N    | none          | Prerequisite for every renderer row. Parse via existing XML pipeline.     |
+| P-01 | Detect + parse `word/comments.xml` (bodies → `Comment{ id, author, date, initials, runs }`) | S     | parser    | 01,02,03,04 | N    | none          | **LANDED** 2026-04-25 — `initials` added to `ir::Comment`; surfaced on `Document.comments`. Unit + integration tests. |
 | P-02 | Parse `commentRangeStart/End` + `commentReference` markers in `document.xml` and join to P-01 by `w:id` | S     | parser    | 01,02,03,04 | N    | none          | Store as zero-width run placeholders so renderer can query glyph positions|
 | P-03 | Parse `<w:ins>` wrapper — flatten children into runs with `RevisionKind::Inserted` attached | S     | parser    | 05,07,10    | N    | none          | Same pattern as existing run container parsing                             |
 | P-04 | Parse `<w:del>` wrapper + convert inner `<w:delText>` → `Run::text` with `RevisionKind::Deleted` | S     | parser    | 06,07,10    | N    | none          | Don't drop deleted text; needed for "show all markup" view                 |
