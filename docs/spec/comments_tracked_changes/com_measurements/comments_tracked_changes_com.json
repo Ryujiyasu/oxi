@@ -1,0 +1,284 @@
+{
+  "generated": "2026-04-25",
+  "word_version": "16.0",
+  "fixtures_dir": "C:\\Users\\ryuji\\oxi-2\\tools\\fixtures\\comments_samples",
+  "note": "Tick 2-3 pragmatic measurement: validates that Word parses the hand-written fixtures correctly and dumps object-model view of Revisions + Comments. All 10/10 fixtures now Word-OK after fixing commentsExtended/people content types (2026-04-25). Balloon geometry and author RGB are deferred to a UIA / pixel-sampling pass.",
+  "results": [
+    {
+      "file": "fixture_01_single_comment.docx",
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Is 'brown' needed here?",
+          "scope_text": "brown fox",
+          "done": false,
+          "ancestor_index": null,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
+    },
+    {
+      "file": "fixture_02_comment_with_reply.docx",
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Why?",
+          "scope_text": "color matters",
+          "done": false,
+          "ancestor_index": null,
+          "reply_count": 1
+        },
+        {
+          "index": 2,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:10:00+00:00",
+          "text": "Following up.",
+          "scope_text": "color matters",
+          "done": false,
+          "ancestor_index": 1,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
+    },
+    {
+      "file": "fixture_03_resolved_comment.docx",
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Looks good.",
+          "scope_text": "has been reviewed",
+          "done": true,
+          "ancestor_index": null,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
+    },
+    {
+      "file": "fixture_04_multi_para_range.docx",
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Applies to all three paragraphs.",
+          "scope_text": "First paragraph of the ranged comment.\rSecond paragraph — still inside the comment range.\rThird paragraph — last one inside the range.",
+          "done": false,
+          "ancestor_index": null,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
+    },
+    {
+      "file": "fixture_05_single_ins.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "INSERTED TEXT ",
+          "range_start": 17,
+          "range_end": 31
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer"
+      ],
+      "authors_from_comments": []
+    },
+    {
+      "file": "fixture_06_single_del.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "DELETED TEXT ",
+          "range_start": 14,
+          "range_end": 27
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer"
+      ],
+      "authors_from_comments": []
+    },
+    {
+      "file": "fixture_07_mixed_ins_del.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "ins1 ",
+          "range_start": 7,
+          "range_end": 12
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "del1 ",
+          "range_start": 19,
+          "range_end": 24
+        },
+        {
+          "index": 3,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:05:00+00:00",
+          "formatDescription": "",
+          "range_text": "ins2",
+          "range_start": 24,
+          "range_end": 28
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer"
+      ],
+      "authors_from_comments": []
+    },
+    {
+      "file": "fixture_08_move_from_to.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 14,
+          "type_name": "wdRevisionMovedFrom",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "moved clause",
+          "range_start": 8,
+          "range_end": 20
+        },
+        {
+          "index": 2,
+          "type_raw": 15,
+          "type_name": "wdRevisionMovedTo",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "moved clause",
+          "range_start": 48,
+          "range_end": 60
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer"
+      ],
+      "authors_from_comments": []
+    },
+    {
+      "file": "fixture_09_rPrChange_bold.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 3,
+          "type_name": "wdRevisionProperty",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "書式を変更: フォント : 太字",
+          "range_text": "Now bold (was plain).",
+          "range_start": 9,
+          "range_end": 30
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer"
+      ],
+      "authors_from_comments": []
+    },
+    {
+      "file": "fixture_10_multiple_reviewers.docx",
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "ALICE ADD ",
+          "range_start": 7,
+          "range_end": 17
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Bob Reviewer",
+          "date": "2026-04-18 10:05:00+00:00",
+          "formatDescription": "",
+          "range_text": "BOB REMOVE ",
+          "range_start": 24,
+          "range_end": 35
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer",
+        "Bob Reviewer"
+      ],
+      "authors_from_comments": []
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+# Phase 2 closeout — feat/comments-tracked-changes
+
+Snapshot of the comments + tracked-changes implementation as of 2026-04-25 (end of session). Read together with `INDEX.md`, `attack_matrix.md`, `r05_balloon_design.md`, and the `com_measurements/` folder.
+
+## What landed
+
+### Phase 1 (pre-session) — assets
+
+- 184-document baseline scanned: 0 docs with comments.xml, 5 docs with single `<w:del>`. See `inventory/README.md`.
+- 10 minimal-repro fixtures hand-authored. See `tools/fixtures/comments_samples/`.
+- ECMA-376 §17.13.1 (comments) + §17.13.5 (revisions) spec notes — `comments_notes.md`, `revisions_notes.md`.
+- 33-row attack matrix prioritising 12 parser + 4 IR + 13 renderer + 4 settings rows.
+
+### Phase 2.1 (pre-session) — parser + IR
+
+Already merged at session start (commit 022855a):
+
+| Row | Status | What it ships |
+|----|--------|---------------|
+| P-01 | LANDED | `word/comments.xml` → `Document.comments: Vec<Comment>` with id/author/initials/date |
+| P-02 | LANDED | `commentRangeStart/End` + `commentReference` markers on `Run` |
+| P-03 | LANDED | `<w:ins>` → `Run.tracked_change.change_type = "insert"` |
+| P-04 | LANDED | `<w:del>` → `Run.tracked_change.change_type = "delete"` (text preserved from `<w:delText>`) |
+| P-05 | LANDED | `<w:moveFrom>` / `<w:moveTo>` wrappers → `change_type = "moveFrom" / "moveTo"`, `pair_id` joins |
+| P-06 | LANDED | `<w:rPrChange>` → `Run.rpr_change: Option<PropertyChange>` |
+| P-07 | LANDED | `<w:pPrChange>` → `Paragraph.ppr_change: Option<PropertyChange>` |
+| P-08 | LANDED | `tblPrChange / trPrChange / tcPrChange / sectPrChange / tblGridChange / numberingChange` silent-drained |
+| P-09 | LANDED | `<w:pPr>/<w:rPr>/<w:ins\|del>` → `Paragraph.paragraph_mark_revision` |
+| P-10 | LANDED | `commentsExtended.xml` → `resolved` + `parent_para_id` on `Comment` |
+| P-11 | LANDED | `commentsIds.xml` → `Comment.durable_id` |
+| P-12 | LANDED | `people.xml` → `Document.people: Vec<Person>` |
+| I-01 | LANDED | `Comment` struct on Document |
+| I-02 | DEFERRED | `Run::revisions: SmallVec<[RevisionKind; 1]>` — current single-pointer shape sufficient |
+| I-03 | LANDED | `Document.authors: Vec<Author>` palette in deterministic first-seen order |
+| I-04 | LANDED | `ir::ShowRevisions::{All, Simple, Original, Final}` |
+
+### This session — Phase 2.2 (renderer) + Phase 2.3 (settings)
+
+| Row | Status | Mechanism |
+|----|--------|-----------|
+| R-01 | LANDED | `apply_revision_styling` pre-pass mutates `Run.style` to add underline + author-palette color on insert runs |
+| R-02 | PARTIAL | 8-slot `REVISION_AUTHOR_PALETTE`; slots 0/1 (#D03337 Alice, #5B2C90 Bob) COM-confirmed via pixel pass |
+| R-03 | LANDED | Same pre-pass adds strikethrough + author color on delete runs |
+| R-04 | LANDED | `apply_comment_range_highlighting` pre-pass walks runs maintaining open-comment-id set; stamps `style.highlight` on runs strictly between `commentRangeStart` / `End`. Parser fix: anchor-run fallback for start-of-paragraph markers |
+| R-05 | LANDED | Body width compresses by 293.8 + 24pt when `doc.comments` non-empty; per-page post-pass emits `LayoutContent::Balloon` anchored to the rendered Y of each `commentRangeStart`; stacking helper prevents overlap |
+| R-06 | LANDED | Pure `stack_balloon_ys(positions, gap)` helper in R-05's emission path |
+| R-07 | LANDED | `LayoutContent::BalloonConnector` emitted alongside each balloon; GDI renderer draws via `PS_DOT` pen at 1pt grey |
+| R-08 | LANDED | Replies fold into parent `Balloon.replies: Vec<BalloonReply>` via `parent_para_id` join (not as standalone balloons) |
+| R-09 | LANDED | Both halves: in-line range tint switches to `COMMENT_HIGHLIGHT_RESOLVED_PALETTE` (slot 0 #F1EDEC) when `Comment.resolved=true`; balloon side uses `comment_balloon_fill(idx, resolved)` for the same palette and the narrower 190.1pt resolved width |
+| R-10 | LANDED | Per-line margin change bar (`BoxRect`, 1.5pt × line height, fill `#424242`) emitted in `layout_paragraph` when ANY of the 4 IR revision pointers is set on the line: `Run.tracked_change`, `Run.rpr_change`, `Paragraph.ppr_change`, `Paragraph.paragraph_mark_revision` |
+| R-11 | PARTIAL | Move runs render in fixed green (#2B6033) regardless of author. v1 ships single-line strike/underline; Word's default double-styling is the follow-up |
+| R-12 | MINIMAL | `<w:rPrChange>` runs render with the new properties (P-06 stores prior_run_style without merging). Margin balloon for the formatting-change annotation depends on R-05 infrastructure and is the next refinement |
+| R-13 | DEFERRED | Other PrChange visualizations — per attack-matrix |
+| S-01 | LANDED | `LayoutEngine::with_show_comments(bool)` builder |
+| S-02 | LANDED | `LayoutEngine::with_show_revisions(ShowRevisions)` — all 4 modes wired |
+| S-03 | LANDED | `oxidocs_core::revisions::{accept_all, reject_all, accept_revision, reject_revision}` |
+| S-04 | OUT-OF-SCOPE | Editor balloon UI — explicitly deferred to a future sprint |
+
+## Test coverage
+
+- 32 layout integration tests in `crates/oxidocs-core/tests/comments_fixtures.rs`.
+- 3 pure-function unit tests in `crates/oxidocs-core/src/layout/mod.rs::tests` (the `stack_balloon_ys` helper).
+- All 32 + 3 pass cleanly. Pre-existing `kinsoku::test_line_start_prohibited` lib failure is unrelated and predates this branch.
+
+## Visual confirmation
+
+GDI renderer rebuild + render of all 10 fixtures: `tools/metrics/output/oxi_render_check/*.png`. Quick visual inventory:
+
+| Fixture | What it shows |
+|--------|----------------|
+| 01 | "brown fox" pink range tint, 2-line wrapped body, pink balloon with full Alice "Is 'brown' needed here?", grey dotted connector |
+| 02 | "color matters" pink range tint, balloon with parent "Why?" + indented "Following up." reply |
+| 03 | "has been reviewed" GREY (resolved) range tint, narrower GREY balloon "Looks good." |
+| 04 | All 3 paragraphs pink-tinted, balloon "Applies to all three paragraphs." next to paragraph 1 |
+| 05 | "INSERTED TEXT" red+underline, dark grey margin change bar |
+| 06 | "DELETED TEXT" red+strikethrough, change bar |
+| 07 | ins1/ins2 red+underline, del1 red+strikethrough, change bar |
+| 08 | moveFrom + moveTo both green (move-quirk), strike/underline respectively |
+| 09 | "Now bold (was plain)." bold black, change bar |
+| 10 | Alice "ALICE ADD" red+underline (slot 0), Bob "BOB REMOVE" purple+strikethrough (slot 1) |
+
+## COM-confirmed measurements
+
+See `com_measurements/PIXEL_PASS_README.md`. Highlights:
+
+- Author RGB: Alice = `#D03337`, Bob = `#5B2C90`. Move = `#2B6033` (regardless of author).
+- Balloon width: 293.8pt unresolved / 190.1pt resolved.
+- Balloon right edge: `page_width − 4pt`.
+- Balloon top: aligned with `Comment.Scope.Start` (NOT `Comment.Reference`).
+- Resolved tint: Alice unresolved BG `#FAE6E7` → resolved `#F1EDEC` (chroma drops ~20→5, lightness preserved).
+- Body width is reduced when balloons are present (Word reflows the body, not the headers/footers/footnotes).
+
+## Architecture overview
+
+The full pipeline for a commented + revised document, top to bottom:
+
+```
+parse_docx
+  ├─> ir::Document {pages, comments, people, authors, ...}
+  └─> Run.tracked_change / rpr_change / comment_range_start / etc. populated
+
+LayoutEngine::for_document(&doc).layout(&doc)
+  ├─> doc_resolved = doc.clone()                                 (Phase 1: clone)
+  ├─> resolve_fit_text_page(...)                                  (existing)
+  ├─> apply_revision_styling(&mut doc_resolved)                   (R-01/R-03/R-11) [if All]
+  │       └─> filter_runs_for_show_revisions / strip_parser_revision_styling
+  │           if ShowRevisions::Original/Final/Simple              (S-02)
+  ├─> apply_comment_range_highlighting(&mut doc_resolved)          (R-04/R-09 in-line) [if show_comments]
+  ├─> for each IR page: layout_page(...)                            (with body-width compression if comments)
+  │       └─> emits LayoutContent::Text + per-line BoxRect change bar (R-10)
+  ├─> emit_balloons_for_layout_page(...)                           (R-05/R-06/R-07/R-08/R-09 balloon) [if show_comments]
+  └─> Post-layout: PAGE/NUMPAGES field substitution                (existing)
+```
+
+S-01 (`with_show_comments`) gates the comment-related passes.
+S-02 (`with_show_revisions`) gates the revision-display branch.
+S-03 (`revisions::accept_all` etc.) is a separate IR-mutation API; bypasses LayoutEngine.
+
+## Known limitations
+
+1. **Bottom-N SSIM impact**: zero on local 51-doc and oxi-main 184-doc baselines (verified twice — neither baseline contains comments and the 5 `<w:del>` docs are not in the local set). Real-world commented documents may shift SSIM noticeably; Path A merge gate cannot evaluate without a comment-bearing baseline.
+2. **Balloon body height estimate**: char-count × avg-glyph-width, not GDI-measured wrap. Long comment bodies in narrow (resolved 190pt) balloons may still under-allocate; pixel-tune per case.
+3. **Connector start point**: uses `commentRangeStart` line top, not glyph baseline — visually a few pt above the actual text. Acceptable for v1.
+4. **Connector color**: uniform grey #808080 in renderer (overrides the layout-supplied per-author hex). Word's actual behavior unconfirmed; pixel-tune later.
+5. **R-11 move visualization**: single-line strike/underline. Word's default is double-strike/double-underline; the renderer needs an `underline_style="double"` primitive before the layout-side can request it.
+6. **R-12 margin balloon**: minimal renders the new properties only. Margin formatting-change balloon needs R-05 balloon infrastructure (currently only fires for `Comment.scope`-anchored balloons); architectural tweak required.
+7. **R-13 other PrChange**: deferred per attack-matrix.
+8. **S-04 UI affordances**: out of scope per attack-matrix; future Canvas editor sprint.
+9. **Pixel-pass ground truth slots 2-7**: COM-confirmed only for slots 0 + 1 (Alice / Bob). Slots 2-7 use Word's documented rotation as placeholders; verify when a 3+ author fixture surfaces.
+10. **Headers/footers/footnotes/textbox balloon emission**: pre-passes (apply_revision_styling, apply_comment_range_highlighting, etc.) walk those locations now via `for_each_block_tree`, but the balloon emit-loop (`emit_balloons_for_layout_page`) is body-only. Comments anchored in those regions don't yet get balloons.
+
+## Files changed in this session
+
+20 tracked + 5 new untracked.
+
+| Bucket | Files |
+|--------|-------|
+| Layout & rendering | `crates/oxidocs-core/src/layout/mod.rs`, `tools/oxi-gdi-renderer/src/main.rs`, `crates/oxi-cli/src/main.rs`, `crates/oxi-wasm/src/lib.rs`, `crates/oxidocs-core/examples/{dump_docx,layout_json}.rs` |
+| Parser | `crates/oxidocs-core/src/parser/ooxml.rs` (commentRange anchor-run fallback) |
+| New module | `crates/oxidocs-core/src/revisions.rs` (S-03) + `lib.rs` re-export |
+| Tests | `crates/oxidocs-core/tests/comments_fixtures.rs` (10 → 32 tests) |
+| Fixtures | `tools/fixtures/comments_samples/build_comments_samples.py` (content-type fix) + 3 regenerated `.docx` |
+| Measurement | `tools/metrics/measure_comments_tracked_changes_com.py`, new `..._pixels.py` |
+| Spec docs | INDEX.md, attack_matrix.md, com_measurements/README.md, new PIXEL_PASS_README.md, new r05_balloon_design.md, new this file |
+| Coordination | RESEARCH_LOG.md, AGENTS_STATE.json |
+
+## Next dedicated session candidates
+
+In rough priority order, none blocking:
+
+1. **Header/footer/footnote balloon emission** — extend `emit_balloons_for_layout_page` to walk those regions. Requires per-region body-width tracking.
+2. **Word-rendered ground truth comparison** — render fixture_01-04 in actual Word and pixel-diff against Oxi's GDI output. May surface tuning targets for connector color, balloon padding, header chip size.
+3. **CJK-body revision fixture** — current fixture set is Latin-only; build an 11th fixture exercising MS Mincho / MS Gothic ins/del to verify strikethrough Y on CJK glyphs.
+4. **3+ author fixture** — confirm palette slots 2 / 3 / etc. from real Word output.
+5. **R-12 margin balloon** — extend balloon infrastructure to anchor on rPrChange runs (not just `Comment.scope`).
+6. **R-11 double-styling** — add `underline_style="double"` and `strikethrough_style` primitives at the renderer.
+7. **Parser-side legacy cleanup** — remove the redundant `style.underline=true` + `FF0000` pre-applied on ins/del runs at parse time. Now duplicated by R-01 pre-pass; helpers in `filter_runs_for_show_revisions` and `strip_parser_revision_styling` exist purely to clean up after this legacy shape.
+
+Phase 2 functional work is complete. Future sessions should treat this branch as ready for review / merge.
