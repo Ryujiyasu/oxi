@@ -46,8 +46,20 @@ Reference: JIS X 4051
 cargo build                          # Build all
 cargo test                           # Run tests
 cargo clippy                         # Lint
-cd crates/oxi-wasm && wasm-pack build --target web  # Wasm build
+cd crates/oxi-wasm && wasm-pack build --target web  # Wasm build (browser editor)
+cd tools/oxi-gdi-renderer && cargo build --release  # GDI renderer (verify pipeline)
 ```
+
+**Two render paths exist** — both must be rebuilt when source changes:
+- **WASM** (`crates/oxi-wasm/pkg/`) — used by browser editor at `web/`
+- **Native GDI renderer** (`tools/oxi-gdi-renderer/target/release/`) — used by
+  `pipeline.oxi_renderer` for SSIM verification (TextOutW pixel-accurate)
+
+`wasm-pack build` does NOT rebuild the GDI renderer. Skipping the GDI rebuild
+causes verify to run with a stale pre-patch binary — pre-patch output is
+compared to pre-patch baseline, producing false-positive ~0 net Δ even when
+the patch has large impact. **2026-04-26 incident**: e4b8734 shipped with
+claimed +0.0006 net Δ; rebuild revealed -0.0911 actual; reverted via 2e0e1f0.
 
 ## Ra: Autonomous Word Specification Analysis Loop
 
@@ -68,8 +80,16 @@ At the start of each session, check the current state and continue autonomous sp
 5. Analyze. Spec moves to **"hypothesis"** until 3+ docs + minimal repro all agree.
    Only then promote to **"confirmed"**. Single-doc observations are NEVER confirmed
 6. Implement confirmed specifications in Rust
-7. **Rebuild caches**: `wasm-pack build` + copy to web/ + delete `pipeline_data/oxi_png/`
-   (and DML cache if structure changed). Stale caches = fake SSIM (see baseline-drift)
+7. **Rebuild EVERYTHING that pipeline.verify uses**:
+   - `cd tools/oxi-gdi-renderer && cargo build --release` — **REQUIRED** (verify pipeline binary)
+   - `cd crates/oxi-wasm && wasm-pack build --target web --release` + copy
+     `pkg/{oxi_wasm.js,oxi_wasm_bg.wasm,*.d.ts}` to `web/` — only if also testing
+     browser editor; verify pipeline does NOT use WASM
+   - `rm -rf pipeline_data/oxi_png/<doc_id>/` for each affected doc (stale PNGs)
+   - DML cache regen if structure changed
+   Skipping the GDI rebuild → verify uses stale binary → pre-patch output
+   compared to pre-patch baseline → false ~0 net Δ. See e4b8734 / 2e0e1f0
+   2026-04-26 incident. Stale caches = fake SSIM (see baseline-drift)
 8. **Primary verification**: Word EMF vs Oxi GDI pixel diff via `pipeline.verify`
    on the full baseline. DML diff is **secondary only** (Information(6) is line-box
    top, not glyph top — see com-info6-caveat)
@@ -230,8 +250,12 @@ narrowing down *which block* differs, not for confirming a fix.
   docs AND a self-authored minimal repro all agree. Single-doc → never confirmed
 - **No EXCEPTION stacking**: if a confirmed spec needs a per-font / per-doc
   carve-out, the spec itself is wrong. Re-derive from a richer input space
-- **Cache hygiene**: rebuild WASM + delete `pipeline_data/oxi_png/` (and DML
-  cache when shapes change) before every verify run. Stale caches = fake SSIM
+- **Verify hygiene** (2026-04-26 expanded after e4b8734 false-positive):
+  rebuild **`tools/oxi-gdi-renderer/`** (the binary `pipeline.verify` uses) AND
+  delete `pipeline_data/oxi_png/<doc_id>/` for affected docs before every
+  verify run. WASM rebuild alone is INSUFFICIENT — it only updates the
+  browser editor, not the verify pipeline. Stale GDI binary or stale PNG
+  cache = fake SSIM. DML cache must also regen when shapes change
 - **Information(6) is not glyph top**: do not use DML |dy| as the merge gate.
   Pixel diff (Word EMF vs Oxi GDI) is the only ground truth
 
