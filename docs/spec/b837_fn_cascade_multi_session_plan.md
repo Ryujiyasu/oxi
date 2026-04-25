@@ -62,37 +62,100 @@ The patch fixes the dropped-fn-bodies bug (p.5 fit=0 → 6) but the corrected
 page-distribution exposes pre-existing per-line y misalignment that was
 masked by the over-extending body.
 
-### Layer 2 — charGrid firstLineIndent for POSITIVE indent (mechanically isolated)
+### Layer 2 — charGrid firstLineIndent for POSITIVE indent (multi-step, NOT 1 LOC)
 
-**Code location**: `mod.rs:3231` (effective_first_indent).
+**Original (session 38c) hypothesis**: 1-line patch at `mod.rs:3231`
+(`first_line_indent.max(0.0)`) fixes b837 PARA 49 wrap.
 
-**Bug**: When charGrid (linesAndChars docGrid) is active, `effective_first_indent
-= 0` is hardcoded. This is correct for HANGING indents (negative `firstLine`,
-e.g., d77a numbered-list paragraphs) but WRONG for POSITIVE indents (e.g., b837
-PARA 49: leftIndent=24pt + firstLine=+12pt). The line-1 wrap budget incorrectly
-includes the 12pt that should be reserved for indent.
+**Session N+1 (2026-04-26) RUNTIME VERIFICATION RESULT**: the 1-line patch
+**does fire** (probe-confirmed: `effective_first_indent=12.0 charGrid=true`)
+but PARA 49 still renders 37 chars on 1 line — wrap behavior unchanged.
 
-**Mechanical effect**: b837 PARA 49 (37 chars CJK with `（）、` punct, ind
-left=480tw + firstLine=240tw) fits 1 line at x=106.90→548.12pt = +23.72pt
-past right margin 524.4pt. Word wraps to 2 lines (char 34 break, COM-verified
-on 4 instances).
+**Why the 1-line patch is insufficient**:
+1. The 1-line patch correctly increases line-1 wrap budget consumption by 12pt
+   (effective_first_indent passed to break_into_lines).
+2. At char 37 ("。"), overflow_tw = ~64 → break logic at mod.rs:4486 fires.
+3. **BUT** `kinsoku::is_hangable_punct('。') = true` AND `next_ch = None`
+   → `can_hang = true` → "。" pushed to current_line as last fragment,
+   THEN line break (burasagari rule). Result: line 1 has 37 chars (with
+   "。" hanging past margin), line 2 empty.
+4. Stage 2 revert (mod.rs:4660-4685) sees `natural_total_width 441.2pt ≤
+   available_width 441.2pt` → demand=0 → full revert → all char widths
+   back to natural. Renders 37 chars at full natural widths spanning
+   x=106.90 → 548.12 (past right margin).
 
-**Patch** (1 line):
+**Layer 2 actual fix is multi-step** — needs ALL of these to make wrap match
+Word's char-34 break point:
+
+#### Layer 2a: charGrid available_width formula (HYPOTHESIS — needs COM)
+
+**Hypothesis**: Word's charGrid line-1 budget is
+`(charsPerLine - leftChars - firstLineChars) * pitch`, NOT Oxi's twip-based
+`(total_cells - (indent_cells - 1)) * pitch`.
+
+For PARA 49: charsPerLine=43, leftChars=2, firstLineChars=1 →
+- Hypothesis budget: (43 - 2 - 1) × 10.547 = **421.88pt**
+- Oxi current: (43 - 1) × 10.547 = 442.97pt
+- Word effective (back-derived from char-34 break): ~408-417pt
+
+**COM investigation needed**: build minimal repros with controlled
+(charsLine, leftChars, firstLineChars) tuples and measure Word's actual
+break point. Must validate on ≥3 distinct paragraphs before patching.
+
+#### Layer 2b: burasagari rule for "。" with positive firstLineIndent
+
+**Hypothesis**: Word does NOT apply burasagari to "。" when the paragraph
+has positive firstLineIndent + the line could break earlier without overflow.
+Oxi unconditionally hangs "。" via `is_hangable_punct`.
+
+**COM investigation needed**: examine multiple paragraphs where Word breaks
+mid-paragraph without hanging "。". Compare paragraphs WITH positive
+firstLine vs WITHOUT to see if burasagari trigger differs.
+
+#### Layer 2c: Stage 2 revert honors first_line_indent
+
+**Hypothesis**: when computing `demand = natural_total_width - available_width`,
+line 0 should subtract `first_line_indent` from available. Currently the
+revert un-compresses any line that fits naturally, ignoring that first line
+has reduced budget.
+
+**Patch shape** (verified to compile, no runtime effect alone in this case
+because hang already fired):
 ```rust
-let effective_first_indent = if effective_char_pitch.is_some() {
-    first_line_indent.max(0.0)  // honor positive (regular) indent, ignore negative (hanging)
-} else {
-    first_line_indent
-};
+let effective_avail = if li == 0 {
+    (available_width - first_line_indent).max(0.0)
+} else { available_width };
+let demand = (line.natural_total_width - effective_avail).max(0.0);
 ```
 
-**SSIM impact when applied with Layer 1** (verified 2026-04-26):
-- p.4 -0.0105 → +0.0043 (Layer 2 fixes wrap)
-- p.5/p.6/p.7: same as Layer 1 alone (cascade unchanged)
-- Net -0.0911 → -0.0776 (Layer 2 helps p.4 by +0.0148)
+**Status**: Layer 2c is necessary but not sufficient. Must pair with Layer
+2a (and possibly 2b) to make the wrap fire at char 35 BEFORE the hang
+opportunity at char 37.
 
-**d77a sanity** (verified): all 12 pages unchanged with Layer 2 — `.max(0.0)`
-correctly preserves hanging-indent behavior.
+#### Why all three sub-layers may be needed together
+
+If Layer 2a tightens budget to e.g. 421.88pt:
+- At char 35: current_width = 0 + 34×12 = 408 (line 0, no first_indent in
+  charGrid path). 408 + 12 = 420 < 421.88 → no overflow.
+- At char 36: 420 + 12 = 432 > 421.88 → overflow_tw = 10.12 × 20 = 202.
+  202 > 50 → no absorb → break logic fires.
+- "い" at position 35 (0-indexed): is_hangable_punct? "い" hiragana → no.
+  → not can_hang → goes to oikomi (push back) path.
+- Oikomi pops to find non-prohibited break boundary. Should produce wrap
+  after char 34 (Word-correct).
+
+So Layer 2a alone may suffice for this specific case. But other paragraphs
+in the corpus may have hangable punct earlier in the line that triggers
+burasagari before the wrap budget is exhausted, requiring Layer 2b/2c.
+
+**Action**: do not implement any of Layer 2a/2b/2c without ≥3-doc COM
+verification first. Each sub-layer has wide blast radius (charGrid path
+affects ~30 baseline docs).
+
+**SSIM impact when applied with Layer 1** (REPLACED — earlier session's
+"-0.0911 → -0.0776" was based on the 1-line patch which doesn't actually
+change wrap. Real impact requires implementing Layer 2a/2b/2c then
+re-measuring.)
 
 ### Layer 3 — Cross-page line distribution / per-line y alignment (NOT YET DESIGNED)
 
@@ -149,12 +212,13 @@ positives.
 
 ### Layer 1 might unmask Layer 2 differently when paired
 
-The probe in this session applied Layer 1 + Layer 2 and got net -0.0776.
-But that ordering may have masked something. Worth verifying:
-- Layer 2 alone (no Layer 1): does Word's `b837 p.4 PARA 49` 2-line wrap
-  produce a NEW cascade? Or does it stay aligned because the upstream
-  fn-body emission is still wrong (matches Word's wrong-shape)?
+The earlier probe applied Layer 1 + 1-line Layer 2 and got net -0.0776 (but
+that 1-line Layer 2 was insufficient as Session N+1 verified — see Layer 2
+section above). After Layer 2 is properly redesigned (2a/2b/2c), re-test:
+- Layer 2 alone (no Layer 1): does the corrected wrap propagate fewer
+  cascade differences than Layer 1 alone?
 - Layer 1 alone vs Layer 2 alone: which lifts more pages closer to Word?
+- Layer 1 + Layer 2 (correct): does pairing reduce the -0.0911 regression?
 
 ### Other docs that might benefit
 
@@ -162,28 +226,64 @@ If we add fn-using baseline docs, Layer 1 may produce per-doc changes.
 Validate that Layer 1's "no-op for non-fn docs" property still holds as
 the baseline grows.
 
-## Sequencing
+## Sequencing (revised after Session N+1 finding)
 
-### Session N (next): Add fn-using docs + author minimal repros
+### Session N (DONE 2026-04-26, commit 949db28)
 
-- Search corpus for fn-heavy docs. Pick 2-3 with structural variety.
-- Author 2 minimal repros: (a) single mid-para break with 3-5 fn refs,
-  (b) multi-mid-para break with refs distributed across 3+ pages.
-- Run `pipeline.baseline` to extend baseline to 179-180 docs.
-- COM-measure all the new docs at line/y level for ground truth (Word
-  reference data).
-- Commit baseline expansion + COM data as artifacts.
+- ✅ Searched corpus for fn-using docs (only b837 baseline, 1/184).
+- ✅ Authored FN_CASCADE_A/B/C minimal repros via direct OOXML.
+- ✅ COM-measured + saved `word_com_measurements.json`.
 
-### Session N+1: Layer 3 design
+Remaining open: extend baseline to 179-180 docs by running
+`pipeline.baseline` on FN_CASCADE_A/B/C (deferred — depends on Layer 2
+redesign because cascade-test SSIM measurements need Layer 1+2 working).
 
-- Apply Layer 1 + Layer 2 to a probe branch.
-- Generate per-line y diffs vs Word for b837 p.5 and p.7 (regressed pages)
-  AND for the new fn-using docs.
+### Session N+1 (DONE 2026-04-26, no commit)
+
+- ✅ Applied Layer 1 + 1-line Layer 2 on probe.
+- ✅ Verified Layer 2 fires (OXI_LAYER2_PROBE).
+- ❌ FALSIFIED: 1-line Layer 2 insufficient — burasagari hangs "。" on
+  line 1, all 37 chars stay on line 1 anyway.
+- ✅ Probe-attempt Layer 2c (Stage 2 indent) — also insufficient alone.
+- ✅ Reverted to clean state (no commit).
+
+### Session N+2 (NEXT): Layer 2 sub-layer COM investigation
+
+**Goal**: pin down Word's actual charGrid + indent algorithm. Without
+this, Layer 2a/2b/2c can't be designed accurately.
+
+- Build 5-10 minimal repros varying:
+  - charsPerLine (32, 36, 40, 43)
+  - leftChars (0, 1, 2, 3) and left twips
+  - firstLineChars (0, 1, 2) and firstLine twips
+  - paragraph length (just-fits-1-line, just-overflows-1-line, 2 lines)
+  - end-of-paragraph char (CJK, "。", "」", Latin)
+- COM-measure exact wrap point (per-char Information(10) line number) for
+  each. Tabulate Word's effective budget per (leftChars, firstLineChars).
+- Compare to Oxi's `(total_cells - (indent_cells - 1)) * pitch` formula.
+- Decide: is the formula correct but burasagari rule needs fix? Or is
+  formula wrong (Layer 2a)? Or both?
+- Document conclusion with ≥3 confirming cases. Append to plan.
+
+### Session N+3: Layer 2 implementation + verification
+
+- Implement the (now-correct) Layer 2 patch (could be 2a, 2b, or 2c, or
+  combination).
+- Verify on b837 PARA 49 wraps to 2 lines via clean rebuild + layout JSON.
+- Verify d77a hanging-indent docs unchanged (sanity).
+- Verify ≥3 charGrid+positive-firstLine docs in baseline don't regress.
+- Net Δ on b837 alone: should reduce the -0.0911 cascade, ideally toward 0.
+
+### Session N+4: Layer 3 design
+
+- Apply Layer 1 + Layer 2 (now correct) to a probe branch.
+- Generate per-line y diffs vs Word for b837 p.5 and p.7 (the cascade-
+  regressed pages) AND for FN_CASCADE_A/B/C.
 - Identify the dominant per-line drift mechanism (one of the hypotheses
-  above, or new).
+  in the Layer 3 section, or new).
 - Design Layer 3 patch.
 
-### Session N+2: Layer 3 implementation + verification
+### Session N+5: Layer 3 implementation + final ship
 
 - Implement Layer 3 patch.
 - Full GDI + WASM rebuild + verify on full baseline (179-180 docs).
@@ -192,10 +292,11 @@ the baseline grows.
 - Commit Layer 1 + Layer 2 + Layer 3 as a SINGLE consistency-merge ship,
   with all three layers' evidence in the commit message.
 
-### Sessions N+3+: Tune / extend
+### Sessions N+6+: Tune / extend
 
 - Add Layer 3 minor improvements as separate confidence-merges.
 - Refresh memory entries that built on the 30/34/37/35 sequence.
+- Possibly extend baseline to include FN_CASCADE_A/B/C (deferred from N).
 
 ## Success criteria
 
@@ -209,6 +310,10 @@ The multi-session work is complete when:
 
 ## Failure modes / abort conditions
 
+- If Session N+2 (Layer 2 sub-layer COM) reveals that Word's algorithm
+  varies per-paragraph (no single charGrid+indent rule covers all cases):
+  consider per-paragraph heuristic, but accept that this means Layer 2
+  cannot ship as a single rule.
 - If Layer 3 investigation reveals that the per-line drift is NOT
   recoverable (e.g., requires GDI font metrics changes that affect 100+
   docs): consider keeping b837 as a known-bad doc and pursuing Layer
@@ -216,9 +321,10 @@ The multi-session work is complete when:
   is correct, regression is per-line drift not yet tractable".
 - If baseline expansion reveals NEW fn cascade patterns not covered by
   Layer 1+2: extend the design before shipping.
-- If session N+2 verify shows regressions outside b837: revert and
+- If session N+3 verify shows regressions outside b837: revert and
   diagnose. The Layer 1 "no-op for non-fn docs" property is mathematical
-  but the broader baseline might find a violation case.
+  but the broader baseline might find a violation case (e.g., Layer 2
+  changes affect ANY charGrid+positive-firstLine doc, not just b837).
 
 ## Reference: build/verify procedure (post-7cd922c)
 
