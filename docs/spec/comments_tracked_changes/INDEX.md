@@ -20,6 +20,8 @@ Mission scope: **measurement, memo, and fixture only** — no code changes to `c
 | File                                             | Purpose                                                                   |
 |--------------------------------------------------|---------------------------------------------------------------------------|
 | [`attack_matrix.md`](./attack_matrix.md)         | 33-row task matrix (12 parser + 4 IR + 13 renderer + 4 settings) with effort, blast radius, fixture coverage, COM-measurement dependency, baseline risk. Recommended execution order. |
+| [`r05_balloon_design.md`](./r05_balloon_design.md) | Implementation plan for R-05/R-06/R-07/R-08/R-09 (balloon-side) — body-width compression, new `LayoutContent::Balloon` / `BalloonConnector` variants, two-pass per-page emission, sub-iteration roadmap (R-05a..h). |
+| [`PHASE_2_CLOSEOUT.md`](./PHASE_2_CLOSEOUT.md) | End-of-session summary of all rows that landed (P-01..P-12 + I-01/03/04 + R-01..R-12 + S-01..S-03) with mechanism, test coverage, COM measurements, architecture overview, and known limitations. Read this first for "what's done and what's next." |
 
 ## 3. Baseline inventory
 
@@ -56,15 +58,11 @@ Fixtures are deterministic — regenerate via `python tools/fixtures/comments_sa
 | `AGENTS_STATE.json`              | oxi-2 entry holds per-tick outcome + dedicated-session handoff notes       |
 | `RESEARCH_LOG.md`                | Append-only log; Phase 1 ticks documented 2026-04-18                       |
 
-## 6. Deferred — Tick 2-3 Word COM measurement
+## 6. Tick 2-3 Word COM measurement — object-model + pixel passes complete
 
-`attack_matrix.md` §"Tick 2-3 deferred COM checklist" lists the 12 measurements needed before any renderer row starts. Requires:
-- A live Word session on Windows with python win32com
-- Each fixture opened once to capture pixel-level rendered output
-- Output: `tools/metrics/output/comments_tracked_changes_com.json` (proposed)
-- Append a RESEARCH_LOG entry tagged `com-measured`
+**Object-model pass** (2026-04-25): all 10/10 fixtures Word-OK. See `com_measurements/README.md` and `comments_tracked_changes_com.json` for `Revisions` / `Comments` collection dumps.
 
-This was deferred from Phase 1 per the mission's `/loop = measurement + memo only` policy; Phase 2 must open this in a dedicated session before beginning R-01.
+**Pixel-sampling pass** (2026-04-25): rendered each fixture via `Document.ExportAsFixedFormat(Item=wdExportDocumentWithMarkup)` to PDF, rasterized at 150 DPI, sampled inside the COM-reported revision/comment rectangles. See `com_measurements/PIXEL_PASS_README.md` and `comments_tracked_changes_pixels.json`. Captures author RGB (#D03337 Alice, #5B2C90 Bob, #2B6033 move-special), balloon geometry (293.8pt unresolved / 190.1pt resolved width, right edge ≈ page width − 4pt), and resolved-comment desaturation (#FAE6E7 → #F1EDEC). Strikethrough/underline Y and the dotted connector line (R-07) remain to be probed when R-* implementation begins.
 
 ## 7. Dogfood — three lookup simulations
 
@@ -100,6 +98,7 @@ Three sample implementation tasks and the lookup path someone would follow to pi
 - [x] Tick 2 (pulled forward from Tick 5-6) — 10 minimal-repro fixtures
 - [x] Tick 3 (was Tick 4) — Spec notes
 - [x] Tick 4 (was Tick 7) — Attack matrix + master index (this file)
-- [ ] Tick 2-3 — **Deferred** Word COM measurement (blocks R-* rows; see §6)
+- [x] Tick 2-3 (object-model pass) — 10/10 fixtures Word-OK; ground-truth dump in `com_measurements/`
+- [x] Tick 2-3 (pixel/UIA pass) — author RGB + balloon geometry + resolved desaturation captured; see `PIXEL_PASS_README.md`
 
-Phase 2 can begin at any parser row (P-01 … P-12) without the deferred COM tick.
+Phase 2 parser rows P-01…P-12 are LANDED (2026-04-25). IR rows I-01/I-03/I-04 are LANDED; I-02 deferred. **R-* renderer rows are unblocked** — sufficient ground truth for R-01, R-02, R-03, R-04, R-05, R-08, R-09, R-11. R-07 (connector line) and underline/strikethrough Y still need a small follow-up probe.
