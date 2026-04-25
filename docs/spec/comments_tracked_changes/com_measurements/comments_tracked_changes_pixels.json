@@ -1,0 +1,474 @@
+{
+  "generated": "2026-04-25",
+  "word_version": "16.0",
+  "fixtures_dir": "C:\\Users\\ryuji\\oxi-2\\tools\\fixtures\\comments_samples",
+  "dpi": 150,
+  "px_per_pt": 2.0833,
+  "note": "Tick 2-3 pixel-sampling pass. For each Revision and Comment, we capture COM-reported page coordinates, render the page to PNG via Word→PDF→PyMuPDF at 150 DPI, then sample RGB at the ink centre / inside the right-margin balloon band. Author RGB, strikethrough Y offset, and balloon left-edge offsets are surfaced for R-01..R-05.",
+  "results": [
+    {
+      "file": "fixture_01_single_comment.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_01_single_comment_p1.png"
+      ],
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "scope_text": "brown fox",
+          "comment_text": "Is 'brown' needed here?",
+          "page": 1,
+          "scope_x_pt": 117.5,
+          "scope_y_pt": 72.0,
+          "balloon_left_px": 620,
+          "balloon_left_pt": 297.6,
+          "balloon_first_y_px": 350,
+          "balloon_first_y_pt": 168.0,
+          "balloon_first_rgb": [
+            250,
+            230,
+            231
+          ],
+          "balloon_left_dx_from_pageright_pt": 297.7,
+          "balloon_right_px": 1232,
+          "balloon_width_pt": 293.76,
+          "balloon_top_pt": 157.44,
+          "balloon_bottom_pt": 170.88,
+          "balloon_height_pt": 13.44,
+          "balloon_top_dy_from_scope_pt": 85.44
+        }
+      ]
+    },
+    {
+      "file": "fixture_02_comment_with_reply.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_02_comment_with_reply_p1.png"
+      ],
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "scope_text": "color matters",
+          "comment_text": "Why?",
+          "page": 1,
+          "scope_x_pt": 140.5,
+          "scope_y_pt": 72.0,
+          "balloon_left_px": 620,
+          "balloon_left_pt": 297.6,
+          "balloon_first_y_px": 350,
+          "balloon_first_y_pt": 168.0,
+          "balloon_first_rgb": [
+            244,
+            207,
+            209
+          ],
+          "balloon_left_dx_from_pageright_pt": 297.7,
+          "balloon_right_px": 1232,
+          "balloon_width_pt": 293.76,
+          "balloon_top_pt": 157.44,
+          "balloon_bottom_pt": 184.8,
+          "balloon_height_pt": 27.36,
+          "balloon_top_dy_from_scope_pt": 85.44
+        },
+        {
+          "index": 2,
+          "author": "Alice Reviewer",
+          "scope_text": "color matters",
+          "comment_text": "Following up.",
+          "page": 1,
+          "scope_x_pt": 140.5,
+          "scope_y_pt": 72.0,
+          "balloon_left_px": 620,
+          "balloon_left_pt": 297.6,
+          "balloon_first_y_px": 350,
+          "balloon_first_y_pt": 168.0,
+          "balloon_first_rgb": [
+            244,
+            207,
+            209
+          ],
+          "balloon_left_dx_from_pageright_pt": 297.7,
+          "balloon_right_px": 1232,
+          "balloon_width_pt": 293.76,
+          "balloon_top_pt": 157.44,
+          "balloon_bottom_pt": 184.8,
+          "balloon_height_pt": 27.36,
+          "balloon_top_dy_from_scope_pt": 85.44
+        }
+      ]
+    },
+    {
+      "file": "fixture_03_resolved_comment.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_03_resolved_comment_p1.png"
+      ],
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "scope_text": "has been reviewed",
+          "comment_text": "Looks good.",
+          "page": 1,
+          "scope_x_pt": 135.5,
+          "scope_y_pt": 72.0,
+          "balloon_left_px": 836,
+          "balloon_left_pt": 401.28,
+          "balloon_first_y_px": 347,
+          "balloon_first_y_pt": 166.56,
+          "balloon_first_rgb": [
+            241,
+            237,
+            236
+          ],
+          "balloon_left_dx_from_pageright_pt": 194.02,
+          "balloon_right_px": 1232,
+          "balloon_width_pt": 190.08,
+          "balloon_top_pt": 157.44,
+          "balloon_bottom_pt": 170.88,
+          "balloon_height_pt": 13.44,
+          "balloon_top_dy_from_scope_pt": 85.44
+        }
+      ]
+    },
+    {
+      "file": "fixture_04_multi_para_range.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_04_multi_para_range_p1.png"
+      ],
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "scope_text": "First paragraph of the ranged comment.\rSecond paragraph — still inside the comme",
+          "comment_text": "Applies to all three paragraphs.",
+          "page": 1,
+          "scope_x_pt": 72.0,
+          "scope_y_pt": 72.0,
+          "balloon_left_px": 620,
+          "balloon_left_pt": 297.6,
+          "balloon_first_y_px": 420,
+          "balloon_first_y_pt": 201.6,
+          "balloon_first_rgb": [
+            248,
+            224,
+            224
+          ],
+          "balloon_left_dx_from_pageright_pt": 297.7,
+          "balloon_right_px": 1232,
+          "balloon_width_pt": 293.76,
+          "balloon_top_pt": 191.52,
+          "balloon_bottom_pt": 204.96,
+          "balloon_height_pt": 13.44,
+          "balloon_top_dy_from_scope_pt": 119.52
+        }
+      ]
+    },
+    {
+      "file": "fixture_05_single_ins.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_05_single_ins_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "INSERTED TEXT ",
+          "page": 1,
+          "x_pt": 146.5,
+          "y_pt": 72.0,
+          "x_px": 305,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 329,
+          "ink_y_px": 158,
+          "ink_dy_pt": 3.84,
+          "ink_dx_pt": 11.52
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_06_single_del.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_06_single_del_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Alice Reviewer",
+          "range_text": "DELETED TEXT ",
+          "page": 1,
+          "x_pt": 135.5,
+          "y_pt": 72.0,
+          "x_px": 282,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 292,
+          "ink_y_px": 160,
+          "ink_dy_pt": 4.8,
+          "ink_dx_pt": 4.8
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_07_mixed_ins_del.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_07_mixed_ins_del_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "ins1 ",
+          "page": 1,
+          "x_pt": 99.0,
+          "y_pt": 72.0,
+          "x_px": 206,
+          "y_px": 150,
+          "ink_rgb": [
+            209,
+            52,
+            56
+          ],
+          "ink_x_px": 208,
+          "ink_y_px": 158,
+          "ink_dy_pt": 3.84,
+          "ink_dx_pt": 0.96
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Alice Reviewer",
+          "range_text": "del1 ",
+          "page": 1,
+          "x_pt": 153.0,
+          "y_pt": 72.0,
+          "x_px": 319,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 334,
+          "ink_y_px": 162,
+          "ink_dy_pt": 5.76,
+          "ink_dx_pt": 7.2
+        },
+        {
+          "index": 3,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "ins2",
+          "page": 1,
+          "x_pt": 174.5,
+          "y_pt": 72.0,
+          "x_px": 364,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 388,
+          "ink_y_px": 162,
+          "ink_dy_pt": 5.76,
+          "ink_dx_pt": 11.52
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_08_move_from_to.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_08_move_from_to_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 14,
+          "type_name": "wdRevisionMovedFrom",
+          "author": "Alice Reviewer",
+          "range_text": "moved clause",
+          "page": 1,
+          "x_pt": 104.5,
+          "y_pt": 72.0,
+          "x_px": 218,
+          "y_px": 150,
+          "ink_rgb": [
+            43,
+            96,
+            51
+          ],
+          "ink_x_px": 240,
+          "ink_y_px": 162,
+          "ink_dy_pt": 5.76,
+          "ink_dx_pt": 10.56
+        },
+        {
+          "index": 2,
+          "type_raw": 15,
+          "type_name": "wdRevisionMovedTo",
+          "author": "Alice Reviewer",
+          "range_text": "moved clause",
+          "page": 1,
+          "x_pt": 129.0,
+          "y_pt": 94.5,
+          "x_px": 269,
+          "y_px": 197,
+          "ink_rgb": [
+            43,
+            96,
+            51
+          ],
+          "ink_x_px": 291,
+          "ink_y_px": 209,
+          "ink_dy_pt": 5.76,
+          "ink_dx_pt": 10.56
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_09_rPrChange_bold.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_09_rPrChange_bold_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 3,
+          "type_name": "wdRevisionProperty",
+          "author": "Alice Reviewer",
+          "range_text": "Now bold (was plain).",
+          "page": 1,
+          "x_pt": 111.5,
+          "y_pt": 72.0,
+          "x_px": 232,
+          "y_px": 150,
+          "ink_rgb": null,
+          "ink_search_window": [
+            232,
+            150,
+            257,
+            179
+          ],
+          "note": "no non-white pixel found in COM-reported window"
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_10_multiple_reviewers.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_10_multiple_reviewers_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "ALICE ADD ",
+          "page": 1,
+          "x_pt": 103.0,
+          "y_pt": 72.0,
+          "x_px": 215,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 219,
+          "ink_y_px": 160,
+          "ink_dy_pt": 4.8,
+          "ink_dx_pt": 1.92
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Bob Reviewer",
+          "range_text": "BOB REMOVE ",
+          "page": 1,
+          "x_pt": 186.0,
+          "y_pt": 72.0,
+          "x_px": 388,
+          "y_px": 150,
+          "ink_rgb": [
+            91,
+            44,
+            144
+          ],
+          "ink_x_px": 396,
+          "ink_y_px": 164,
+          "ink_dy_pt": 6.72,
+          "ink_dx_pt": 3.84
+        }
+      ],
+      "comments": []
+    }
+  ]
+}

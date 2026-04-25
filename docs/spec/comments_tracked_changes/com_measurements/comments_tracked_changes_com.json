@@ -1,8 +1,8 @@
 {
-  "generated": "2026-04-18",
+  "generated": "2026-04-25",
   "word_version": "16.0",
   "fixtures_dir": "C:\\Users\\ryuji\\oxi-2\\tools\\fixtures\\comments_samples",
-  "note": "Tick 2-3 pragmatic measurement: validates that Word parses the hand-written fixtures correctly and dumps object-model view of Revisions + Comments. Balloon geometry and author RGB are deferred to a UIA / pixel-sampling pass.",
+  "note": "Tick 2-3 pragmatic measurement: validates that Word parses the hand-written fixtures correctly and dumps object-model view of Revisions + Comments. All 10/10 fixtures now Word-OK after fixing commentsExtended/people content types (2026-04-25). Balloon geometry and author RGB are deferred to a UIA / pixel-sampling pass.",
   "results": [
     {
       "file": "fixture_01_single_comment.docx",
@@ -28,13 +28,58 @@
     },
     {
       "file": "fixture_02_comment_with_reply.docx",
-      "word_reads_ok": false,
-      "error": "com_error: (-2147352567, '例外が発生しました。', (0, 'Microsoft Word', 'ファイルが壊れている可能性があります。', 'wdmain11.chm', 25272, -2146822496), None)"
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Why?",
+          "scope_text": "color matters",
+          "done": false,
+          "ancestor_index": null,
+          "reply_count": 1
+        },
+        {
+          "index": 2,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:10:00+00:00",
+          "text": "Following up.",
+          "scope_text": "color matters",
+          "done": false,
+          "ancestor_index": 1,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
     },
     {
       "file": "fixture_03_resolved_comment.docx",
-      "word_reads_ok": false,
-      "error": "com_error: (-2147352567, '例外が発生しました。', (0, 'Microsoft Word', 'ファイルが壊れている可能性があります。', 'wdmain11.chm', 25272, -2146822496), None)"
+      "word_reads_ok": true,
+      "revisions": [],
+      "comments": [
+        {
+          "index": 1,
+          "author": "Alice Reviewer",
+          "initial": "AR",
+          "date": "2026-04-18 10:00:00+00:00",
+          "text": "Looks good.",
+          "scope_text": "has been reviewed",
+          "done": true,
+          "ancestor_index": null,
+          "reply_count": 0
+        }
+      ],
+      "authors_from_revisions": [],
+      "authors_from_comments": [
+        "Alice Reviewer"
+      ]
     },
     {
       "file": "fixture_04_multi_para_range.docx",
@@ -203,8 +248,37 @@
     },
     {
       "file": "fixture_10_multiple_reviewers.docx",
-      "word_reads_ok": false,
-      "error": "com_error: (-2147352567, '例外が発生しました。', (0, 'Microsoft Word', 'ファイルが壊れている可能性があります。', 'wdmain11.chm', 25272, -2146822496), None)"
+      "word_reads_ok": true,
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "date": "2026-04-18 10:00:00+00:00",
+          "formatDescription": "",
+          "range_text": "ALICE ADD ",
+          "range_start": 7,
+          "range_end": 17
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Bob Reviewer",
+          "date": "2026-04-18 10:05:00+00:00",
+          "formatDescription": "",
+          "range_text": "BOB REMOVE ",
+          "range_start": 24,
+          "range_end": 35
+        }
+      ],
+      "comments": [],
+      "authors_from_revisions": [
+        "Alice Reviewer",
+        "Bob Reviewer"
+      ],
+      "authors_from_comments": []
     }
   ]
 }
