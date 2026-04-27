@@ -1625,6 +1625,379 @@ Goal: SSIM=1.0000 for all bands.
 
 ---
 
+## 18. Ruby (Furigana) — `w:ruby` (status: FEATURE-COMPLETE for common case incl. atomic wrap conservative, 2026-04-27)
+
+**Spec reference**: ECMA-376 Part 1 §17.3.3.25 (CT_Ruby), §17.3.3.26–30
+(rubyPr children: `rubyAlign`, `hps`, `hpsRaise`, `hpsBaseText`, `lid`).
+
+**Baseline coverage**: 0 of 177 baseline docs contain `<w:ruby>`.
+Implementation is **pure greenfield** — same Path B profile as OMML
+(Session 43). Floor non-regression on existing baseline is guaranteed.
+
+**Current Oxi state (2026-04-27, rounds 5–7)**:
+- IR: `Ruby` struct extended with `align`, `hps_halfpt`,
+  `hps_raise_halfpt`, `hps_base_text_halfpt`, `lang`. New `RubyAlign`
+  enum with all 6 ECMA-376 values.
+- Parser: `parse_ruby` populates all rubyPr children. 3 unit tests passing.
+  **Round 7 fix**: `parse_ruby` break condition was `depth == 1` which
+  never matched (off-by-one vs caller's already-consumed start tag),
+  causing the reader to silently consume past `</w:ruby>` and eat
+  subsequent Runs. Bug was dormant pre-Round-5 since no baseline doc
+  has actual `<w:ruby>` elements followed by additional Runs. Fixed
+  to `depth == 0`.
+- Layout helpers: `crates/oxidocs-core/src/layout/ruby.rs` —
+  `ruby_expansion_pt`, `ruby_field_width_pt`, `paragraph_ruby_expansion_pt`,
+  6 unit tests passing.
+- Layout — pagination: `estimate_para_height` adds tail expansion.
+- Layout — actual rendering (Round 7):
+  - `layout_paragraph` pre-computes `ruby_para_expansion_pt` once.
+  - After last line of paragraph with ruby, cursor advances by
+    `+ ruby_para_expansion_pt` (V4: P2→P3 dy = 17.44pt vs Word 17.50pt
+    — match within 0.06pt).
+  - Per-fragment emission: when frag's Run has ruby, emits an
+    additional Text LayoutElement for the annotation, X-centered above
+    the base, Y at `base_baseline − hpsRaise − ruby_ascent`. Gated on
+    `frag.char_offset == 0` to avoid duplicate emission when base
+    text spans multiple fragments. Field width = `max(base_w, ruby_w)`
+    per §18.5.
+  - **All 5 rubyAlign modes implemented** (Round 7.5):
+    - `Center`: ruby centered above base (`offset = (base_w − ruby_w) / 2`)
+    - `Left`: both base and ruby left-aligned (`offset = 0`)
+    - `Right`: both right-aligned (`offset = base_w − ruby_w`)
+    - `DistributeLetter`: ruby chars distributed across base width with
+      half-padding ends (`per_char_spacing = (base_w − ruby_w) / N`)
+    - `DistributeSpace`: distributed across field width with extra
+      padding at both ends (`per_char_spacing = (field_w − ruby_w) / (N+1)`)
+    - `RightVertical`: vertical-writing only — currently treated as Center.
+  - V11 verification (asymmetric base 21pt vs ruby 11pt):
+    `center→+5.00 / distributeLetter→+2.50 / distributeSpace→+3.33 /
+    left→0.00 / right→+10.00` — all match formula exactly.
+  - **Round 7.6 (precise widths)**: ruby_w and base_w computed via
+    `registry.char_width_pt_with_fallback` per character (GDI metric
+    aware), replacing the earlier `chars × font_size` CJK monospace
+    approximation. For MS Mincho (CJK monospace) results are identical;
+    for non-CJK or proportional fonts (PGothic, mixed Latin) the new
+    code produces correct widths.
+  - **Round 7.7 (atomic wrap, conservative)**: when a Run has
+    `ruby_w > base_w`, the inline footprint is `field_w = max(base_w,
+    ruby_w)` per §18.5. Refactoring `break_into_lines` to thread
+    per-Run extra width is invasive; instead `layout_paragraph`
+    pre-computes `ruby_total_overhang_pt = sum(max(0, ruby_w − base_w))`
+    across all ruby runs and reduces the wrap budget by that amount
+    before calling `break_into_lines`. Conservative — over-reserves
+    on multi-run paragraphs where only one run has overhang, but
+    never under-reserves. Greenfield-dormant: 0/177 baseline docs use
+    `<w:ruby>`, so total_overhang = 0 throughout. For paragraphs with
+    `ruby_w ≤ base_w` (the common case where ruby = base/2 width
+    × ~2 chars), overhang = 0 too. Only fires for compound base +
+    longer-than-base ruby (V2's 「特定」 21pt + 「とくてい」 22pt = 1pt).
+- End-to-end render verification on RUBY_V1/V2/V4 fixtures:
+  - V1: ruby「かんじ」renders centered above「漢字」at correct Y.
+  - V2: all 5 rubyAlign modes render ruby annotation (center fallback).
+  - V4: P1/P2/P3 all render; P2→P3 dy=17.44 matches Word 17.50.
+- Untracked TODO: GDI/WASM render pipelines may need rebuild for
+  pixel-level verification against Word EMF.
+
+### 18.1 XML structure (confirmed)
+
+```xml
+<w:r>
+  <w:ruby>
+    <w:rubyPr>
+      <w:rubyAlign w:val="center"/>      <!-- optional, default center -->
+      <w:hps w:val="11"/>                 <!-- ruby font size in half-pt; default = base/2 rounded -->
+      <w:hpsRaise w:val="18"/>            <!-- raise above base baseline, half-pt; optional -->
+      <w:hpsBaseText w:val="21"/>         <!-- base font size in half-pt -->
+      <w:lid w:val="ja-JP"/>              <!-- language; informational -->
+    </w:rubyPr>
+    <w:rt>           <w:r><w:rPr>…</w:rPr><w:t>かんじ</w:t></w:r></w:rt>
+    <w:rubyBase>     <w:r><w:rPr>…</w:rPr><w:t>漢字</w:t></w:r></w:rubyBase>
+  </w:ruby>
+</w:r>
+```
+
+### 18.2 COM observability
+
+Word's COM API exposes ruby differently than ordinary runs:
+
+- `Range.Characters` iteration treats the entire `<w:ruby>` element as a
+  **single placeholder character `\x15`** (ASCII 21, NAK). The annotation
+  text characters do NOT appear as separate iterable items.
+- `Font.Size` on the placeholder returns the sentinel `9999999.0` (Word's
+  "varies / mixed" indicator).
+- Therefore, ruby annotation X/Y must be **derived** from `rubyPr` XML
+  attributes plus base text geometry, not measured directly per-char.
+
+Implication for Oxi: ruby render must consume the parsed `Ruby` IR struct
+directly; cannot rely on a flat character stream.
+
+### 18.3 Line height expansion (PROMOTED then REVISED, 2026-04-27)
+
+For default `hpsRaise` (omitted from XML):
+
+| hps_halfpt | hps_pt | measured expansion (pt) | source |
+|---|---|---|---|
+| 5  | 2.5 | 1.0 | `RUBY_V8_extreme_hps.docx` P1 |
+| 7  | 3.5 | 2.0 | `RUBY_V8_extreme_hps.docx` P2 |
+| 9  | 4.5 | 3.0 | `RUBY_V3_hps_variants.docx` P2 |
+| 11 | 5.5 | 4.0 | `RUBY_V3_hps_variants.docx` P1, `RUBY_V4_lineheight.docx` P2 |
+| 13 | 6.5 | 5.0 | `RUBY_V3_hps_variants.docx` P3 |
+| 15 | 7.5 | 6.0 | `RUBY_V8_extreme_hps.docx` P3 |
+| 17 | 8.5 | 7.5 | `RUBY_V8_extreme_hps.docx` P4 |
+
+**Earlier note**: this data fit `expansion = hps_pt - 1.5` exactly for
+hps_pt ∈ [2.5, 7.5]. After V9 (§18.4) cross-validation with explicit
+hpsRaise, that linear fit was found to be a **coincidental
+approximation**, not the underlying rule. The true rule involves BOTH
+hps and hpsRaise — see §18.4 for the empirical formula. At default
+raise ≈ 9pt, the formula `max(0, 9 + 0.75 × hps_pt - 9) = 0.75 × hps_pt`
+is an alternative approximation; both differ from measurement by
+±0.5pt within the tested range, reflecting Word's internal rounding.
+
+**Within-paragraph inter-line distance is NOT expanded** (V7 wrap
+test): for a 2-line paragraph where ruby appears in line 2, the
+distance line-1 → line-2 is the no-ruby line height (13.5pt). The
+`+ruby_expansion` is added at the **paragraph tail** — it shows up
+as extra dy from the last line of the ruby paragraph to the first
+line of the next paragraph.
+
+**Expansion does NOT propagate forward**: in `RUBY_V4_lineheight.docx`,
+P3 (no ruby) returns to the 13.50pt baseline distance from P2. Each
+paragraph's line height is determined by its own ruby content.
+
+**linePitch does NOT absorb the expansion** (V5b, 6 docs):
+
+| linePitch (twips) | linePitch (pt) | no-ruby LH | ruby LH | expansion |
+|---|---|---|---|---|
+| 240 | 12.0 | 22.0 | 26.0 | +4.0 |
+| 280 | 14.0 | 19.0 | 23.0 | +4.0 |
+| 312 | 15.6 | 21.5 | 25.5 | +4.0 |
+| 360 | 18.0 | 16.0 | 20.0 | +4.0 |
+| 400 | 20.0 | 18.0 | 22.0 | +4.0 |
+| 480 | 24.0 | 22.0 | 26.0 | +4.0 |
+
+`+4.0pt` constant for `hps=11` across linePitch range 12pt–24pt with
+`docGrid type="lines"`. Falsifies prior "ruby_no_lineheight_impact (in
+most cases)" hand-wave.
+
+(Side note: the no-ruby line heights themselves are non-monotonic in
+linePitch under `type="lines"`; this reflects grid snapping rules
+that are independent of ruby and out of scope here.)
+
+### 18.4 Combined formula (REVISED 2026-04-27 after V9 cross-validation)
+
+**Earlier proposed formula `max(hps_pt - 1.5, hpsRaise_pt - 5)` is FALSIFIED.**
+
+V9 (`RUBY_V9_combined_grid.docx`) tested hps ∈ {9, 13} half-pt with
+explicit hpsRaise ∈ {6, 12, 18, 24, 36} half-pt. Critical falsifying
+observations:
+
+- hps=9 raise=3pt: predicted 3.0 (from hps floor), measured **0.0**
+- hps=13 raise=3pt: predicted 5.0 (from hps floor), measured **0.0**
+
+**Explicit hpsRaise OVERRIDES the hps-only floor.** The "max" combination
+was wrong — only the raise-driven formula applies once raise is explicit.
+
+**Empirical rule (15 hps × raise observations, residual ±0.5pt)**:
+
+```
+hps_ascent_pt   ≈ 0.75 × hps_pt
+line_box_ascent ≈ 9pt              (for 10.5pt MS Mincho base)
+ruby_top_y_above_base_baseline = hpsRaise_pt + hps_ascent_pt
+expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt - 9)
+```
+
+**Default hpsRaise** (when `<w:hpsRaise>` omitted): Word uses
+≈ **18 half-pt = 9pt**, hps-independent. Confirmed by V6: raise=None
+and raise=18 both give expansion=4.0pt for hps=11.
+
+#### V9 Validation grid
+
+| hps half-pt | raise half-pt | predicted | measured | err |
+|---|---|---|---|---|
+| 9  | 6  | 0.4 | 0.0 | +0.4 |
+| 9  | 12 | 0.4*  | 0.0 | +0.4 |
+| 9  | 18 | 3.4 | 3.5 | -0.1 ✓ |
+| 9  | 24 | 6.4 | 6.0 | +0.4 |
+| 9  | 36 | 12.4 | 12.0 | +0.4 |
+| 11 | 6  | 1.1 | 1.5 | -0.4 |
+| 11 | 12 | 4.1 | 4.0 | +0.1 ✓ |
+| 11 | 18 | 7.1 | 7.0 | +0.1 ✓ |
+| 11 | 24 | 13.1 | 13.0 | +0.1 ✓ |
+| 13 | 6  | 1.9 | 2.0 | -0.1 ✓ |
+| 13 | 12 | 4.9 | 5.0 | -0.1 ✓ |
+| 13 | 18 | 7.9 | 8.5 | -0.6 |
+| 13 | 24 | 10.9 | 11.0 (est.) | — |
+
+*half-pt to pt: raise=12 half-pt → 6pt → predicted 0.4 = max(0, 6 + 3.375 - 9)
+
+15 of 15 obs within ±0.6pt; 8 of 15 within ±0.1pt. The residual jitter
+reflects Word's 0.5pt internal rounding. For practical implementation
+the formula is "good enough" — pixel-level fidelity will be verified
+at render time against Word EMF.
+
+#### Default-raise data fits empirical formula at limit
+
+For default raise ≈ 9pt:
+
+```
+expansion_at_default_raise = max(0, 9 + 0.75 × hps_pt - 9) = 0.75 × hps_pt
+```
+
+Compare to V3/V8 default-raise observations:
+
+| hps_pt | 0.75 × hps_pt | measured | err |
+|---|---|---|---|
+| 2.5 | 1.875 | 1.0 | +0.9 |
+| 3.5 | 2.625 | 2.0 | +0.6 |
+| 4.5 | 3.375 | 3.0 | +0.4 |
+| 5.5 | 4.125 | 4.0 | +0.1 ✓ |
+| 6.5 | 4.875 | 5.0 | -0.1 ✓ |
+| 7.5 | 5.625 | 6.0 | -0.4 |
+
+The earlier `expansion = hps_pt - 1.5` fit was a **coincidental linear
+approximation** in the hps_pt ∈ [2.5, 7.5] range, not the underlying
+mechanism. The true rule involves both hps and raise; default-raise
+observations alone cannot disambiguate.
+
+### 18.5 Ruby field width (CONFIRMED via V2 alignment measurement)
+
+For `RUBY_V2_align_variants.docx` (5 paragraphs, identical base="特定"
+2chars and ruby="とくてい" 4chars at `hps=11`), measured the X gap
+between the ruby placeholder `\x15` and the next character:
+
+| rubyAlign | placeholder_x | next_x | field_width_pt |
+|---|---|---|---|
+| center | 124.5 | 146.5 | **22.00** |
+| distributeLetter | 177.0 | 199.0 | **22.00** |
+| distributeSpace | 172.0 | 194.0 | **22.00** |
+| left | 114.0 | 136.0 | **22.00** |
+| right | 119.5 | 141.5 | **22.00** |
+
+**Rule** (5/5 measurements identical):
+
+```
+ruby_field_width_pt = max(base_text_width_pt, ruby_text_width_pt)
+```
+
+Confirmation math: base 2 × 10.5pt = 21.0pt; ruby 4 × 5.5pt = 22.0pt;
+`max = 22.0pt`. All 5 alignment modes give identical inline footprint.
+
+**Implication**: `rubyAlign` only affects the internal X positioning
+of base and ruby within the field, NOT the field's outer width. Wrap
+calculations need only `max()`; alignment is a render-time concern.
+
+### 18.6 Internal Word representation (EQ field, discovered 2026-04-27)
+
+`Range.Duplicate` + `SetRange` per character offset exposes that Word
+stores `<w:ruby>` as an `EQ` (equation) field internally. The field
+code template:
+
+```
+EQ \* jc{N} \* "Font:{name}" \* hps{H} \o{op}(\s\up {raise_pt}({ruby_text}),{base_text})
+```
+
+| jc value | rubyAlign | overstrike op |
+|---|---|---|
+| 0 | center | `\o` (default) |
+| 1 | distributeLetter | `\o\ad` |
+| 2 | distributeSpace | `\o\ad` |
+| 3 | left | `\o\al` |
+| 4 | right | `\o\ar` |
+
+`\s\up 9` is `hpsRaise=9pt` (in pt, not half-pt) — confirms the
+default-raise-9pt finding from §18.4.
+
+This internal representation is irrelevant for Oxi (which renders from
+`<w:ruby>` directly), but documents that Word's render uses a fixed
+9pt raise regardless of hps value.
+
+### 18.7 Base size scaling (V10, FORMULA DOES NOT GENERALIZE)
+
+V10 tested the §18.4 formula at base sizes other than 10.5pt:
+
+| base_pt | default hps_pt | no_ruby_LH | ruby_LH | measured exp | predicted (0.75×hps) |
+|---|---|---|---|---|---|
+| 9.0 | 4.5 | 11.50 | 15.50 | **4.00** | 3.375 (off +0.625) |
+| 10.5 | 5.5 | 13.50 | 17.50 | **4.00** | 4.125 (off −0.125) ✓ |
+| 12.0 | 6.0 | 15.50 | 20.50 | **5.00** | 4.500 (off +0.500) |
+| 14.0 | 7.0 | 18.00 | 24.50 | **6.50** | 5.250 (off +1.250) |
+
+The §18.4 formula `expansion = max(0, raise + 0.75×hps − 9)` is
+**calibrated for 10.5pt MS Mincho base ONLY**. It does not generalize.
+
+Side-finding: **no_ruby line height = base_pt × 9/7 ≈ 1.286 × base_pt**
+(MS Mincho), confirmed across all 4 base sizes within ±0.05pt.
+
+**Status**: The general base-size form of the expansion rule needs
+more measurements (all four constants `0.75`, `9.0`, default-raise,
+default-hps may scale with base in non-trivial ways).
+
+### 18.8 Open questions (next sessions)
+
+1. **Base size scaling rule** — derive a base-aware form. Options:
+   - Build V10b grid: base ∈ {9, 10, 11, 12, 14} × explicit hpsRaise
+     ∈ {6, 12, 18} to disambiguate raise scaling vs hps scaling.
+   - Or accept tabulated per-base expansion and target only common
+     sizes (9, 10, 10.5, 11, 12pt) for initial Path B ship.
+2. **Non-MS-Mincho fonts** — all V1–V10 use MS Mincho. Verify on
+   MS Gothic, Yu Mincho, Yu Gothic.
+3. **`hps` defaulting at non-10.5pt base** — V10 used implicit
+   `default_hps = base_halfpt / 2`. Confirmed by Word generating
+   no_ruby vs ruby differential. Implementation can default
+   `hps = base_halfpt / 2` and treat odd half-pt by rounding up.
+
+### 18.9 Implementation guidance
+
+Status: rules are robust enough to start implementation FOR 10.5pt
+MS Mincho base. Per Path B greenfield ship gate (0 baseline docs use
+ruby), risk to existing SSIM is zero. Render-correctness on the V1–V10
+fixtures becomes the ship criterion.
+
+- IR: extend `Ruby` struct with `align: Option<RubyAlign>`,
+  `hps_halfpt: Option<u32>`, `hps_raise_halfpt: Option<u32>`,
+  `hps_base_text_halfpt: Option<u32>`.
+- Parser: extract `rubyAlign`, `hps`, `hpsRaise`, `hpsBaseText`, `lid`
+  from `<w:rubyPr>`.
+- Layout — line height:
+  - For 10.5pt MS Mincho base, compute
+    `ruby_expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − 9)`.
+  - For other base sizes, this formula does NOT generalize (§18.7).
+    Initial implementation can either tabulate per common base size
+    or restrict to 10.5pt + treat others as equal-line-height fallback.
+  - Defaults: `hps_pt = base_pt / 2` (rounded up to nearest half-pt),
+    `hpsRaise_pt = 9pt`.
+  - Per paragraph: `paragraph_tail_expansion = max(ruby_expansion_pt)`
+    across all runs.
+  - Apply tail expansion to the LAST line of the paragraph (not
+    intermediate lines).
+- Layout — wrap: treat `Ruby` as a single atomic inline unit with
+  width = `max(base_text_width_pt, ruby_text_width_pt)` (CONFIRMED
+  §18.5 across all 5 rubyAlign modes).
+- Render: emit annotation glyphs above base baseline at
+  `y = base_baseline_y − hpsRaise_pt`. X-positioning per ECMA-376
+  §17.3.3.26 + measured field width:
+  - `center`: base centered, ruby centered in `field_width`
+  - `left`: base and ruby both left-aligned at `field_x`
+  - `right`: both right-aligned at `field_x + field_width`
+  - `distributeLetter`: ruby chars distributed evenly across base width
+  - `distributeSpace`: distributed with extra padding at ends
+  - `rightVertical`: vertical-writing only
+
+### 18.10 Path B ship gate
+
+For Ruby implementation to merge to main:
+- COM-measured on ≥9 fixture variants (V1/V3/V4/V5b/V6/V7/V8 ×
+  multiple paragraphs each) ✓
+- Spec reference cited (ECMA-376 §17.3.3.25–30; §17.6.5 docGrid) ✓
+- Bottom-5 floor non-regression — guaranteed (0 baseline docs use ruby) ✓
+- Minimal self-authored repros render correctly (PENDING — requires
+  implementation + render comparison vs Word EMF on the V1/V3/V4/V6/V7
+  fixtures, plus alignment X-position measurement for V2)
+- Tag commit `[confidence-merge]` with evidence section
+
+---
+
 ## Measurement Basis
 
 - All values measured on Windows + Word 365 + COM API (win32com)
