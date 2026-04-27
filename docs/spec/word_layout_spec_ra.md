@@ -77,6 +77,82 @@ fn word_line_height(font_metrics, font_size_pt) -> f32:
 - MS Gothic 10.5pt grid(18pt): 18.0pt (1x grid)
 - Meiryo 10.5pt grid(18pt): 36.0pt (2x grid, natural height is large)
 
+### 1.2.1 V17 cross-font validation (round 14, 2026-04-28)
+
+V17 measured pure no-ruby line height across **6 fonts × 5 base sizes (30 data points)**
+with `tools/metrics/measure_ruby_v17.py`. Results validate §1.2 CJK 83/64 rule
+within ±0.55pt rounding noise:
+
+| Font | (usWinAsc+usWinDesc)/upem | × base × 83/64 (14pt) | measured (14pt) | Δ |
+|---|---|---|---|---|
+| MS Mincho | 1.000 | 18.16 | 18.5 | +0.34 |
+| Yu Mincho | 1.287 | 23.37 | 23.5 | +0.13 |
+| Yu Gothic R | 1.287 | 23.37 | 23.5 | +0.13 |
+| Yu Gothic UI | 1.330 | 24.15 | 24.0 | −0.15 |
+| Meiryo Regular | 1.500 | 27.23 | 27.0 | −0.23 |
+| Meiryo UI | 1.270 | 23.06 | 23.0 | −0.06 |
+
+**Key refinement**: For accurate prediction, use **fractional**
+`(usWinAsc + usWinDesc) / upem × base_pt` for the CJK base, NOT the
+GDI-rounded `(round(asc*ppem/upm) + round(desc*ppem/upm)) × 72/96`.
+
+The two formulas converge for most fonts but **diverge for Yu Mincho/Gothic
+Regular at base=14pt**:
+- Fractional: `(2038+598)/2048 × 14 × 83/64 = 23.37pt` (matches measured 23.5, Δ +0.13)
+- GDI-rounded: ppem=19 → asc_px=19, desc_px=6 → 25px=18.75pt × 83/64 = 24.32pt
+  (over-predicts by 0.82pt vs measured 23.5)
+
+The §1.1 "Table required" recommendation for Yu Gothic/Mincho Regular is
+correct for raw GDI tmHeight matching; for Word's line-height computation,
+the fractional formula is preferable. This applies to CJK whitelist fonts
+post-83/64 multiplication.
+
+**Implication for CLAUDE.md domain status**: the entry "no_ruby_LH = base × 9/7
+≈ 1.286 × base_pt (MS Mincho)" is an MS-Mincho-only simplification of the
+universal `(usWinAsc + usWinDesc) / upem × 83/64 × base` rule. For MS Mincho,
+upem-asc-desc-total = 256 = upem and 83/64 ≈ 1.297, so the rule reduces to
+`base × 1.0 × 1.297 ≈ base × 9/7` (the 9/7 is itself a near-coincidence with
+83/64). For non-MS-Mincho CJK fonts, the full formula must be used.
+
+**Baseline impact survey (round 14)**: Yu Gothic appears in 49/51 surveyed
+`pipeline_data/docx` baseline docs (likely as theme fallback); Yu Mincho in
+17/51; Meiryo in 5/51. Where these fonts are RENDERED as primary, current
+Oxi using `base × 9/7` universally under-estimates LH by ~30% (Yu) to ~50%
+(Meiryo Regular), affecting page break placement.
+
+### 1.2.2 V18/V19 sectPr scenario equivalence + LM0 lookup divergence (round 16, 2026-04-28)
+
+V18 (no `<w:docGrid>` element) and V19 (`<w:docGrid w:linePitch="360"/>`
+type-absent — exact baseline pattern in 49/51 docs) both reproduce V17
+(`<w:docGrid w:type="default" w:linePitch="312"/>`) **EXACTLY** across
+all 30 cells (6 fonts × 5 base sizes, Δ=0.00 per cell). Word treats all
+three scenarios as equivalent for line height computation, applying the
+fractional formula `base × (usWinAsc+usWinDesc)/upem × 83/64` for CJK
+whitelist fonts.
+
+**Implication for Oxi LM0 lookup table**: `font/data/lm0_lineauto.json`
+diverges from V17/V18/V19 measurements by 1.5–9pt (worst: Meiryo UI 14pt
+LM0=32.0 vs measured 23.0, Δ −9.0pt). The lookup is consumed at
+`layout/mod.rs:5095` when `is_single_lm0` (mod.rs:3294) — which requires
+`grid_pitch.is_none() AND lineRule auto/single`. Since the parser
+(`parser/ooxml.rs:5532-5538`) routes type-absent and type='default' docGrid
+both to `grid_line_pitch=None`, baseline docs hit this LM0 path for any
+paragraph with `lineRule=auto + w:line=240` (1.0×).
+
+**Why baseline SSIM 0.85 doesn't crater despite the divergence**: Most
+baseline body text uses `w:line=276` (1.15× Word default for "Normal" style)
+which routes to the multiple-spacing branch (formula path). Only single-
+spacing paragraphs (headers, table cells, empty paras) hit LM0. Limited
+fraction of total paragraph area → bounded SSIM impact, but non-zero.
+
+**Proposed Path A fix** (1-line change at `layout/mod.rs:5095`): replace
+`self.registry.lm0_lineauto_base(family, font_size).unwrap_or(fallback)`
+with just `fallback` (the formula value from `word_line_height_no_grid()`).
+The formula path is COM-validated by V13 (round 9) + V14 (round 11) + V17
+(round 14) + V18/V19 (round 16) across 60+ data points. Risk: low (formula
+proven). Mitigation: gate via `pipeline.verify` to confirm bottom-5 floor
+(currently 3.2645) does not regress.
+
 ### 1.3 By lineSpacingRule
 
 ```
@@ -2064,16 +2140,18 @@ matches usWinAsc for these MS-family fonts):
 2. Yu/BIZ standard (upem=2048, sTypoAsc/upem=0.8799) — Yu Mincho, Yu Gothic R/M/B, BIZ UDMincho/UDPMincho/UDGothic/UDPGothic
 3. Yu Gothic UI variants (upem=2048, sTypoAsc=1491, sTypoAsc/upem=**0.7280**) — Yu Gothic UI / UI Semibold / UI Semilight
 
-**HOWEVER, Word uses usWinAscent, not sTypoAscender, for ruby ascent.**
-The relevant grouping by `usWinAsc/upem`:
+**HOWEVER, Word uses usWinAscent (not sTypoAscender) for ruby ascent — but
+formula is reliable only for usWinAsc/upem ≤ ~1.0 (V15 round 12 refinement).**
+The relevant grouping by `usWinAsc/upem` (full set after V15 probe):
 
-| family | usWinAsc/upem | × 10.5pt | × 14pt |
-|---|---|---|---|
-| MS Mincho/Gothic family | 220/256 = 0.8594 | 9.023 | 12.031 |
-| BIZ UDMincho/UDGothic   | 1802/2048 = 0.8799 | 9.239 | 12.318 |
-| Yu Mincho               | 2038/2048 = 0.9951 | 10.448 | 13.932 |
-| Yu Gothic R             | 2017/2048 = 0.9849 | 10.342 | 13.788 |
-| Yu Gothic UI variants   | (need probe of usWinAsc) | TBD | TBD |
+| family | usWinAsc/upem | × 10.5pt | × 14pt | tier |
+|---|---|---|---|---|
+| MS Mincho/Gothic family       | 220/256 = 0.8594 | 9.023 | 12.031 | A confirmed |
+| BIZ UDMincho/UDGothic         | 1802/2048 = 0.8799 | 9.239 | 12.318 | A confirmed |
+| Yu Mincho                     | 2038/2048 = 0.9951 | 10.449 | 13.932 | A confirmed |
+| Yu Gothic R/M/B               | 2017–2028/2048 ≈ 0.985 | 10.34 | 13.79 | A confirmed |
+| Meiryo Regular / Meiryo UI    | 2171/2048 = 1.0601 | 11.131 | 14.841 | B partial |
+| Yu Gothic UI variants         | 2210/2048 = 1.0791 | 11.331 | 15.107 | C refuted |
 
 V13 derived ascents (from base=9/11/12/14pt MS Mincho measurements) match
 TTF-predicted values within ±0.3pt rounding noise:
@@ -2090,6 +2168,86 @@ on 5 fonts (MS Mincho control + Yu Mincho + Yu Gothic JP + Yu Gothic EN + BIZ
 UDMincho). MS Mincho control reproduced V13 exactly (Δ=0). Predictions using
 sTypoAsc were REFUTED on Yu fonts (Δ −1.43pt). Predictions using usWinAsc
 matched all 4 fonts within ±0.3pt — formula corrected to use `usWinAscent`.
+
+**V15 measurement (round 12, 2026-04-27) — partial refutation at extreme ratios**:
+extended testing to fonts with usWinAsc/upem > 1.0 (Meiryo Regular/UI 1.0601,
+Yu Gothic UI 1.0791). Results:
+
+| Font | usWinAsc/upem | exp pred (raise=12pt) | exp measured | Δ | within ±0.5pt? |
+|---|---|---|---|---|---|
+| Meiryo UI | 1.0601 | 2.409 | 2.75 | +0.34 | ✓ |
+| Meiryo Regular (jp) | 1.0601 | 2.409 | 3.125 | +0.72 | ✗ |
+| Meiryo Regular (en) | 1.0601 | 2.409 | 3.125 | +0.72 | ✗ |
+| Yu Gothic UI | 1.0791 | 2.143 | 3.5 | +1.36 | ✗✗ |
+
+**Tiered formula validation status** (cumulative V13–V15):
+
+| Tier | Fonts | usWinAsc/upem | Formula status |
+|---|---|---|---|
+| **A — confirmed** | MS legacy (Mincho/Gothic family) | 0.8594 | ±0.3pt across 4 base sizes |
+| **A — confirmed** | BIZ UDMincho/UDGothic | 0.8799 | ±0.2pt at base=14pt |
+| **A — confirmed** | Yu Mincho, Yu Gothic R/M/B | 0.985–0.995 | ±0.2pt at base=14pt |
+| **B — partial** | Meiryo UI | 1.0601 | ±0.4pt at base=14pt |
+| **B — under-predict** | Meiryo Regular | 1.0601 | +0.7pt at base=14pt |
+| **C — refuted** | Yu Gothic UI | 1.0791 | +1.4pt at base=14pt |
+
+**Investigative clue (Meiryo Regular vs UI)**: Meiryo Regular and Meiryo UI
+share `usWinAscent=2171` and `sTypoAscender=1798` but differ in `usWinDescent`
+(Regular=901, UI=430 — Regular has a taller descent for Latin diacritic
+clearance). Different `usWinDescent` cleanly explains the no_ruby_LH
+difference (Meiryo Regular 27.375pt vs UI 23.25pt at base=14pt) but does NOT
+explain the +0.375pt ruby_expansion difference, implying Word's ruby_ascent
+computation for these fonts uses something beyond `usWinAscent` alone —
+possibly a max-clamp involving descent or sTypoLineGap, or a font-name-based
+UI variant heuristic.
+
+**Implementation guidance** (post-V15):
+- For Tier A fonts (covers all common Japanese fonts in MS legacy + Yu/BIZ
+  standard): use `expansion = max(0, raise + 0.75×hps - base × usWinAsc/upem)`.
+- For Tier B/C fonts (Meiryo Regular, Yu Gothic UI): formula under-predicts
+  by 0.7–1.4pt; either tabulate per-font or accept mis-positioning. Expansion
+  is small in absolute terms (~3pt vs predicted 2pt), so visual impact is
+  minor at common ruby sizes.
+
+**V16 raise-sweep refinement (round 13, 2026-04-28)**: V15's "formula refuted
+at extreme ratios" framing was MISLEADING. V16 holds hps fixed at default and
+sweeps raise ∈ {6, 12, 18, 24, 36}pt, revealing the per-cell deviation from
+tier-A prediction is **CONSTANT, not increasing** — i.e., the slope is exactly
+1.0 above the floor. Formula STRUCTURE
+`expansion = max(0, raise + 0.75×hps - C)` is universal; only the effective
+ascent constant `C` differs per font.
+
+| Font | C_eff (V16 derived) | C_eff / base | usWinAsc/upem × base | Δ vs usWinAsc |
+|---|---|---|---|---|
+| Yu Gothic UI | 12.575pt | 0.898 | 15.107pt | −2.532pt |
+| Meiryo Regular | 14.050pt | 1.004 | 14.841pt | −0.791pt |
+
+V16 raise sweep per cell (delta vs tier-A prediction; all positive = under-prediction):
+
+| raise | Yu UI exp | Yu UI Δ | Meiryo exp | Meiryo Δ |
+|---|---|---|---|---|
+| 6pt  | 0.5  | +0.500 | −0.3 | −0.300 (near floor) |
+| 12pt | 3.5  | +1.357 | 2.7  | +0.291 (Meiryo near floor) |
+| 18pt | 9.5  | +1.357 | 9.2  | +0.791 |
+| 24pt | 15.5 | +1.357 | 15.2 | +0.791 |
+| 36pt | 27.5 | +1.357 | 27.2 | +0.791 |
+
+Δ stabilizes once raise clears the `max(0, ...)` floor — confirming slope=1.0.
+
+**No single TTF-derived formula fits both Meiryo and Yu Gothic UI** within ±0.5pt:
+- `(usWinAsc + sTypoAsc) / 2 / upem`: Yu UI Δ +0.08 ✓, Meiryo Δ −0.48 (marginal)
+- `min(usWinAsc, sTypoAsc + |sTypoDesc|) / upem`: Meiryo Δ −0.05 ✓, Yu UI Δ +0.56
+- `min(usWinAsc, sTypoAsc + sTypoLG) / upem`: Yu UI Δ −0.54, Meiryo Δ +0.79
+
+**Updated implementation guidance**:
+1. Tier A (~9 common JP fonts): use `usWinAsc / upem × base` — confirmed across
+   V13/V14 within ±0.3pt rounding noise.
+2. Tier B/C (Meiryo Regular, Yu Gothic UI variants): tabulate per-font C_eff
+   from V16 measurements (or replicate V16 raise sweep for additional fonts),
+   apply same formula structure with substituted constant.
+3. Default fallback (unknown font): tier-A formula with documented ±1.5pt
+   maximum error for tier B/C fonts. Visual impact minor for short-raise
+   common ruby (~2-3pt expansion either way).
 
 **Side finding (no_ruby_LH non-MS rule)**: at base=14pt, MS/BIZ no_ruby_LH = 18.0pt
 (`base × 9/7` rule holds), but Yu Mincho/Gothic no_ruby_LH = 23.5pt
