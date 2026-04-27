@@ -1912,36 +1912,211 @@ This internal representation is irrelevant for Oxi (which renders from
 `<w:ruby>` directly), but documents that Word's render uses a fixed
 9pt raise regardless of hps value.
 
-### 18.7 Base size scaling (V10, FORMULA DOES NOT GENERALIZE)
+### 18.7 Base size scaling (V10 falsified single-axis; V13 generalizes EXPLICIT formula)
 
-V10 tested the §18.4 formula at base sizes other than 10.5pt:
+V10 tested the §18.4 formula at base sizes other than 10.5pt with **implicit
+default hpsRaise**, and found the constant `9` did not match:
 
-| base_pt | default hps_pt | no_ruby_LH | ruby_LH | measured exp | predicted (0.75×hps) |
+| base_pt | default hps_pt | no_ruby_LH | ruby_LH | measured exp | predicted (raise+0.75×hps−9) |
 |---|---|---|---|---|---|
 | 9.0 | 4.5 | 11.50 | 15.50 | **4.00** | 3.375 (off +0.625) |
 | 10.5 | 5.5 | 13.50 | 17.50 | **4.00** | 4.125 (off −0.125) ✓ |
 | 12.0 | 6.0 | 15.50 | 20.50 | **5.00** | 4.500 (off +0.500) |
 | 14.0 | 7.0 | 18.00 | 24.50 | **6.50** | 5.250 (off +1.250) |
 
-The §18.4 formula `expansion = max(0, raise + 0.75×hps − 9)` is
-**calibrated for 10.5pt MS Mincho base ONLY**. It does not generalize.
+V10 conclusion (now superseded): the constant `9` was treated as
+non-generalizable. **V13 (2026-04-27 round 9) reveals the actual
+generalization**: the constant `9` is `base × 9/10.5`, and the formula
+holds for explicit hpsRaise/hps once that substitution is made.
+
+#### V13 cross-base × explicit hpsRaise grid (CONFIRMED 2026-04-27)
+
+V13 isolates the formula by varying hpsRaise EXPLICITLY at each base
+size. 4 fixtures (`RUBY_V13_base_{090,110,120,140}dpt.docx`), each with
+8 measurement paragraphs (no-ruby ref + 4 ruby cells in V4-triple
+chain): default ruby, raise=6pt, raise=12pt, hps=base.
+
+**Confirmed generalized formula (explicit hpsRaise) — CORRECTED 2026-04-27 round 11**:
+
+```
+expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − base_pt × ascent_ratio)
+```
+
+where `ascent_ratio = OS/2.usWinAscent / head.unitsPerEm` (font-intrinsic,
+see TTF probe in §18.7.1 below).
+
+**Critical correction**: round 10 initially proposed `OS/2.sTypoAscender /
+unitsPerEm` based on MS Mincho TTF parse alone. Round 11 (V14 measurement
+on Yu Mincho / Yu Gothic / BIZ UDMincho) REFUTES sTypoAscender and CONFIRMS
+**usWinAscent** is the correct field:
+
+- For MS legacy + BIZ UDMincho, sTypoAsc == usWinAsc (=220/256 or =1802/2048),
+  so the round 10 hypothesis appeared correct.
+- For Yu Mincho/Gothic, usWinAsc (2038/2048 = 0.9951) >> sTypoAsc
+  (1802/2048 = 0.8799). At base=14pt with explicit raise=12pt, hps=7pt:
+  - Predicted using sTypoAsc: 4.93pt → measured 3.5pt (Δ −1.43pt ❌)
+  - Predicted using usWinAsc: 3.32pt → measured 3.5pt (Δ +0.18pt ✓)
+
+For 10.5pt MS Mincho, usWinAsc/upem × 10.5 = 0.8594 × 10.5 = 9.023pt rounded
+by Word to 9pt — matching the original Round-8-shipped formula constant.
+
+| base_pt | raise_pt | hps_pt | measured | predicted | Δ |
+|---|---|---|---|---|---|
+| 9.0 | 6 | 4.5 | 1.50 | 1.661 | −0.16 |
+| 9.0 | 12 | 4.5 | 7.50 | 7.661 | −0.16 |
+| 11.0 | 6 | 5.5 | 0.25 | 0.696 | −0.45 |
+| 11.0 | 12 | 5.5 | 6.75 | 6.696 | +0.05 |
+| 12.0 | 6 | 6.0 | 0.00 | 0.214 | −0.21 |
+| 12.0 | 12 | 6.0 | 6.00 | 6.214 | −0.21 |
+| 14.0 | 6 | 7.0 | 0.00 | 0.000 | 0.00 |
+| 14.0 | 12 | 7.0 | 5.50 | 5.250 | +0.25 |
+
+All 8 cells fit within ±0.5pt rounding noise (max |Δ|=0.45).
+The 10.5pt special case (constant 9 = 10.5 × 9/10.5) is preserved.
+
+#### Default hpsRaise (when `<w:hpsRaise>` omitted) — NO clean closed-form
+
+Back-solving default_raise from V13 default-ruby + hps=base cells using
+the explicit formula above:
+
+| base_pt | hps_pt | measured exp | derived default_raise |
+|---|---|---|---|
+| 9.0 | 4.5 | 4.00 | 8.34 |
+| 9.0 | 9.0 | 8.50 | 9.46 |
+| 11.0 | 5.5 | 4.25 | 9.55 |
+| 11.0 | 11.0 | 10.25 | 11.43 |
+| 12.0 | 6.0 | 5.00 | 10.79 |
+| 12.0 | 12.0 | 11.00 | 12.29 |
+| 14.0 | 7.0 | 6.50 | 13.25 |
+| 14.0 | 14.0 | 13.00 | 14.50 |
+
+Empirical patterns:
+- **For hps = base/2 (typical ruby):** default_raise ≈ base − 1pt (range −0.5 to −1.5)
+- **For hps = base:** default_raise ≈ base + 0.5pt (consistent across all 4 bases)
+- **Doubling hps adds ~+1.5pt** to default_raise across all bases
+- **No simple linear/affine form** in (base, hps) fits all 8 cells within ±0.5pt
+
+Likely origin: Word derives default hpsRaise from font OS/2 `sTypoAscender`
+plus a ruby-ascent contribution; cannot be resolved without parsing TTF
+metrics directly (out of scope for COM-only measurement).
 
 Side-finding: **no_ruby line height = base_pt × 9/7 ≈ 1.286 × base_pt**
 (MS Mincho), confirmed across all 4 base sizes within ±0.05pt.
 
-**Status**: The general base-size form of the expansion rule needs
-more measurements (all four constants `0.75`, `9.0`, default-raise,
-default-hps may scale with base in non-trivial ways).
+**Status**:
+- **Explicit hpsRaise/hps formula → CONFIRMED for base ∈ {9, 10.5, 11, 12, 14}pt MS Mincho**
+- **Default hpsRaise → empirically tabulated, no closed-form**
+- **Implementation guidance** (extending §18.9): for non-10.5pt bases,
+  use the V13 formula whenever `<w:hpsRaise>` is explicitly present.
+  When omitted, restrict to 10.5pt (proven Round 8 ship at default 9pt) or
+  fall back to no expansion + emit ruby at `default_raise ≈ base − 1pt`
+  (typical hps=base/2 case) accepting ±1pt mis-positioning vs Word.
+
+### 18.7.1 Font-intrinsic ascent constant (TTF probe round 10 + V14 correction round 11)
+
+**Round 10 (TTF binary parse alone)**: hypothesized
+`ascent_ratio = OS/2.sTypoAscender / head.unitsPerEm`. This worked on V13
+(MS Mincho only) within ±0.3pt rounding.
+
+**Round 11 (V14 COM verification on Yu/BIZ fonts)**: REFUTES sTypoAscender
+hypothesis. Yu Mincho measured ruby expansion (3.5pt) was −1.43pt off the
+sTypoAsc prediction (4.93pt) but +0.18pt match for usWinAsc prediction
+(3.32pt). The CORRECT field is **`OS/2.usWinAscent`**:
+
+| Font | usWinAsc | upem | usWinAsc/upem | × 14pt | exp_pred(raise=12pt) | exp_meas | Δ |
+|---|---|---|---|---|---|---|---|
+| MS Mincho      | 220  | 256  | 0.8594 | 12.031 | 5.219 | 5.5  | +0.28 |
+| BIZ UDMincho   | 1802 | 2048 | 0.8799 | 12.318 | 4.932 | 4.75 | −0.18 |
+| Yu Mincho      | 2038 | 2048 | 0.9951 | 13.932 | 3.318 | 3.5  | +0.18 |
+| Yu Gothic R    | 2017 | 2048 | 0.9849 | 13.788 | 3.462 | 3.5  | +0.04 |
+
+All 4 fonts within ±0.3pt rounding noise.
+
+**Why round 10 missed this**: For MS legacy and BIZ fonts, the OS/2 spec's
+two ascent fields `sTypoAscender` and `usWinAscent` are written equal at
+build time. Yu fonts override `usWinAsc` to a larger value (typically to
+allow Latin diacritics + CJK ideographs to coexist without clipping). Only
+direct measurement on a font with split metrics (Yu) revealed the
+discriminator.
+
+**fsSelection bit 7 (USE_TYPO_METRICS)** is FALSE for all 4 measured fonts.
+When bit 7 is True (modern Latin fonts often), Word may use sTypoAscender +
+sTypoLineGap instead. Not yet measured for ruby; out of scope for Japanese
+ruby work.
+
+**Direct TTF binary parsing of 8 Windows-installed Japanese fonts** (round 10
+initial probe — names retained for reference, ratios use sTypoAsc which
+matches usWinAsc for these MS-family fonts):
+
+| Font | upem | sTypoAscender | ratio | ascent at 10.5pt |
+|---|---|---|---|---|
+| MS Mincho      | 256  | 220  | **0.8594** | 9.023 |
+| MS PMincho     | 256  | 220  | **0.8594** | 9.023 |
+| MS Gothic      | 256  | 220  | **0.8594** | 9.023 |
+| MS UI Gothic   | 256  | 220  | **0.8594** | 9.023 |
+| MS PGothic     | 256  | 220  | **0.8594** | 9.023 |
+| Yu Mincho      | 2048 | 1802 | **0.8799** | 9.239 |
+| Yu Gothic      | 2048 | 1802 | **0.8799** | 9.239 |
+| BIZ UDMincho   | 2048 | 1802 | **0.8799** | 9.239 |
+
+**Three families by sTypoAscender** (extended probe via `tools/metrics/probe_jp_font_ascent.py`):
+1. MS legacy (upem=256, sTypoAsc/upem=0.8594) — MS Mincho/PMincho/Gothic/PGothic/UI Gothic
+2. Yu/BIZ standard (upem=2048, sTypoAsc/upem=0.8799) — Yu Mincho, Yu Gothic R/M/B, BIZ UDMincho/UDPMincho/UDGothic/UDPGothic
+3. Yu Gothic UI variants (upem=2048, sTypoAsc=1491, sTypoAsc/upem=**0.7280**) — Yu Gothic UI / UI Semibold / UI Semilight
+
+**HOWEVER, Word uses usWinAscent, not sTypoAscender, for ruby ascent.**
+The relevant grouping by `usWinAsc/upem`:
+
+| family | usWinAsc/upem | × 10.5pt | × 14pt |
+|---|---|---|---|
+| MS Mincho/Gothic family | 220/256 = 0.8594 | 9.023 | 12.031 |
+| BIZ UDMincho/UDGothic   | 1802/2048 = 0.8799 | 9.239 | 12.318 |
+| Yu Mincho               | 2038/2048 = 0.9951 | 10.448 | 13.932 |
+| Yu Gothic R             | 2017/2048 = 0.9849 | 10.342 | 13.788 |
+| Yu Gothic UI variants   | (need probe of usWinAsc) | TBD | TBD |
+
+V13 derived ascents (from base=9/11/12/14pt MS Mincho measurements) match
+TTF-predicted values within ±0.3pt rounding noise:
+
+| base_pt | V13 derived | TTF predicted (220/256 × base) | Δ |
+|---|---|---|---|
+| 9.0 | 7.875 | 7.734 | +0.141 |
+| 11.0 | 9.375 | 9.453 | -0.078 |
+| 12.0 | 10.500 | 10.313 | +0.187 |
+| 14.0 | 11.750 | 12.031 | -0.281 |
+
+**V14 measurement (round 11, 2026-04-27)**: tested above prediction at base=14pt
+on 5 fonts (MS Mincho control + Yu Mincho + Yu Gothic JP + Yu Gothic EN + BIZ
+UDMincho). MS Mincho control reproduced V13 exactly (Δ=0). Predictions using
+sTypoAsc were REFUTED on Yu fonts (Δ −1.43pt). Predictions using usWinAsc
+matched all 4 fonts within ±0.3pt — formula corrected to use `usWinAscent`.
+
+**Side finding (no_ruby_LH non-MS rule)**: at base=14pt, MS/BIZ no_ruby_LH = 18.0pt
+(`base × 9/7` rule holds), but Yu Mincho/Gothic no_ruby_LH = 23.5pt
+(ratio 1.679 to base, NOT 9/7). Source of the additional ~5.5pt unclear:
+not usWinAsc+Desc/upem (=18.02pt at 14pt), not hheaAsc+|hheaDesc|+hheaLG/upem
+(=22.43pt at 14pt). Likely involves font-family-specific docGrid linePitch
+override or a separate Yu-specific line-spacing rule. **Affects ruby paragraph
+total height calculation** for Yu fonts; needs separate investigation
+(out of scope for V14).
+
+**Note on `0.75 × hps` coefficient**: MS Mincho OS/2 also exposes
+`sxHeight=115/256=0.45` and `sCapHeight=174/256=0.68`. Neither matches the
+empirical 0.75 ruby-ascent ratio. The `0.75 × hps` term may be Word's
+internal heuristic (perhaps `(sCapHeight + (sTypoAscender − sCapHeight)/2) /
+upem` ≈ 0.77) rather than a single TTF field. This residual question is
+open but contributes <0.5pt at common ruby sizes.
 
 ### 18.8 Open questions (next sessions)
 
-1. **Base size scaling rule** — derive a base-aware form. Options:
-   - Build V10b grid: base ∈ {9, 10, 11, 12, 14} × explicit hpsRaise
-     ∈ {6, 12, 18} to disambiguate raise scaling vs hps scaling.
-   - Or accept tabulated per-base expansion and target only common
-     sizes (9, 10, 10.5, 11, 12pt) for initial Path B ship.
-2. **Non-MS-Mincho fonts** — all V1–V10 use MS Mincho. Verify on
-   MS Gothic, Yu Mincho, Yu Gothic.
+1. ~~**Base size scaling rule**~~ → **CLOSED for explicit hpsRaise** (V13 round 9
+   + TTF round 10). Mechanism: ascent constant = `base × OS/2.sTypoAscender /
+   unitsPerEm`. Default hpsRaise still empirical-only.
+2. **Non-MS-Mincho fonts** — V14 should test Yu Mincho/Gothic via
+   `<w:rFonts w:eastAsia="Yu Mincho">` to confirm the TTF prediction
+   `0.8799 × base_pt` ascent. Predicted Δ vs MS Mincho: ~0.2pt at 10.5pt,
+   ~0.3pt at 14pt. May require V13-grid replicated for each font (4 base
+   sizes × 4 cells per font × 3 fonts = 48 paragraphs).
 3. **`hps` defaulting at non-10.5pt base** — V10 used implicit
    `default_hps = base_halfpt / 2`. Confirmed by Word generating
    no_ruby vs ruby differential. Implementation can default
@@ -1960,13 +2135,19 @@ fixtures becomes the ship criterion.
 - Parser: extract `rubyAlign`, `hps`, `hpsRaise`, `hpsBaseText`, `lid`
   from `<w:rubyPr>`.
 - Layout — line height:
-  - For 10.5pt MS Mincho base, compute
-    `ruby_expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − 9)`.
-  - For other base sizes, this formula does NOT generalize (§18.7).
-    Initial implementation can either tabulate per common base size
-    or restrict to 10.5pt + treat others as equal-line-height fallback.
+  - For any base size with EXPLICIT `<w:hpsRaise>`, compute
+    `ruby_expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − base_pt × 9/10.5)`.
+    (CONFIRMED V13 across base ∈ {9, 10.5, 11, 12, 14}pt MS Mincho, ±0.5pt rounding.)
+  - For 10.5pt base specifically, the constant `base × 9/10.5` collapses to `9`,
+    matching the original Round-8-shipped formula `max(0, hpsRaise_pt + 0.75 × hps_pt − 9)`.
+  - When `<w:hpsRaise>` is OMITTED, default behavior is empirical and not
+    closed-form (§18.7 default-raise table). Implementation options:
+    (a) restrict to 10.5pt base (default_raise = 9pt, proven Round 8 ship), or
+    (b) tabulate per (base, hps) from §18.7 derived values, or
+    (c) approximate `default_raise ≈ base − 1pt` for hps=base/2 cases
+        accepting ±1pt mis-positioning vs Word.
   - Defaults: `hps_pt = base_pt / 2` (rounded up to nearest half-pt),
-    `hpsRaise_pt = 9pt`.
+    `hpsRaise_pt = 9pt` for 10.5pt base only.
   - Per paragraph: `paragraph_tail_expansion = max(ruby_expansion_pt)`
     across all runs.
   - Apply tail expansion to the LAST line of the paragraph (not
