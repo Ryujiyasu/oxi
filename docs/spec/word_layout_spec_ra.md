@@ -3912,6 +3912,67 @@ future round if needed.
 
 R47 = SHIP. mod.rs:5533-5552 modified (~14 lines). ra_manual_measurements.json +1.
 
+### 19.25 Round 48 — instrument estimate_para_height: empty cell paragraph height = +28pt cumulative source identified (research only)
+
+#### 19.25.1 Instrumentation: trace para height per estimate_para_height call
+
+Added eprintln! traces gated by OXI_TRACE_PARA env var to estimate_para_height
+(mod.rs:6914). Trace emits per-paragraph: in_cell, runs.len(), font_size,
+computed height, text-prefix.
+
+#### 19.25.2 Cross-reference Oxi trace vs Word per-paragraph heights
+
+Rendered 1636 with traces (90 cell paragraphs traced). COM-measured Word
+per-paragraph y on 1636 (95 paragraphs). Computed h = next_y - this_y.
+
+**Cumulative drift through first 16 paragraphs**:
+- Word total y advance: 239.5pt
+- Oxi total estimate: 271.5pt
+- **Over-estimate: +32pt** (matches observed +28pt drift at i=70/71)
+
+#### 19.25.3 Source: empty cell paragraphs
+
+Per-paragraph comparison of empty-text paragraphs in 1636 cells:
+| i | Word h | Oxi h | Δ |
+|---|---|---|---|
+| 3 (empty) | 3.5pt | 12.62pt | **+9.12pt** |
+| 4 (empty) | 14.5pt | 20.65pt | +6.15pt |
+| 7 (empty) | 12.5pt | 12.95pt | +0.45pt |
+| 17 (empty) | 20pt | 13.00pt | -7pt |
+| 19 (empty) | 19pt | 12.00pt | -7pt |
+
+Pattern is NOT a flat over-estimate. Word's empty-paragraph heights vary
+based on context (different rPr font sizes, possibly different default
+behaviors). Oxi gives roughly fixed heights based on `ppr_rpr.font_size`
+or default. The variance suggests Word has finer rules.
+
+#### 19.25.4 Fix not immediately surgical
+
+To fix correctly, need:
+1. Minimal repro fixture isolating empty-cell-paragraph height variation
+2. COM measure Word's actual rule (rPr presence, sectPr defaults, table-style overrides)
+3. Implement the correct conditional logic in `estimate_para_height` empty branch
+
+Without this measurement, any fix risks the R28-R30 cell cascade pattern
+(R29 documented this class of bug). The instrumentation **identified the
+source** but not yet the **correct rule**.
+
+#### 19.25.5 Methodology validation
+
+R48 = research-only round. Same revert→drill→ship cycle as R45→R46→R47
+needs another iteration:
+- R48 attempted: instrument + identify source ✓
+- R49 next: minimal-repro + COM-measure Word's empty-cell-paragraph rule
+- R50 next: surgical fix per derived rule, ship
+
+The pattern: even with instrumentation, the FIX needs minimal-repro
+derivation (CLAUDE.md "no implementation from speculation"). R47 was
+shippable because vMerge gate had clear discriminator from XML survey;
+R48 finding (empty cell paragraph height variation) needs more measurement
+before a safe rule emerges.
+
+R48 = research, no code change. Instrumentation removed before commit.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
