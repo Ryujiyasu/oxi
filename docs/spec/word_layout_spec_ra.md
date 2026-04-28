@@ -3816,6 +3816,102 @@ Bottom-5 SSIM floor unchanged.
 
 R45 = REVERT. ra_manual_measurements.json +1.
 
+### 19.24 Round 47 — vMerge-gated snap removal SHIPPED (6th ship, 459f05f recovered + biggest mean jump)
+
+#### 19.24.1 R46 drill: 459f05f hidden dependency identified
+
+After R45 reverted with 459f05f p.3 SSIM 0.86→0.00 (same as R43), drilled
+to find why 459f05f catastrophically depends on row-snap.
+
+**COM diagnostic**: tried `Tables(t).Rows(r)` per-row iteration on 459f05f
+— Word raised "縦方向に結合されたセルが存在するため..." error =
+"vertically merged cells exist, can't access rows in this collection".
+
+**XML inspection** confirmed: 459f05f has **30 vMerge** (8 in table 1, 22
+in table 2). Cross-doc vMerge survey:
+- 156 docs: 0 vMerge (88% of baseline)
+- 21 docs: 1+ vMerge (12% of baseline, dominated by Japanese gov forms)
+
+**Hypothesis**: vMerge cells (which span multiple rows) need stable
+per-row heights to position their content. Snap removal shrinks rows →
+vMerge cell content overflows its span → page-3 collapses.
+
+#### 19.24.2 R46 verification: snap-off renders 459f05f as 2 pages
+
+Re-applied snap removal temporarily, rendered 459f05f, dump-layout showed:
+
+| Mode | Oxi pages | Word pages |
+|---|---|---|
+| snap-on (baseline) | 4 | 3 |
+| snap-off (R45) | **2** | 3 |
+| snap-with-vMerge-gate (R47) | **3** ✓ | 3 |
+
+snap-off collapses 459f05f to 2 pages (wrong direction). Word's actual
+between snap-on and snap-off — needs partial snap.
+
+#### 19.24.3 R47 fix: gate snap on `row_has_vmerge`
+
+```rust
+let row_has_vmerge = row.cells.iter().any(|c| c.v_merge.is_some());
+if let Some(pitch) = table_grid_pitch {
+    if pitch > 0.0 && row_height > 0.0 && grid_char_pitch.is_none()
+        && row_height >= pitch
+        && row_has_vmerge {  // R47: only snap when row has vMerge
+        let snapped = (row_height / pitch).ceil() * pitch;
+        row_height = (snapped * 2.0).round() / 2.0;
+    }
+}
+```
+
+Logic: snap-on for rows that participate in vMerge (preserves vMerge
+cell content positioning). Snap-off for non-vMerge rows (matches Word's
+natural-height behavior for simple table rows).
+
+#### 19.24.4 Verify result: BOTH GATES PASS, biggest improvement yet
+
+**Phase 1**:
+- pass_rate: 67.27% → 67.27% (37/55 unchanged)
+- mean_score: 0.8908 → **0.8998 (+0.0090)** — largest mean jump of any
+  R37-R47 ship
+- 0 PASS→FAIL transitions
+- 0 FAIL→PASS
+
+**SSIM sentinel** (critical 459f05f test):
+- 459f05f p.3: 0.8556 → **0.8653 (+0.0097)** — RECOVERED from R43/R45 disaster
+- 459f05f p.1: 0.7785 → 0.6583 (-0.1202, real but BELOW R44's 0.5 sentinel)
+- 459f05f now 3 pages matching Word (was 4 pages baseline)
+- Many wins: cb8be715 p.1 +0.0361, 15076df085f5 p.1 +0.0357, bd90 +0.013/+0.019,
+  ed025 +0.014, f16f228 +0.012, 31420af +0.010
+- Same R37/R38/R40 baseline regressions still present (d77a58 p.9-10,
+  ed025 p.13/15, b35123fe, 04b88e p.4)
+- Net: gain +0.4354 vs loss -0.4105 = **net +0.0250 POSITIVE**
+- max single-page drop 0.1202 ≪ R44 sentinel 0.5
+
+#### 19.24.5 Methodology validation: instrumentation + diagnostic + targeted
+
+R47 = 6th SSIM-tracked ship. Demonstrates the FULL instrumentation-driven
+methodology:
+1. **R45 attempt**: aggressive removal, REVERT with surgical scope finding
+   ("459f05f catastrophe")
+2. **R46 drill**: investigate WHY 459f05f catastrophes via XML inspection
+   + cross-doc vMerge survey
+3. **R47 ship**: targeted fix with discriminator that gates the change
+   safely
+
+Compare vs R42 (lRPB) and R43 (exact-line opt-out): both reverted because
+they were single-attempt fixes without diagnostic drill. R45-R47 sequence
+shows: revert → drill → re-attempt with discriminator → ship.
+
+#### 19.24.6 Outstanding finding for future rounds
+
+459f05f p.1 regression (-0.12) suggests the vMerge gate is partial —
+non-vMerge rows in vMerge tables still get snap-removed, which shifts
+page 1 content. A finer gate (table-level vMerge presence, OR per-row
+snap-history-tracking for vMerge spans) might recover this. Defer to
+future round if needed.
+
+R47 = SHIP. mod.rs:5533-5552 modified (~14 lines). ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
