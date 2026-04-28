@@ -3665,6 +3665,95 @@ page failures that the mean-drop sentinel misses.
 
 R43 = REVERT. ra_manual_measurements.json +1.
 
+### 19.22 Round 44 — 3rd no-ship round, autonomous loop STOPS (simple-pattern phase exhausted)
+
+#### 19.22.1 R44 agents both report NO HIGH-HIGH FIX FOUND
+
+Spawned 2 fresh worktree agents on undrilled 備考-spill docs with strict
+HIGH-on-both-axes criteria. Both honestly returned no fix:
+
+**Agent de6e32**: R21/R27/R28 architectural cascade pattern.
+- Drift distributed across 4+ page boundaries (no single jump-zone)
+- Root cause: multi-cell rows in Oxi cannot split across page boundaries
+  (mod.rs:5577-5581 explicit deferred restriction)
+- Fix = multi-week refactor explicitly called out in code as too risky
+- target_confidence: medium, scope_confidence: low
+
+**Agent a47e6c**: 2 independent bugs neither pinpoint-able.
+- (A) Render: outer table row 7 height estimate exceeds 164.7pt threshold.
+  Cannot pinpoint which estimate component without instrumentation.
+- (B) Tooling: `measure_pagination_oxi.py:79` sorts paragraph fragments
+  by X only, scrambles multi-line records. Tooling fix doesn't help this
+  doc's gate result (i=66/68 still page_delta=+1).
+- Modifying mod.rs:5542-5549 grid_snap shares mechanism with R40 and 6+
+  baseline docs — too risky.
+- target_confidence: low, scope_confidence: low
+
+#### 19.22.2 Stop conditions met
+
+Per CLAUDE.md / methodology_phase_based.md loop stop conditions:
+> 3 consecutive rounds produce no ship → simple-pattern phase exhausted
+
+- R42: lastRenderedPageBreak fix — REVERTED (7 PASS→FAIL)
+- R43: exact-line row snap opt-out — REVERTED (459f05f p.3 SSIM 0.86→0.00)
+- R44: NO HIGH-HIGH FIX FOUND across 5 drilled candidates (1636/2ea81a/bd90/
+  cb8be715/d4d126/459f05f/db9ca18368cd/de6e32/a47e6c)
+
+3rd consecutive no-ship round. **Autonomous loop STOPS.**
+
+#### 19.22.3 Session 45 final tally
+
+- 44 rounds total
+- 5 SSIM-tracked ships (R37 + R38 + R39 + R40 + R41) + 1 greenfield (R8 Ruby) = 6 ships
+- 2 reverts (R42 + R43)
+- Phase 1 pass_rate: 60% → 67.3% (+7.3pt)
+- SSIM mean: 0.8657 → 0.8657 (maintained while fixing 5 semantic bugs)
+- 11 worktree-isolated parallel-agent investigations completed (R41 4
+  agents + R42 lRPB direct + R43 exact-line direct + R44 2 agents +
+  3 from R43 batch d4d126/459f05f/db9ca18368cd)
+
+#### 19.22.4 Methodology pivot needed for next session
+
+Remaining 17 FAIL docs are dominated by:
+1. **R28-R30 cascade territory**: multi-source per-paragraph drift across
+   nested tables. Requires multi-cell-row-split refactor (deferred at
+   mod.rs:5577-5581 due to broad regression risk).
+2. **R32-R35 wrap-rule territory**: yakumono compression in wrap decision
+   has no per-context discriminator (R33/R36 both reverted with
+   41-50-page regressions).
+3. **Unique single-doc bugs**: 459f05f, db9ca18368cd require instrumentation
+   per agent reports.
+
+Pivot options for future session:
+- **(A) Instrumentation-driven cascade work**: add `eprintln!` traces to
+  estimate_para_height + count_cell_lines + row layout, render specific
+  cascade docs, identify per-component over-estimate values, fix incrementally.
+- **(B) Phase 2 element-IoU**: shift focus from pagination to element-level
+  bbox IoU (per CLAUDE.md Phase 2 plan). This bypasses the page-boundary
+  cascade problem.
+- **(C) Feature-coverage pivot**: complete remaining OOXML feature work
+  (Ruby variants, vertical writing, OMML) per Phase C priorities.
+  Pagination plateau accepted at 67.3%.
+
+#### 19.22.5 What worked, what didn't
+
+**Worked** (5 ships R37-R41):
+- Pattern-find across multiple FAIL docs (R37: 7 docs share 備考-spill
+  symptom → fix 1 over-reservation source = ship 2 docs)
+- HIGH-confidence per-char measurement traces (R41 snapToGrid=0)
+- Surgical 1-2-line fixes mirroring confirmed code paths
+
+**Didn't work** (2 reverts R42-R43):
+- HIGH on target-doc + MED on scope-impact (lRPB stale cache, exact-line
+  side effects)
+- Forced page breaks based on cached XML hints (Word doesn't always update)
+- Per-context table-row carve-outs (Word's behavior more nuanced than
+  the discrete heuristic)
+
+**Couldn't reach** (R44):
+- Multi-source cascade docs need instrumentation, not pattern-matching
+- Architectural fixes (multi-cell row split) too broad for surgical scope
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
