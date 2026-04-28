@@ -2658,6 +2658,151 @@ The other real per-paragraph signal is e3c545 with +1.01pt/para across
 not just font-size resolution but also a vertical-positioning anomaly in
 RDF preformatted blocks. To be drilled in a future round.
 
+### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
+
+**MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
+cause. The actual bug is in body-paragraph wrap logic, NOT font-size
+resolution.
+
+#### 19.10.1 Building minimal repro fell apart
+
+A minimal repro `tools/golden-test/documents/szCs_repro/szCs_v1.docx`
+was built with the same XML pattern as b837808 (sz unset, szCs=24,
+docDefaults without sz, MS Gothic CJK paragraph). When opened in Word,
+`rng.Font.Size` returned **10.0pt**, not 12.0pt as in b837808.
+
+This contradicted the R31 szCs-fallback hypothesis. If Word used szCs as
+fallback, the repro should have rendered at 12pt regardless of other
+context. It did not.
+
+#### 19.10.2 Re-inspecting b837808 styles.xml found the real source
+
+b837808's Normal style (`styleId='a'`, `default="1"`, `type="paragraph"`)
+contains:
+```xml
+<w:style w:type="paragraph" w:default="1" w:styleId="a">
+  <w:name w:val="Normal"/>
+  <w:pPr><w:widowControl w:val="0"/><w:jc w:val="both"/></w:pPr>
+  <w:rPr><w:kern w:val="2"/><w:sz w:val="24"/><w:szCs w:val="22"/></w:rPr>
+</w:style>
+```
+
+So Normal style **does** set sz=24 (12pt). Word resolves the outlier
+paragraph as: run.sz unset → para.sz unset → Normal.sz=24 → 12pt.
+
+The minimal repro lacked any Normal style with sz, so Word fell through
+to its built-in 10pt fallback. szCs played no role in either case.
+
+#### 19.10.3 Oxi correctly resolves to 12pt — verified
+
+Inspecting Oxi's `--dump-layout` output for b837808 directly:
+
+- font_size distribution: 12.0pt (5301 elements), 11.0pt (1327), small sizes (46)
+- The outlier paragraph "地方公共団体..." across all 5 occurrences is rendered
+  with `font_size = 12.0pt` consistently
+
+Parser `ooxml.rs:1387-1424` handles default-paragraph-style inheritance
+correctly: when a paragraph has no explicit pStyle, the default style is
+applied (line 1390 `default_paragraph_style_id`), and Normal's
+`default_run_style.font_size` is merged into the paragraph's
+`default_run_style.font_size` (line 1414). `resolve_font_size` then
+finds 12.0 via the existing fallback chain.
+
+**Oxi's font-size resolution is NOT the bug.** §19.8 is invalidated.
+
+#### 19.10.4 Real bug: body wrap keeps 37 chars on 1 line
+
+Oxi's per-char dump shows the outlier paragraph rendered as:
+
+| char | text | x | dx | font_size |
+|------|------|------|-----|-----------|
+| 0 | 地 | 106.90 | — | 12.0 |
+| 11 | 、 | 238.90 | 12.0 | 12.0 |
+| 12 | 上 | 249.52 | **10.62** | 12.0 |
+| 13-35 | … | … | 12.0 each | 12.0 |
+| 36 | 。 | 537.52 | 12.0 | 12.0 |
+
+Char 11 「、」 receives yakumono compression: dx=10.62pt instead of 12pt
+(saves 1.38pt on the line).
+
+Oxi's line content extends from x=106.9 to x=537.52+12 = **549.52pt
+absolute**. Page right edge = 595.3 - 70.9 (right margin) = 524.4pt.
+Oxi's line **overflows the body right edge by 25.1pt** — it should
+have wrapped, but didn't.
+
+Word renders the same paragraph as 2 lines (~36pt total step), wrapping
+within the body region.
+
+#### 19.10.5 Wrap-width arithmetic
+
+Page metrics:
+- A4 portrait, content_width = (11906 − 1418 − 1418)/20 = 453.5pt
+- charGrid type=linesAndChars, linePitch=360
+- Default font size from Normal style: 12pt
+- Computed grid_char_pitch (post-process at parser/ooxml.rs:204-251):
+  pitch = 453.5 / floor(453.5/12) = 453.5 / 37 = **12.257pt**
+
+Indent: leftChars=200/left=480 dxa = 24pt left, no right indent.
+- indent_cells = round(24/12.257) = 2
+- total_cells = floor(453.5/12.257) = 36 (round-down due to non-integer pitch)
+- reduce = indent_cells - 1 = 1
+- available_width = (36 − 1) × 12.257 = **429.0pt**
+
+Line content (with yakumono):
+- 36 fullwidth chars × 12 + 「、」 10.62 = **442.62pt**
+
+442.62 > 429.0 → break_into_lines (mod.rs:4243) **should** trigger wrap.
+
+But Oxi's dump shows no wrap. The wrap decision is broken somewhere.
+
+#### 19.10.6 Hypothesis space for the wrap-decision bug
+
+Three possibilities (untested as of Round 32):
+
+A. **First-line-indent accounting**: mod.rs:3271 sets
+   `effective_first_indent = 0` when charGrid is active. But the line's
+   first char x=106.9 is offset by 12pt (first_line_indent absolute) from
+   the para left edge. If wrap calculation does NOT account for this 12pt
+   offset, available_width = 429.0pt fits 35 of 36 line chars but the
+   line extent would still exceed by ~13pt.
+
+B. **available_width computed too generously**: maybe Oxi uses a
+   different pitch or content_width here. The actual extent allowed is
+   442.62pt, suggesting available_width ≈ 442pt, not 429pt.
+
+C. **Yakumono compression disrupts the integer-twips comparison at the
+   exact boundary**: pt_to_tw(442.62) = 8852, pt_to_tw(429.0) = 8580.
+   Margin: 272 twips. Should still wrap. But maybe an intermediate
+   accumulator drifts.
+
+The only way to confirm is to add temporary debug printing inside
+`break_into_lines` and re-render b837808. Round 33 task.
+
+#### 19.10.7 Methodology lesson (second lap)
+
+Two consecutive rounds (R31, R32) both started from a hypothesis that
+sounded right and walked it carefully — only to discover the hypothesis
+was wrong:
+
+- R31: assumed bug = szCs fallback missing. Built repro. Word returned
+  10pt → hypothesis falsified.
+- R32: re-inspected styles.xml. Found Normal style sz=24. Verified Oxi's
+  dump shows 12pt → font-size resolution is fine. Bug is downstream.
+
+The investigation cost was real (2 rounds without code change), but the
+methodology produced a correct narrowing: from "any of 4 cascade source
+classes" (R29) → "1pt font-size discrepancy" (R31) → "wrap decision
+keeps a line that should wrap" (R32). Each round eliminated false
+hypotheses and pointed the next round at a smaller, sharper target.
+
+The R31 false-positive was caught by the repro fixture. **Without the
+repro, R31's "fix" would have shipped** — and changed font_size_cs
+fallback for ~31% of all baseline rPrs based on a wrong premise. The
+repro saved us from a multi-doc regression.
+
+Round 32 = correction only. No code change. Bottom-5 floor 3.2645
+unchanged. Next round must drill into break_into_lines body wrap logic.
+
 #### 19.7.6 Methodology lesson
 
 This is a textbook example of the plan §7 risk "Do not assume measurement
