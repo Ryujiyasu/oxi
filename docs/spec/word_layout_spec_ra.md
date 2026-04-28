@@ -3603,6 +3603,68 @@ Agent B's lRPB had only target-doc HIGH.
 
 R42 = REVERT. ra_manual_measurements.json +1.
 
+### 19.21 Round 43 — exact-line row snap opt-out REVERTED (459f05f p.3 SSIM destroyed)
+
+#### 19.21.1 Backlog Agent D fix
+
+Applied the R41 backlog Agent D fix at mod.rs:5533-5557 — added
+`row_max_cell_all_exact` flag tracking whether the row-driving cell
+contains all `lineRule="exact"` paragraphs. Skip grid-snap when set.
+
+Rationale: COM-measured cb8be715 table 2 TR1 (2 paras × line=300 exact
+= 30pt content) renders at 32.5pt natural in Word, NOT grid-snapped to
+36pt. Conservative gate (only the row-driving cell, not "any cell").
+
+#### 19.21.2 Verify result: catastrophic single-doc SSIM regression
+
+**Phase 1**:
+- pass_rate: 67.27% → 67.27% (37/55 unchanged)
+- mean_score: 0.8908 → 0.8926 (+0.0018, slight improvement)
+- 0 PASS→FAIL, 0 FAIL→PASS
+- 459f05f1e877 score 0.400 → 0.500 (Phase 1 IMPROVEMENT)
+
+**SSIM sentinel**:
+- Net: gain +0.370, loss **-1.212**, net **-0.842**
+- 18 regressions, top **459f05f1e877 p.3: 0.8556 → 0.0000** (page rendered as garbage)
+- 459f05f1e877 p.1: 0.7785 → 0.7109 (-0.068)
+- Same R37/R38/R40 baseline regressions still present (d77a58 p.9-10, ed025
+  p.13/15, b35123fe p.1, 04b88e p.4)
+- New gains include cb8be715 p.1 +0.036 (the original target!), bd90 p.2
+  +0.019 (R40 territory), various small
+
+#### 19.21.3 Why SSIM and Phase 1 disagreed
+
+459f05f had contradictory signals:
+- Phase 1: paragraph→page assignments improved (5 paragraphs less misaligned)
+- SSIM p.3: pixel-level rendering completely broken (SSIM=0)
+
+The fix changed page-3 boundaries in a way that improved per-paragraph
+page metric but produced a structurally-different page-3 image (Word's
+page 3 contains different content than Oxi's new page 3, even though
+both share more "correct" paragraphs).
+
+This is the OPPOSITE of R37/R38/R40's noise pattern (where SSIM page-split
+distributed credit/debit but no single page collapsed).
+
+#### 19.21.4 Decision: REVERT despite gate technically passing
+
+Per the phase-based gate text (mean drop > 0.005 = review trigger), R43
+mean drop ~0.003 doesn't trigger review. But a single-page -0.856
+regression on a previously-stable page is unambiguous quality damage,
+not noise. Methodology assumption ("SSIM regressions are typically small
+noise") violated.
+
+`git checkout -- crates/oxidocs-core/src/layout/mod.rs` + GDI rebuild
+restored baseline.
+
+#### 19.21.5 Methodology refinement candidate
+
+The phase-based gate may need an additional sentinel rule: "any single
+page SSIM drop > 0.5 requires review" — to catch catastrophic single-
+page failures that the mean-drop sentinel misses.
+
+R43 = REVERT. ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
