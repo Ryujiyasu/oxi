@@ -3102,6 +3102,107 @@ If no discriminator emerges from doc-level inspection: cascade
 unification's Phase 3 needs strategic re-evaluation (per R26 architectural
 plateau finding).
 
+### 19.15 Round 37 — empty-footer grid-snap ceil → round (FIRST SHIP under phase-based gate)
+
+#### 19.15.1 Pivot from R36 wrap-rule investigation
+
+After R36 reverted (5 attempts on wrap-rule, 0 ships), pivoted to cascade
+work per `methodology_phase1_first_e2e_validation.md`. The Phase 1
+pagination baseline (33/55 pass, 0.872 mean_score) gave a per-doc
+diagnostic the wrap-rule investigation lacked.
+
+#### 19.15.2 Pattern identification: 7 docs share "備考-spill" symptom
+
+Ranked 22 FAIL docs by simplicity (n_shifted asc). Found 7/9 simple-fail
+docs share the EXACT same pattern: the boilerplate "備考　用紙の大きさは、
+日本産業規格Ａ４とすること" at the bottom of Japanese government forms gets
+pushed from page N to page N+1 in Oxi when Word fits it on page N.
+
+| doc_id | spilled paragraph | Word page |
+|---|---|---|
+| bd90b00ab7a7 | 備考 用紙の大きさは… (i=70) | 1 |
+| 7f272a2dfd3b | ５．用紙の大きさは… (i=38) | 1 |
+| 1636d28e2c46 | 備考 用紙の大きさは… (i=79) | 1 |
+| d4d126dfe1d9 | ２ 用紙の大きさは… (i=302) | 6 |
+| 191cb5254cb2 | 備考 用紙の大きさは… (i=39) | 1 |
+| de6e32b5960b | 備考 + 用紙の大きさは… (i=328/330) | 6 |
+| a47e6c6b2ca1 | 備考 + 用紙の大きさは… (i=66/68) | 1 |
+
+#### 19.15.3 Root cause: empty footer paragraph grid-snap over-reservation
+
+Drilled simplest case (191cb, single-page form, 39 paragraphs):
+
+- pgMar bottom = 14.2pt (284 twips, very thin)
+- pgMar footer = 36pt (720 twips)
+- docGrid linePitch = 13.6pt (272 twips, linesAndChars)
+- footer1.xml = ONE empty `<w:p>` with `<w:pPr>` rPr sz=24 (12pt), no runs
+- Expected page bottom: 842 - 14.2 = 827.8pt → 備考 (height ~14pt) at y=773 fits
+- Word renders entire form on 1 page. Oxi splits to 2 pages.
+
+Oxi computes `footer_reserved` at `mod.rs:1572-1592` for empty footer paragraphs:
+```rust
+let nat = metrics.word_line_height_no_grid(empty_fs);  // 14.0pt for sz=12
+let cells = (nat / pitch).ceil().max(1.0);            // ceil(14/13.6) = 2
+cells * pitch                                          // 2 × 13.6 = 27.2pt
+```
+- footer_reserved = max(footer_dist + footer_h, margin.bottom)
+                 = max(36 + 27.2, 14.2) = 63.2pt
+- Effective page bottom: 842 - 63.2 = 778.8pt → 備考 spills (would land at y~785)
+
+**The bug**: `ceil(nat/pitch)` over-reserves by 1 grid cell when natural height
+*just barely* exceeds pitch (14 vs 13.6 = 0.4pt over). Word does NOT consume
+the extra grid cell for the empty-footer paragraph mark.
+
+#### 19.15.4 Fix: ceil → round
+
+Single-line surgical change at `mod.rs:1585`:
+```rust
+let cells = (nat / pitch).round().max(1.0);  // was .ceil()
+```
+
+Round semantics: snap to *nearest* grid line, not next-up. For nat=14, pitch=13.6:
+round(1.029)=1, ceil(1.029)=2. Saves 1 cell (13.6pt) of over-reservation.
+
+For nat *much* greater than pitch (e.g., 14pt content in 8pt grid),
+round still gives ≥2 cells correctly. Behavior only changes near the boundary.
+
+#### 19.15.5 Verify result: BOTH GATES PASS
+
+**Phase 1 (pagination)**:
+- pass_rate: 60.0% → 63.6% (33/55 → 35/55)
+- mean_score: 0.872 → 0.888
+- 0 PASS → FAIL transitions
+- 2 FAIL → PASS: 191cb (predicted), 7f272a (predicted)
+- Per-doc score improvements (no transition): d77a58 0.828→0.963,
+  0e7af1ae 0.923→0.991, b837808 0.941→0.952, cb8be715 0.800→0.909,
+  04b88e7e 0.788→0.827, e3c545 0.765→0.782, ed025 0.610→0.626
+- One score regression (still FAIL pre/post, no transition):
+  3a4f9fbe 0.399 → 0.321
+
+**SSIM sentinel**:
+- mean: 0.8657 → 0.8656 (drop 0.0001, ≪ 0.005 review threshold)
+- 6 improved (gain +0.065), 338 unchanged, 8 regressed (loss -0.103)
+- Top regression: ed025 p.15 -0.045pt. Net -0.038 (within noise).
+- ed025 page-by-page noise: structural improvement (16 paragraphs less
+  misaligned) reshuffles content across pages, splitting SSIM credit/debit.
+  Phase 1 captures the win; SSIM page-split misses it.
+
+#### 19.15.6 Methodology validation
+
+This is the FIRST SHIP under the phase-based merge gate (introduced
+2026-04-28 per `methodology_phase_based.md`). 36 prior rounds in Session 45
+under the SSIM zero-regression gate produced 0 ships because the wrap-rule
+investigation (R31-R36) couldn't pass the bottom-N regression test even
+when per-paragraph correctness improved.
+
+The phase-based gate correctly authorized this fix:
+- Phase 1 captures structural pagination progress (n_pass strict increase)
+- SSIM sentinel guards against regression (mean drop must be < 0.005)
+- Per-page SSIM noise from content reshuffling does NOT block ship
+
+R37 = SHIP. mod.rs:1585 changed (ceil → round, 1 char). Bottom-5 SSIM
+floor unchanged. ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
