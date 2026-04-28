@@ -4138,6 +4138,108 @@ path (R50 didn't reach this for render side). Future rounds need either
 heavier instrumentation (rendering path) or different approach (rule re-
 derivation from Word source documentation).
 
+### 19.28 Round 51 — Phase 2 IoU tooling pivot (cascade-drill work paused, methodology-prescribed transition)
+
+#### 19.28.1 Pivot rationale
+
+Sessions 45+46 cascade-drill work outcome:
+- 7 ships (R8 + R37/R38/R39/R40/R41/R47)
+- 3 reverts (R42/R43/R45)
+- 3 research-only rounds (R48/R49/R50)
+- Phase 1 pass_rate 60% → 67.3% (no movement since R39 in n_pass)
+- SSIM mean maintained 0.8657
+- Last 3 rounds (R48-R50) all no-ship, same as R44 stop signal
+
+R50 instrumentation found render-path source not surgically locatable in
+1 round, and the divergence accounts for only ~9% of typical FAIL doc's
+drift. Continuing cascade-drill = diminishing returns.
+
+CLAUDE.md methodology prescribes Phase 2 element-IoU as the next gate
+when Phase 1 plateau is reached. R51 builds the Phase 2 measurement
+infrastructure.
+
+#### 19.28.2 Phase 2 IoU tooling
+
+Built `tools/metrics/element_iou_diff.py`:
+- Loads Word per-paragraph y from extended pagination_word (y/x added)
+- Loads Oxi per-paragraph y from pagination_oxi
+- Derives paragraph height = next-paragraph-y - this-y (within page) OR
+  default 14pt fallback
+- Matches Word↔Oxi paragraphs by text-prefix (similar to pagination_diff)
+- Computes 1D IoU on y-range per matched pair
+- Aggregates: per-doc mean IoU + cross-doc mean
+
+Output: `pipeline_data/element_iou_diff/<doc>.json` (per-paragraph IoU
+detail) + `_summary.json` (cross-doc mean).
+
+Extended `tools/metrics/measure_pagination_word.py` to capture y/x via
+`Information(6)` (vertical) and `Information(5)` (horizontal). Backward
+compatible (added fields, didn't change existing ones).
+
+#### 19.28.3 Phase 2 baseline
+
+```
+PHASE 2 GATE: mean_iou=0.5115 pass(>=0.99)=0/55 (0.0%)
+```
+
+Per-doc top-10 mean IoU:
+- gen2 (template) 0.8959
+- pixel (test) 0.8667
+- 87b29ca447cc 0.8618
+- 683ffcab86e2 0.8258
+- 338c92d6e393 0.8117
+- 6d6dc4ade6c0 0.8101
+- 7ead52b63f0e 0.8000
+- 09390503aeff 0.7988
+- 6a39b1812290 0.7849
+- 8bc929011c90 0.7849
+
+Per-doc bottom-10:
+- e3c545fac7a7 0.2200 (cascade floor)
+- 34140b9c5662 0.2097
+- db9ca18368cd 0.1746
+- ed025cbecffb 0.1260
+- 191cb5254cb2 0.1142 (R37 ship doc — Phase 1 PASS but Phase 2 LOW)
+- e201249db062 0.0515
+- 31420af1a08f 0.0235
+- 1636d28e2c46 0.0000 (Phase 1 FAIL, Phase 2 zero — cumulative drift)
+- a47e6c6b2ca1 0.0000
+
+#### 19.28.4 Insights from baseline
+
+**1636 mean_iou = 0.0000** with 7 matches: text-matched paragraphs land
+on completely non-overlapping y-ranges (no intersection). Confirms R48
+finding: cumulative drift +28pt makes Word's i=N and Oxi's i=N at
+distinct y-windows.
+
+**191cb (R37 ship, Phase 1 PASS) mean_iou = 0.1142**: Phase 1 paragraph→
+page assignment correct, but Phase 2 element-y misalignment still poor.
+R37 fix corrected pagination but didn't fix per-paragraph y precision.
+
+**Distribution**: top docs (template, test, simple form) reach ~0.85.
+Bottom (heavy form, cascade) drops to 0.0. No doc reaches Phase 2
+threshold of 0.99.
+
+#### 19.28.5 Phase 2 → Phase 3 transition path
+
+Per CLAUDE.md: mean_iou ≥ 0.99 sustained 5+ commits. Current 0.51 →
+0.99 = +0.48pt mean improvement needed across 55 docs.
+
+Candidate fixes (deferred to future R52+ rounds):
+1. Fix the cascade source (per-paragraph y drift) — same R28-R30/R32-R35
+   territory the cascade-drill work hit. May still be needed for Phase 2
+   to advance.
+2. Fix element positioning within paragraphs (line wrap, indent, justify
+   alignment).
+3. Address top docs' missing 0.05-0.15 first (closer to threshold, easier
+   wins).
+
+Phase 2 baseline is the new foundation. Same revert→drill→ship cycle
+patterns will likely apply here too.
+
+R51 = Phase 2 baseline established, no Oxi code change. Tooling +
+docs commit.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
