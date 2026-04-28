@@ -2989,6 +2989,119 @@ function in known source code, one debug-print round beats N hypothesis
 rounds. Hypothesize when scope is unclear; instrument when scope is
 clear.
 
+### 19.14 Round 36 — coordinated Layer 1 + Layer 2 fix attempted, REVERTED (50 regressions)
+
+#### 19.14.1 Implementation
+
+Per R35 two-layer-bug finding, applied BOTH fixes coordinated:
+
+**Layer 1**: parallel `current_natural_width_tw` accumulator + switched
+all wrap-overflow checks (flush_word! macro + CJK direct-push at 4641 +
+final flush at 4781) to use natural width.
+
+**Layer 2**: tightened burasagari rule by adding `next_ch.is_some()`
+to the `can_hang` predicate at mod.rs:4664. Word does NOT hang the
+paragraph-final character — this matches R35's COM-confirmed observation
+that Word renders 2 lines for the b837808 outlier whose final char is 「。」.
+
+Total: ~14 lines diff in layout/mod.rs.
+
+#### 19.14.2 Outlier sanity check: ✓ wraps to 2 lines
+
+Pre-fix: outlier rendered as 1 line (n_y=1).
+Post-fix: outlier renders as **2 lines** (n_y=2) with dy=18pt
+(= 1 line × linePitch). All 4 occurrences in b837808 wrap correctly:
+- p.3 pidx=40: ys=[198.5, 216.5]
+- p.4 pidx=49: ys=[126.5, 144.5]
+- p.4 pidx=55: ys=[432.5, 450.5]
+- p.5 pidx=60: ys=[270.5, 288.5]
+
+This confirms Layer 1 + Layer 2 fix is correct for the outlier per-paragraph.
+
+#### 19.14.3 Verify result: WORSE than R33
+
+```
+[NG] 50 page(s) regressed (vs R33's 41).
+Net = -2.7772 (vs R33's -0.97).
+gain = 0.1739, loss = 2.9511
+
+Top regressions:
+  d77a58 p.12  -0.1935
+  d77a58 p.4   -0.1690
+  d77a58 p.3   -0.1681
+  d77a58 p.5   -0.1353
+  d77a58 p.2   -0.1328
+  0e7af  p.3   -0.0983 (NEW vs R33)
+  d77a58 p.1   -0.0818
+  c7b923 p.3   -0.0714
+  d77a58 p.10  -0.0699
+  3a4f9  p.4   -0.0617
+  ... 40 more pages
+```
+
+Bottom-5 floor: 3.2645 → ~3.19 (b837808 p.5 0.6032 + d77a58 p.9 0.6044
+become new floor docs). Strict decrease.
+
+Both gates fail. Worse than R33 because Layer 2 forced even MORE wraps
+that turned into d77a58 cascade.
+
+#### 19.14.4 Why "more correct per-paragraph" makes page SSIM worse
+
+The fix correctly wraps the b837808 outlier. But for d77a58's many
+similar-shaped paragraphs, the same fix forces wraps Word doesn't
+perform. Each forced wrap = +1 line = downstream content shift = page
+break decision diverges from Word = page SSIM regression.
+
+The verify gate measures end-state pixel match. A fix can be:
+- **Per-paragraph correct** (matches Word's wrap decision) AND
+- **Page-SSIM negative** (cascade fallout from other paragraphs that
+  the fix INCORRECTLY wraps)
+
+R34 confirmed this for R33. R36 amplifies the effect by adding Layer 2.
+Net result: more outlier-correct, but more cascade noise.
+
+#### 19.14.5 The discriminator is doc-specific (not paragraph-pattern)
+
+Both b837808 and d77a58 have:
+- charGrid linesAndChars
+- 12pt MS Gothic
+- Japanese body content
+- Yakumono-compressed final 「。」 in many paragraphs
+- compressPunctuation=true compatMode>=15
+
+Same surface attributes, opposite reactions to Layer 1+2 fix.
+
+The discriminator must be at a level finer than paragraph properties.
+Possible:
+- Section-level setting (different sectPr between docs?)
+- doc-default that influences something downstream
+- A Word setting we haven't inspected (e.g., `<w:doNotExpandShiftReturn>`,
+  `<w:noLineBreaksAfter>`, `<w:noLineBreaksBefore>` in settings.xml)
+
+Critically: R34 measurement showed b837808 drift improves with R33,
+d77a58 drift WORSENS with R33. This isn't measurement noise — it's a
+real divergence in Word's behavior between the two docs.
+
+#### 19.14.6 Reverted + next direction
+
+mod.rs reverted. GDI rebuilt. Bottom-5 floor 3.2645 unchanged.
+
+**Honest accounting**: 5 attempts so far on this wrap-rule investigation:
+- R33: Layer 1 alone — VERIFY NG (41 regressions)
+- R36: Layer 1 + Layer 2 — VERIFY NG (50 regressions, worse)
+- R31, R32, R34, R35 = research/measurement, no code change
+
+The sufficient condition for shipping the fix has not been found. Each
+attempt narrows the search but doesn't yield a passable verify.
+
+**Next round**: drill into d77a58 vs b837808 settings.xml + sectPr +
+docDefaults to find the doc-level discriminator. If found, gate the
+fix on that condition.
+
+If no discriminator emerges from doc-level inspection: cascade
+unification's Phase 3 needs strategic re-evaluation (per R26 architectural
+plateau finding).
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
