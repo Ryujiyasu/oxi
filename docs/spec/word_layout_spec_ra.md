@@ -2868,6 +2868,127 @@ gated condition rather than a universal rule, and verify can pass.
 
 This is Round 35+ work.
 
+### 19.13 Round 35 — direct instrumentation reveals two-layer bug structure
+
+#### 19.13.1 Methodology
+
+Per user direction (high-confidence round, near-zero failure probability):
+instead of more hypothesis-test, directly instrument the CJK direct-push
+path in `break_into_lines` to dump every char position, width, accumulator
+state, and decision branch for the b837808 outlier paragraph.
+
+Added `eprintln!` traces at:
+- Function entry (available_width, available_tw, indent, compress_punct, compat_mode)
+- Each character (idx, ch, char_width, yakumono_saved, accumulators, overflow_tw, line_frags)
+- Decision branch (overflow > 0): has_pair, has_linestart_narrow_yak, absorb
+- Burasagari (can_hang): next_ch, hangable, next_is_proh
+
+Filter: only paragraphs starting with "地方公共" (the outlier).
+Built GDI, rendered b837808, captured stderr to log file.
+
+#### 19.13.2 Trace output (key chars)
+
+```
+[R35-HEAD] avail_w=441.243 avail_tw=8825 first_indent=0 compress_punct=true compat_mode=15
+[R35-HEAD] text(37 chars): "地方公共団体においても、上記それぞれについて同様に対応することが望ましい。"
+
+[R35-CHAR] idx=11 ch='、'  char_w=6.996  yak_saved=5.004  cur_w_tw=2640  char_w_tw=140  sum=2780  avail=8825  overflow_tw=-6045
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                YAKUMONO COMPRESSED unconditionally: char_w=7pt instead of 12pt
+
+[R35-CHAR] idx=35 ch='い'  char_w=12  yak_saved=0  cur_w_tw=8300  char_w_tw=240  sum=8540  avail=8825  overflow_tw=-285
+[R35-CHAR] idx=36 ch='。'  char_w=6.996  yak_saved=5.004  cur_w_tw=8540  char_w_tw=140  sum=8680  avail=8825  overflow_tw=-145
+                                                                                                    ^^^^^^^^^^^^^^^^^^^^
+                                                                                            NEGATIVE — fits, no wrap
+                                                                                            (wrap branch never entered)
+```
+
+The `overflow_tw=-145` at char 36 means the WRAP BRANCH IS NEVER ENTERED.
+The burasagari (`can_hang`) check is consequently never reached.
+
+#### 19.13.3 The two-layer bug structure
+
+The R32→R33 hypothesis ("use natural width for wrap check") is necessary
+but not sufficient. The actual structure has two layers:
+
+**Layer 1 — Wrap check uses compressed width (R32 finding)**:
+- `overflow_tw = current_width_tw + pt_to_tw(char_width) - available_tw`
+- For outlier: `8540 + 140 - 8825 = -145` (NEGATIVE, no wrap)
+- If using natural: `current_natural_tw=8640 + (char_w + yak_saved)_tw=240 - 8825 = +55` (overflow, wrap)
+
+**Layer 2 — Burasagari rule hangs final 「。」 unconditionally**:
+- Even WHEN R33 fix triggers wrap at char 36, `can_hang` evaluates true:
+  - `kinsoku::is_hangable_punct('。') = true`
+  - `next_ch = None` (paragraph end) → `next_is_proh = false`
+  - `can_hang = true` → 「。」 pushed to current line, line finalized → 1 line still
+- Word does NOT hang the final 「。」 here (renders 2 lines per COM measurement)
+
+R33 fix only addressed Layer 1. R34 measurement showed b837808 drift improved
+from -0.97 to -0.71 (some paragraphs in the doc now wrap correctly), but
+the OUTLIER paragraph itself remains 1-line because Layer 2 burasagari
+overrides the wrap decision.
+
+#### 19.13.4 Why R33 regressed d77a58 by 28 page shifts
+
+d77a58 has many paragraphs where:
+- Word's behavior matches Oxi's CURRENT (compressed-width) rule
+  (likely because Word internally uses compressed for many contexts too)
+- Oxi without R33 fix matches Word
+- Oxi with R33 fix triggers extra wraps that Word doesn't perform
+
+For these paragraphs, R33's "force natural-width" change is WRONG.
+R34's drift +0.16 → +0.57 quantifies this.
+
+The full picture: Word's wrap rule has at least three context dimensions:
+1. Whether to use natural vs compressed width for the wrap check
+2. Whether to hang trailing punct (burasagari)
+3. Threshold thresholds for both
+
+#### 19.13.5 Discriminator hypotheses for next round
+
+For Layer 1 (wrap-width rule): the discriminator between b837808-style
+docs (need natural) and d77a58-style docs (need compressed) appears
+finer than docGrid/font/fontsize. Candidates:
+- Per-paragraph yakumono COUNT (1 yakumono = compressed, 2+ = natural?)
+- Whether yakumono is paragraph-final vs mid-line
+- Specific paragraph style id
+
+For Layer 2 (burasagari rule): the conditions for can_hang appear
+stricter in Word than Oxi:
+- Word may not hang a paragraph-final char (next_ch is None)
+- OR Word's threshold is "only hang if overflow ≤ N tw"
+- OR Word doesn't hang when line content already at 100% of available
+
+#### 19.13.6 Next round options
+
+(a) **Build minimal repros for burasagari rule** — vary final char
+    (「。」 vs 「、」 vs other), overflow size (1pt / 5pt / 10pt vs available),
+    next-char (None vs CJK vs ASCII) — COM-measure Word's hang behavior
+    per condition. ~2-3 fixtures.
+
+(b) **Per-doc wrap-rule audit** — compare a b837808 paragraph that benefits
+    from natural-width vs a d77a58 paragraph that hurts from natural-width.
+    Identify the structural difference.
+
+(c) **Two-stage fix** — implement BOTH natural-width wrap (Layer 1) AND
+    tightened burasagari (Layer 2) as a coordinated change. This carries
+    higher risk than either alone but addresses the full mechanism.
+
+Round 35 = pure trace + analysis. No fix attempted. No code change.
+Bottom-5 floor 3.2645 unchanged. Trace removed; binary rebuilt clean.
+
+#### 19.13.7 Methodology validation
+
+Direct instrumentation in 1 round produced more actionable insight than
+4 rounds of hypothesis-test cycles (R31 szCs, R32 wrap, R33 implementation,
+R34 re-measurement). The user's recommendation to "instrument first,
+hypothesize second" was correct.
+
+Key generalization: when an investigation has narrowed to a specific
+function in known source code, one debug-print round beats N hypothesis
+rounds. Hypothesize when scope is unclear; instrument when scope is
+clear.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
