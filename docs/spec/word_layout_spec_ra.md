@@ -2530,6 +2530,134 @@ needs revision:
      differs from Word in specific cases.
 3. Path A pipeline.verify gate continues to apply.
 
+### 19.8 First identified per-paragraph drift root cause (Round 31, 2026-04-28)
+
+#### 19.8.1 Per-paragraph drift signal
+
+Re-running pattern analysis post-R30 START-Y fix with i-gap tracking
+(consecutive matched pairs in Word reading order, drift = step_delta / i_gap)
+revealed two docs with non-noise per-paragraph drift:
+
+```
+doc      | n_pairs | drift_per_para_pt
+---------|---------|------------------
+29dc6e   |   67    |  +0.14   (noise)
+2ea81a   |   28    |  +0.08   (noise; outliers in long-i_gap pairs)
+b837808  |   64    |  -0.97   ★ REAL
+d77a58   |  130    |  +0.16   (noise)
+e3c545   |  376    |  +1.01   ★ REAL
+```
+
+#### 19.8.2 b837808 drill-down
+
+Of 44 b837808 i_gap=1 pairs (truly adjacent paragraphs in Word):
+- 40 pairs at delta = 0 (Oxi matches Word exactly)
+- 2 pairs at delta = +0.5pt (noise)
+- **2 pairs at delta = -18pt** — the SAME paragraph repeated:
+
+> "地方公共団体においても、上記それぞれについて同様に対応することが望ましい。"
+
+37 chars MS Gothic, 5 occurrences in doc, all show:
+- Word renders 36pt (= 2 lines × 18pt linePitch)
+- Oxi renders 18pt (= 1 line)
+
+#### 19.8.3 COM-confirmed root cause
+
+Word `rng.Font.Size` returns **12.0pt** for this paragraph.
+Oxi `resolve_font_size` returns **11.0pt** (default fallback).
+
+The 1pt difference at 37 chars × wrap-width 429.5pt:
+- 11pt: 37 × 11 = 407pt (fits in 429.5pt → 1 line)
+- 12pt: 37 × 12 = 444pt (overflows → 2 lines)
+
+This is exactly the wrap line count discrepancy.
+
+#### 19.8.4 Why Word and Oxi disagree
+
+The XML at the run rPr level has:
+```xml
+<w:rPr>
+  <w:rFonts w:ascii="ＭＳ ゴシック" w:eastAsia="ＭＳ ゴシック" w:hAnsi="ＭＳ ゴシック" w:hint="eastAsia"/>
+  <w:szCs w:val="24"/>  <!-- complex script size = 12pt -->
+</w:rPr>
+```
+
+`<w:sz>` is **not set** anywhere in the run rPr, paragraph rPr, style chain,
+or docDefaults rPrDefault for this doc. Only `<w:szCs val="24"/>` is set.
+
+Word's rendering: when `<w:sz>` resolves to unset after full inheritance,
+**Word falls back to `<w:szCs>`**. Hence Font.Size = 12.0pt.
+
+Oxi's `parser/ooxml.rs:4302` correctly parses szCs into
+`style.font_size_cs`. But `layout/mod.rs:1151` `resolve_font_size` does
+not consult `font_size_cs` — only `font_size`, paragraph default,
+heading-level default, and engine `default_font_size` (= 11.0pt at
+mod.rs:1036). The szCs value is parsed but never used.
+
+This pattern (run sz unset, szCs=24, no docDefaults sz) is widespread
+across the baseline:
+- 25 of 60 surveyed docs (42%) have docDefaults with no sz
+- 28 of 60 docs (47%) have at least one rPr with szCs-only (no sz)
+- Top affected: 3a4f9fbe (5769 szCs-only rPrs), b837808 (648), 1ec1
+  (246), kyodokenkyuyoushi family (~150 each)
+
+For docs where docDefaults DOES set sz (e.g., 1ec1 default_sz=True),
+runs typically inherit sz from there and the bug doesn't manifest.
+
+#### 19.8.5 Proposed fix
+
+Modify `resolve_font_size` (mod.rs:1151) to consult `font_size_cs` as
+a fallback step BEFORE the default `11.0pt`:
+
+```rust
+let base = if let Some(fs) = run_style.font_size {
+    fs
+} else if let Some(fs_cs) = run_style.font_size_cs {  // NEW
+    fs_cs
+} else if let Some(ref drs) = para_style.default_run_style {
+    drs.font_size.or(drs.font_size_cs).unwrap_or_else(|| {  // NEW
+        if let Some(level) = para_style.heading_level {
+            heading_default_font_size(level)
+        } else {
+            self.default_font_size
+        }
+    })
+} else if let Some(level) = para_style.heading_level {
+    heading_default_font_size(level)
+} else {
+    self.default_font_size
+};
+```
+
+#### 19.8.6 Risk + verification path
+
+**Risk**: this fix changes resolved size for ~31% of all rPrs in
+sz-defaultless docs. For some, szCs may NOT match Word's actual rendered
+size if the inheritance chain has sz set at a deeper level we haven't
+checked. Need to verify:
+
+1. Build minimal repro: 1-paragraph fixture with sz unset, szCs=24,
+   MS Gothic CJK content. COM-measure → expect 12pt.
+2. Apply fix in Oxi, render the repro → expect 12pt × 2-line wrap match.
+3. Run pipeline.verify on full 184-doc baseline.
+4. Path A bottom-N gate: bottom-5 floor must strictly increase.
+5. Zero-regression rule: no page can decrease by > 0.001 SSIM.
+
+If gates pass: the fix is the first concrete Oxi code change in
+the cascade unification series. If gates fail: probe specific
+regressed pages, see if szCs over-applies in cases where Word actually
+uses sz from style chain.
+
+**Round 31 = research-only**. Code change deferred to next round to allow
+careful verification of the proposed fix's blast radius.
+
+### 19.9 e3c545 +1.01pt/para drift (open)
+
+The other real per-paragraph signal is e3c545 with +1.01pt/para across
+376 step pairs. Top single-step deltas reach ±593pt with i_gap=1, suggesting
+not just font-size resolution but also a vertical-positioning anomaly in
+RDF preformatted blocks. To be drilled in a future round.
+
 #### 19.7.6 Methodology lesson
 
 This is a textbook example of the plan §7 risk "Do not assume measurement
