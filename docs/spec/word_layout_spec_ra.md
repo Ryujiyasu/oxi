@@ -3973,6 +3973,84 @@ before a safe rule emerges.
 
 R48 = research, no code change. Instrumentation removed before commit.
 
+### 19.26 Round 49 — empty-cell-paragraph minimal repros + Word rule derivation (research)
+
+#### 19.26.1 6 minimal repro fixtures
+
+Built 6 docx fixtures isolating empty-cell-paragraph height variation
+(`tests/fixtures/empty_cell_para/V1-V6.docx`, generator
+`tools/metrics/build_empty_cell_para_repros.py`):
+
+- V1 bare (`<w:p/>`)
+- V2 pPr_only (`<w:p><w:pPr/></w:p>`)
+- V3 rPr sz=10
+- V4 rPr sz=14
+- V5 line=300 exact (15pt)
+- V6 line=240 auto
+
+Each fixture has 1-row × 2-cell table; left cell = empty variant +
+"marker"; right cell = "right". Empty paragraph height = marker_y - right_y.
+
+#### 19.26.2 Word measurements + Oxi comparison
+
+| Fixture | rPr | Word h | Oxi h | Δ |
+|---|---|---|---|---|
+| V2 pPr_only | none | 17.50pt | 18.00 | +0.50 |
+| V3 rPr sz=10 | sz=10pt | 16.50pt | 18.00 | +1.50 |
+| V4 rPr sz=14 | sz=14pt | **23.50pt** | 18.00 | **-5.50** |
+| V5 line exact 300 | exact 15pt | 15.00pt | 15.00 | 0 ✓ |
+| V6 line auto 240 | auto | 17.50pt | 18.00 | +0.50 |
+
+#### 19.26.3 Word's rule derived
+
+**h = font_size × ~1.667** (rounded to 0.5pt) for default cases:
+- V2 (default 10.5pt) → 10.5 × 1.667 = 17.50 ✓
+- V3 (sz=10) → 10 × 1.667 = 16.67 ≈ 16.50 ✓
+- V4 (sz=14) → 14 × 1.667 = 23.34 ≈ 23.50 ✓
+
+Explicit `lineRule="exact"` (V5) respected at the explicit value (15pt).
+Explicit `lineRule="auto"` (V6) uses default ratio.
+
+The 1.667 ratio = standard MS Mincho cell line height multiplier.
+
+#### 19.26.4 Oxi's bug source
+
+Oxi gives flat 18pt for V2/V3/V4/V6 (= docGrid linePitch=18pt). This is
+NOT from `estimate_para_height` directly (which would give 12-23pt scaled).
+The 18pt enforcement happens at the row layer — likely `row_height = 0
+fallback path (mod.rs:5566)` or pitch-enforced minimum somewhere in the
+row layout.
+
+**For sz=14**: Oxi UNDER-renders by 5.5pt per empty paragraph (real bug
+that hides Word's actual taller height).
+
+**For sz≤10.5**: Oxi OVER-renders by 0.5-1.5pt per empty paragraph
+(matches the 1636 +28pt cumulative drift observation in R48 — many small
+overruns add up).
+
+#### 19.26.5 R50 plan
+
+R50 next: instrument the row layout path to find where 18pt is enforced
+when content_h < pitch. Likely candidates:
+- `row_height = 0` fallback (mod.rs:5566) using `default_font_size`
+  instead of paragraph's actual font
+- Cell-level pitch enforcement somewhere else
+- Table-level minimum height inherit
+
+After identifying, surgical fix per Word's 1.667-ratio rule. Verify on
+V1-V6 fixtures + full baseline (Phase 1 + SSIM).
+
+#### 19.26.6 Methodology validation
+
+R49 = research-only round. Same minimal-repro discipline as CLAUDE.md
+mandates ("3 distinct docs + minimal repro" before confirming spec).
+R47 used vMerge survey as discriminator; R49 uses minimal-repro
+measurement as discriminator. Both work; minimal-repro is more
+authoritative per OOXML semantics, vMerge survey is faster.
+
+R49 = research, no code change. Fixtures + generator added to repo for
+future regression tests.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
