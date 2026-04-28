@@ -3434,6 +3434,100 @@ ignores regression-baseline noise and captures the new positive signal.
 R40 = SHIP. mod.rs:5533-5546 modified (~6 lines added). Bottom-5 SSIM
 floor unchanged. ra_manual_measurements.json +1.
 
+### 19.19 Round 41 — cell wrap snapToGrid=0 gate (5th ship; first parallel-worktree round)
+
+#### 19.19.1 Methodology: 4 parallel worktree agents
+
+R41 was the first round to use 4 parallel git-worktree-isolated Agents,
+each cascade-drilling a different FAIL doc:
+- A (1636): cell wrap snapToGrid=0 — picked
+- B (2ea81a): lastRenderedPageBreak parser support
+- C (bd90): row-snap snapToGrid=0 (R40 extension)
+- D (cb8be715): row-snap exact-line opt-out (R40 extension)
+
+A won on confidence + scope + risk: HIGH confidence (per-char measurements
+match), 2-line surgical fix mirroring confirmed body-path gate (mod.rs:3279),
+~25% docs affected, lowest risk.
+
+#### 19.19.2 Root cause (1636)
+
+Cell wrap-decision (mod.rs:5811 + count_cell_lines:6694) added the docGrid
+charGrid pitch widening (`cw = font_size + char_space_pt`) UNCONDITIONALLY,
+ignoring `<w:snapToGrid w:val="0"/>` on the paragraph. Body path correctly
+gates this (mod.rs:3279 sets effective_cw_ratio=None when snap_to_grid=false).
+
+For 1636: docGrid linePitch=272tw → grid_char_pitch=10.7022pt → +0.20pt per
+fullwidth-char in cells. Paragraphs i=25/49/70 (with snapToGrid=0) have
+~42 fullwidth chars × +0.20pt = +8.4pt overflow → spurious 2-line wrap →
++10pt vertical drift per occurrence × 3 = ~30pt cumulative on page 1.
+
+#### 19.19.3 Fix: 2-line addition at 2 sites
+
+```rust
+// mod.rs:5811 (cell render wrap)
+if run.style.fit_text.is_none() && para.style.snap_to_grid {  // R41 added gate
+    if let (Some(ratio), Some(pitch)) = (grid_char_cw_ratio, grid_char_pitch) {
+        ...
+    }
+}
+
+// mod.rs:6694 (count_cell_lines mirror)
+if run.style.fit_text.is_none() && para.style.snap_to_grid {  // R41 added gate
+    ...
+}
+```
+
+Both sites needed: count_cell_lines (estimate) must match the cell renderer
+(actual) to avoid estimate-vs-render content_h drift.
+
+#### 19.19.4 Verify result: BOTH GATES PASS
+
+**Phase 1**:
+- pass_rate: 67.27% → 67.27% (37/55 **unchanged**)
+- mean_score: 0.8908 → 0.8908 (unchanged)
+- 0 PASS→FAIL transitions
+- 0 FAIL→PASS transitions
+- No score changes — no doc moved across page boundaries
+
+**SSIM sentinel**:
+- mean: 0.8658 → 0.8657 (drop **0.0001**, ≪ 0.005)
+- 24 improved (gain +0.260, vs R40's 18+0.223)
+- 14 regressed (loss -0.270, vs R40's 12-0.198)
+- 1636 (R41 target): p.1 +0.002, p.2 +0.006 (small but present)
+- Other gains: 04b88e p.3 +0.065, p.5 +0.037, bd90 p.1+p.2 +0.014/+0.019,
+  459f05f p.3 +0.017, 34140 p.2 +0.016, f16f228 +0.012 (NEW), 31420af
+  +0.010 (NEW), 4a36b62 +0.005 (NEW)
+- New regressions: b35123fe8efc p.1 -0.047 (NEW), 191cb p.1 -0.018 (NEW,
+  was R37 ship doc — small undo of pixel match in cells with snapToGrid=0)
+
+#### 19.19.5 Why no Phase 1 movement
+
+The fix shrinks line widths by ~0.20pt per fullwidth char, reducing cell
+wrap counts in some paragraphs. But across the baseline:
+- Most paragraphs that were borderline-wrapped don't reach a page boundary
+  (still on same page after fix)
+- Bd90 needs ~32pt drift reduction to PASS; this fix saves ~5pt on bd90's
+  affected cells (insufficient)
+- 1636 needs more than the ~8pt this fix saves (i=45 yakumono issue
+  remains the dominant blocker)
+
+The fix is correct but not the dominant bug per FAIL doc.
+
+#### 19.19.6 Methodology validation
+
+5th ship under phase-based gate. First "parallel-worktree-agent" round —
+demonstrated:
+- 4 isolated worktree agents drilling concurrently is ~3-4× faster than
+  sequential single-agent investigation
+- Best-of-N selection from independent reports → highest-confidence fix
+  picked (Agent A's HIGH-conf snapToGrid=0 over Agent B's MED-conf lRPB
+  with regression risk on 8 PASS docs)
+- Not all parallel investigations yield a ship (B/C/D were valid finds
+  but lower priority); their reports remain as backlog for R42/R43+
+
+R41 = SHIP. mod.rs:5811 + 6694 both modified (~7 lines added with comments).
+ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
