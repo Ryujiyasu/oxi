@@ -68,7 +68,16 @@ At the start of each session, check the current state and continue autonomous sp
 ### State Management
 - Specification: `docs/spec/word_layout_spec_ra.md`
 - Measurement data: `pipeline_data/ra_manual_measurements.json`
-- SSIM baseline: `pipeline_data/ssim_baseline.json`
+- SSIM baseline: `pipeline_data/ssim_baseline.json` (always tracked, gated only at Phase 3)
+- Pagination baseline: `pipeline_data/pagination_diff/_summary.json` (Phase 1 gate, TBD on first run)
+- Methodology: `memory/methodology_phase_based.md` (2026-04-28 redesign rationale)
+
+### Current Phase
+**Phase 1 (started 2026-04-28)** — primary gate is pagination correctness.
+First baseline measurement pending (Step 1: run
+`python tools/metrics/measure_pagination_word.py` then
+`measure_pagination_oxi.py` then `pagination_diff.py`).
+SSIM=1.0 remains the long-term goal as Phase 3 gate; not abandoned.
 
 ### Autonomous Loop Procedure (Tightened 2026-04-09)
 1. Read `docs/spec/word_layout_spec_ra.md`, identify unresolved questions
@@ -90,85 +99,74 @@ At the start of each session, check the current state and continue autonomous sp
    Skipping the GDI rebuild → verify uses stale binary → pre-patch output
    compared to pre-patch baseline → false ~0 net Δ. See e4b8734 / 2e0e1f0
    2026-04-26 incident. Stale caches = fake SSIM (see baseline-drift)
-8. **Primary verification**: Word EMF vs Oxi GDI pixel diff via `pipeline.verify`
-   on the full baseline. DML diff is **secondary only** (Information(6) is line-box
-   top, not glyph top — see com-info6-caveat)
-9. **Merge gate — two paths** (2026-04-18 updated):
+8. **Primary verification depends on current phase** (see Merge gate below):
+   - Phase 1: pagination diff via `tools/metrics/pagination_diff.py` on baseline
+   - Phase 2: element IoU diff via `tools/metrics/dml_diff.py` (extended)
+   - Phase 3: Word EMF vs Oxi GDI pixel diff (SSIM) via `pipeline.verify`
+   SSIM is **always tracked** as a regression sentinel even when not the
+   primary gate. DML diff is **secondary diagnostic** for narrowing down
+   *which block* differs (Information(6) is line-box top, not glyph top —
+   DML |dy| does not validate `text_y_offset` and can mask real pixel
+   regressions, so it is not a gate)
+9. **Merge gate — phase-based** (2026-04-28 redesigned, replaces former Path A/B/C/D):
 
-   **Path A — Bottom-N floor (primary, SSIM-driven)**:
-   - Compute `pre_b3 = sum of 3 lowest min(SSIM) per doc` from pre-fix baseline
-   - Phase 1 (`pre_b3 ≤ 1.5`): N=3. Merge if post-fix bottom-3 sum > pre_b3
-   - Phase 2 (`pre_b3 > 1.5`): N=5. Merge if post-fix bottom-5 sum > pre-fix bottom-5 sum
-   - Phase切替は不可逆。rank ≥(N+1) は無視。Averages and net Δ are NOT the gate
+   The gate is phase-based. SSIM=1.0 remains the long-term goal — it is
+   the gate again at Phase 3 — but during Phase 1-2 it is tracked, not
+   gated. See `memory/methodology_phase_based.md` for the full rationale
+   (R28-R34 documented why SSIM single-gate cannot move past the cascade
+   plateau: 1 page-break bug → 47 low-SSIM pages → impossible to move
+   bottom-N floor without fixing root, but gate blocks the root fix
+   because intermediate pages don't all improve simultaneously).
 
-   **Path B — Confidence merge (secondary, correctness-driven)**:
-   For fixes that are *known correct* but don't yet show SSIM gain (e.g., Ruby,
-   vertical writing, features affecting few docs in the baseline).
-   ALL conditions required:
-   - COM-measured on ≥3 distinct docs + self-authored minimal repro
-   - Spec reference cited (ECMA-376 §X, JIS X 4051 §Y, or explicit "undocumented
-     Word quirk" tag with COM evidence)
-   - Bottom-N floor sum does NOT regress (equal is OK, strict decrease is NG)
-   - Commit tagged `[confidence-merge]` in message, with evidence section:
-     ```
-     [confidence-merge] fix(layout): <what>
+   **Phase 1 (current, started 2026-04-28) — Primary gate: pagination correctness**
+   - Per doc, pass = (Word page N's paragraph set ⊇ Oxi page N's set, for all N).
+     Per-paragraph text-prefix matching, page_delta = oxi_page - word_page,
+     pass = all matched paragraphs have page_delta == 0.
+   - Tools: `tools/metrics/measure_pagination_word.py` (Word COM,
+     per-paragraph page index with R30 collapsed-start fix) →
+     `measure_pagination_oxi.py` (drives `--dump-layout` per doc) →
+     `pagination_diff.py` (cross-join, per-doc pass/fail + cross-doc
+     pass_rate / mean_score).
+   - Merge if `n_pass` strictly increases, OR `n_pass` equal AND no
+     individual doc transitions PASS → FAIL.
+   - SSIM mean / bottom-N is **tracked every commit** but not gated.
+     Regression in SSIM mean > 0.005 requires review (catches genuine
+     quality regressions that pagination might miss).
+   - Phase 1 → Phase 2 transition: pagination pass_rate ≥ 95% sustained
+     5+ commits.
 
-     Evidence:
-     - COM: <doc list>
-     - Minimal repro: <path>
-     - Spec: <reference or 'undocumented quirk'>
-     - Bottom-5: <pre> → <post>
-     - Rationale: why this is correct regardless of immediate SSIM impact
-     ```
-   - Append to `RESEARCH_LOG.md` under a `## Confidence merges` section.
+   **Phase 2 — Primary gate: element IoU mean ≥ 0.99** (activates after Phase 1)
+   - Per element (text block, image, table cell border), compute Word vs
+     Oxi bbox IoU. Tool: extend `dml_diff.py` with per-element IoU output.
+   - Merge if mean IoU strictly increases AND pagination pass_rate doesn't
+     regress AND SSIM mean doesn't drop > 0.005.
+   - Phase 2 → Phase 3 transition: IoU mean ≥ 0.99 sustained 5+ commits.
 
-   Why Path B exists: Path A alone biases against Phase C features (Ruby,
-   vertical, VML minor) that are specified but affect few baseline docs.
-   Without Path B, correct spec implementations pile up unmerged. But the
-   gate stays strict: no "I think this is right" without COM + 3 docs + repro.
+   **Phase 3 — Primary gate: SSIM mean ≥ 0.99 + bottom-N floor** (former Path A reactivated)
+   - The old SSIM bottom-N rule reactivates: N=3 if pre-fix bottom-3 sum
+     ≤ 1.5 else N=5; merge if post-fix bottom-N sum strictly increases.
+   - This works in Phase 3 because cascade is gone (pagination 100%) and
+     positions match (IoU ≥ 0.99), so bottom-N is no longer cascade-distorted.
+   - Phase 3 stop condition: SSIM mean ≥ 0.99, OR explicit user judgment
+     that remaining gap is not worth the cost.
 
-   **Path D — Internal consistency merge (tertiary, unification-driven)** (2026-04-22 added):
-   For fixes that unify two divergent Oxi code paths computing the same thing
-   (e.g., estimate vs render line count, different wrap loops). This is NOT a
-   claim about Word behavior — it is a claim about Oxi's own internal consistency.
-   Because there is no Word-behavior claim, COM measurement is not required.
-   ALL conditions required:
-   - Demonstrate the divergence with concrete before/after evidence (e.g., "estimate
-     produced N lines, render produced M lines for input X, N≠M")
-   - Bottom-N floor sum does NOT regress (equal is OK, strict decrease is NG)
-   - Net Δ > 0 strict (informational-only in Path A becomes load-bearing here —
-     if unifying two paths causes net regression, the unification is wrong)
-   - No single-page regression larger than the largest single-page improvement
-     (bounds whack-a-mole volatility)
-   - Commit tagged `[consistency-merge]` in message, with evidence section:
-     ```
-     [consistency-merge] fix(layout): <what>
+   **Independent metrics (parallel, not phase-gated)**:
+   - Round-trip preservation (open → save → reopen, IR equality)
+   - Crash-free open rate on the baseline
+   - OOXML feature coverage. Phase C features (Ruby, vertical writing,
+     OMML) graduate here from former Path B: ship when COM-confirmed
+     correct on ≥3 docs + minimal repro, regardless of phase gate impact.
+     Tag commit `[coverage]` with COM evidence.
 
-     Divergence:
-     - Path A (<where>): <what it computes / how>
-     - Path B (<where>): <what it computes / how>
-     - Example input: <concrete example showing the mismatch>
-
-     Results:
-     - Bottom-5: <pre> → <post>
-     - Net Δ: <value>
-     - Max improvement: <+value on doc p.N>
-     - Max regression: <-value on doc p.N>
-     - Improvements / regressions: <counts>
-
-     Rationale: why unifying these paths is correct regardless of SSIM floor
-     ```
-   - Append to `RESEARCH_LOG.md` under a `## Consistency merges` section.
-
-   Why Path D exists: Path A+B bias against correctness fixes that improve mid-tier
-   pages without touching the bottom-5. Internal consistency bugs (two code paths
-   disagreeing) are real bugs even when their impact lands off-floor. Path D lets
-   those merge with equal-floor, while net Δ + bounded regression prevents
-   "I think this is cleaner" refactors from sneaking through.
+   Why phase-based: SSIM=1.0 is an outcome, not a signal. Pagination/IoU
+   are signals (cause-attributable). Optimizing signals → outcome follows.
+   The former Path A/B/C/D existed because SSIM single gate had blind
+   spots that each Path tried to patch; phase-based gate makes those
+   Paths obsolete.
 
 10. If an EXCEPTION must be carved out for a doc → the original spec is **wrong**,
     not incomplete. Re-derive it from a richer input space (PANOSE, proportional
-    flag, etc.) before re-implementing. Do not stack exceptions
+    flag, per-context wrap rule, etc.) before re-implementing. Do not stack exceptions
 11. Return to step 1
 
 ### Domain Status (2026-03-28)
@@ -209,64 +207,114 @@ gap = y2 - y1  # = line_height + spacing
 ```
 `Format.LineSpacing` returns the setting value only, not the actual rendered height.
 
-### Pixel-Driven Improvement Loop (Revised 2026-04-09)
+### Phase-Driven Improvement Loop (Revised 2026-04-28)
 
-**Word EMF vs Oxi GDI pixel diff** is the primary improvement signal.
-DML diff was the primary signal previously, but COM `Information(6)` returns
-line-box top (not glyph top), so DML |dy| does not validate `text_y_offset` and
-can mask real pixel regressions. DML diff is now **secondary** — useful for
-narrowing down *which block* differs, not for confirming a fix.
+The improvement loop is gated by the current phase's primary metric (see
+"Merge gate" above). SSIM remains the long-term goal but is the gate
+only at Phase 3. SSIM is always tracked as a regression sentinel.
 
-**Tools:**
-- `tools/oxi-gdi-renderer/` — GDI renderer (TextOutW) for Oxi side
-- Word EMF path: CopyAsPicture → PlayEnhMetaFile (see ssim_progress)
-- `pipeline.verify` — full-baseline pixel diff
-- `tools/metrics/dml_diff.py` — secondary, block-level diagnosis only
-- `tools/metrics/word_dml_extract.py` — Word COM position cache
+**Tools by phase:**
+- Phase 1 (pagination): `tools/metrics/measure_pagination_word.py`,
+  `measure_pagination_oxi.py`, `pagination_diff.py`. Output:
+  `pipeline_data/pagination_diff/_summary.json`
+- Phase 2 (element IoU): `tools/metrics/dml_diff.py` (extend with per-element IoU)
+- Phase 3 (SSIM): `pipeline.verify` (Word EMF vs Oxi GDI pixel diff),
+  `tools/oxi-gdi-renderer/` (Oxi-side renderer). Word EMF path:
+  CopyAsPicture → PlayEnhMetaFile (see ssim_progress)
+- Always-on: SSIM tracking via `pipeline.verify` (runs every phase, gated only at Phase 3)
+- Diagnostic: `tools/metrics/dml_diff.py` for block-level localization
+  (do not use DML |dy| as a gate — Information(6) caveat),
+  `tools/metrics/word_dml_extract.py` for Word COM position cache
   (regenerate whenever layout shape changes)
 
 **Loop:**
-1. Pick a single document where Oxi vs Word EMF differs
+1. Pick a doc that fails the current phase's gate (Phase 1: pagination
+   FAIL; Phase 2: low IoU; Phase 3: low SSIM bottom-N)
 2. Author a **minimal repro** that isolates the suspected spec
 3. COM-measure the repro on ≥3 variants → spec hypothesis
 4. Implement
-5. Rebuild WASM + clear `pipeline_data/oxi_png/`
-6. Pixel diff the repro: must match Word EMF exactly. If not, spec is wrong
-7. Run `pipeline.verify` on full baseline
-8. **Bottom-N floor check**: per-doc min(page SSIMs), sort ascending.
-   N=3 if pre-fix bottom-3 sum ≤ 1.5 else N=5. Merge if post-fix bottom-N sum
-   > pre-fix bottom-N sum. Rank ≥(N+1) docs irrelevant
-9. Commit when bottom-N sum rises; revert only if it falls or stays equal
+5. Rebuild `tools/oxi-gdi-renderer/` (REQUIRED) + clear
+   `pipeline_data/oxi_png/<doc_id>/` AND `pipeline_data/pagination_oxi/<doc_id>.json`
+   for affected docs
+6. Verify on the repro: must match Word for the suspected spec. If not,
+   spec is wrong — re-derive from richer input space
+7. Run the current phase's gate tool on the full baseline
+8. Apply phase-based merge gate (see "Merge gate" above)
+9. Commit when gate passes; revert if it doesn't
 
 ### Critical Rules
-- No DLL disassembly. Black-box measurement via COM API only
-- Never implement from speculation. Always confirm values via COM measurement first
-- **Bottom-N floor rule** (2026-04-16 FINAL, phase-based):
-  N=3 in Phase 1 (pre-fix bottom-3 sum ≤ 1.5), N=5 in Phase 2 (>1.5).
-  Merge if bottom-N sum strictly increases. Rank ≥(N+1) docs outside the gate.
-  Phase 2 expansion to bottom-5 prevents whack-a-mole: rank 4-5 regressions
-  no longer go silent and re-emerge as future bottom-3 targets
-- **3-doc + minimal-repro rule**: a spec is "hypothesis" until 3 distinct real
-  docs AND a self-authored minimal repro all agree. Single-doc → never confirmed
-- **No EXCEPTION stacking**: if a confirmed spec needs a per-font / per-doc
-  carve-out, the spec itself is wrong. Re-derive from a richer input space
+- No DLL disassembly. Black-box COM measurement is preferred. Reading
+  open-source reference implementations (LibreOffice
+  `sw/source/core/layout/`, etc.) is permitted as accelerator (added 2026-04-28
+  with phase-based gate redesign — old "COM only" rule was too restrictive given
+  the open-ended spec space)
+- Never implement from speculation. Confirm values via COM measurement
+  (or via reference implementation reading) before changing layout code
+- **Phase-based merge gate** (2026-04-28, replaces former Path A/B/C/D):
+  Phase 1 = pagination correctness, Phase 2 = element IoU mean ≥ 0.99,
+  Phase 3 = SSIM mean ≥ 0.99 + bottom-N floor. Use the gate for the
+  current phase. SSIM is **always tracked** as regression sentinel but
+  not always the gate. SSIM=1.0 remains the long-term goal (Phase 3).
+  See `memory/methodology_phase_based.md` for context
+- **3-doc + minimal-repro rule**: a spec is "hypothesis" until 3 distinct
+  real docs AND a self-authored minimal repro all agree. Single-doc →
+  never confirmed
+- **No EXCEPTION stacking**: if a confirmed spec needs a per-font /
+  per-doc / per-context carve-out, the spec itself is wrong. Re-derive
+  from a richer input space (R33 41-page regression incident showed
+  single-context derivation is insufficient — measure across all
+  relevant contexts before claiming a rule)
 - **Verify hygiene** (2026-04-26 expanded after e4b8734 false-positive):
-  rebuild **`tools/oxi-gdi-renderer/`** (the binary `pipeline.verify` uses) AND
-  delete `pipeline_data/oxi_png/<doc_id>/` for affected docs before every
-  verify run. WASM rebuild alone is INSUFFICIENT — it only updates the
-  browser editor, not the verify pipeline. Stale GDI binary or stale PNG
-  cache = fake SSIM. DML cache must also regen when shapes change
-- **Information(6) is not glyph top**: do not use DML |dy| as the merge gate.
-  Pixel diff (Word EMF vs Oxi GDI) is the only ground truth
+  rebuild **`tools/oxi-gdi-renderer/`** (the binary `pipeline.verify` and
+  `measure_pagination_oxi.py` both use) AND delete
+  `pipeline_data/oxi_png/<doc_id>/` AND
+  `pipeline_data/pagination_oxi/<doc_id>.json` for affected docs before
+  every verify run. WASM rebuild alone is INSUFFICIENT — it only updates
+  the browser editor, not the verify pipeline. Stale GDI binary or stale
+  caches = fake metrics. DML cache must also regen when shapes change
+- **Information(3/5/6) needs collapsed start range** (R30 fix): for
+  per-paragraph page/X/Y measurements, use
+  `doc.Range(rng.Start, rng.Start).Information(N)`, not `rng.Information(N)`
+  directly. The latter returns the active-end position, which lands on
+  the *next* page for paragraphs whose trailing range marker overflows
+- **Information(6) is not glyph top**: do not use DML |dy| as a merge gate.
+  Pagination diff (Phase 1) and pixel diff (Phase 3) are the ground truths
+  for their respective phases
 
-### No Excuses by Design
-Ra is built on the premise that there are no valid excuses for layout differences.
-- Word's layout is **deterministic** — same input always produces the same output
-- Every value is **measurable via COM API** — Y coordinates, line heights, character widths, paragraph spacing
-- Any difference = unimplemented specification = identifiable via COM measurement → fixable
-- **Specifications are finite. Measurement results are permanent assets.** Once measured, never needs re-derivation
-- Fixing one specification gap improves multiple documents simultaneously (convergent structure)
-- Not "cannot do" but "not yet done" — purely a matter of measurement count and implementation time
+### No Excuses by Design (revised 2026-04-28)
+
+Ra was originally built on the premise that there are no valid excuses
+for layout differences. Some founding axioms turned out to be empirically
+falsified across Sessions 38-45 (R21 plateau, R30 measurement bug,
+R31-R32 hypothesis chain falsified, R33 41-page regression). The revised
+premise keeps what survived empirical pressure and discards what didn't.
+
+**What remains (empirically validated)**:
+- Word's layout is **deterministic** — same input always produces the
+  same output. This is the basis for empirical reverse engineering
+- Hypotheses must be **falsifiable via COM measurement or pixel diff**.
+  Speculation is not a basis for layout changes
+- Word output is ground truth for the **fidelity goal** (matching Word's
+  render). OOXML spec is ground truth for the **correctness goal**
+  (parser, IR semantics). These can disagree (undocumented Word quirks);
+  fidelity wins for rendering, correctness wins for parser/IR
+
+**What was removed (empirically falsified)**:
+- ~~"Every value is measurable via COM API"~~ — Information(3/5/6) returns
+  active-end position, not start, for multi-page paragraphs (R30). Many
+  internal Word decisions (font cascade thresholds, per-context wrap
+  rules) are not directly observable
+- ~~"Specifications are finite. Measurement results are permanent assets"~~
+  — confirmed specs repeatedly require exception, forcing re-derivation
+  from richer input space (PANOSE → szCs chain → per-context wrap rules).
+  Spec space is open-ended
+- ~~"Fixing one specification gap improves multiple documents simultaneously
+  (convergent structure)"~~ — R21 plateau showed bottom-5 docs require
+  multi-week refactor each. R33 showed a "minimal-case spec-correct" fix
+  regressed 41 pages. Convergence is not free
+- ~~"Not 'cannot do' but 'not yet done'"~~ — some gaps require more
+  investment than they return. Phase 3 stop condition explicitly allows
+  user judgment that "remaining gap is not worth the cost"
 
 ## License
 
