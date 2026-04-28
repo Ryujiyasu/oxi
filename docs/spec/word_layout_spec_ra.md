@@ -4240,6 +4240,97 @@ patterns will likely apply here too.
 R51 = Phase 2 baseline established, no Oxi code change. Tooling +
 docs commit.
 
+### 19.29 Round 54 — table-level vMerge gate REVERTED (R47 outstanding p.1 -0.12 was a tradeoff, not a separate bug)
+
+#### 19.29.1 Hypothesis
+
+R47 ship memo flagged outstanding issue: "459f05f p.1 -0.12 = vMerge gate
+partial (non-vMerge rows in vMerge tables still snap-removed, shifts
+page 1)". Suggested follow-up: "finer gate (table-level vMerge, OR per-
+vMerge-span snap-tracking)".
+
+R54 implemented the table-level variant: replace `row_has_vmerge` (R47)
+with `table_has_vmerge` in the row-snap gate at `mod.rs:5553-5562`. So
+ALL rows in any vMerge-containing table snap, not just rows that
+themselves have vMerge cells.
+
+Hypothesis: snapping all rows in vMerge tables (instead of only vMerge
+rows) would restore the row-height stability that p.1 needs without
+breaking p.3's vMerge-cell positioning.
+
+#### 19.29.2 Verify result — R47 main fix destroyed
+
+After GDI rebuild + cache clear + full re-measure:
+
+```
+Phase 1 vs pre-R54 (= R47 state):
+  pass_rate   67.27% → 67.27% (unchanged, 37/55)
+  mean_score   0.8998 → 0.8907 (-0.0091)
+  PASS → FAIL transitions: 0
+```
+
+n_pass equal AND no PASS→FAIL is technically Phase 1 mergable. But:
+
+**459f05f page count: W3/O3 → W3/O4** = R47's main fix REVERTED.
+Pre-R47 baseline: 459f05f rendered 4 pages (Word: 3). R47 fixed this
+by snap-removing non-vMerge rows. R54 re-snapping non-vMerge rows in
+vMerge tables = same over-render = back to 4 pages.
+
+The Phase 1 mean drop -0.0091 is concentrated in 459f05f and other
+vMerge docs reverting toward pre-R47 behavior. This UNDOES R47's
+SSIM improvement on 459f05f (the 6th ship's primary value).
+
+#### 19.29.3 Hypothesis falsified
+
+R47's "outstanding p.1 -0.12" is NOT a separate snap-gating bug. It is
+the **tradeoff** R47's vMerge gate accepts:
+
+- Snap ON for all rows (pre-R47 / R54): row_height correct → 4 pages
+  (over-render, page count mismatch with Word's 3)
+- Snap OFF for non-vMerge rows (R47): smaller content area → 3 pages
+  (matches Word page count) but p.1 layout shifts (-0.12 SSIM)
+
+R47's finer-grained `row_has_vmerge` gate sits at the optimal point in
+this tradeoff space. Going coarser (table_has_vmerge) regresses to
+pre-R47.
+
+A *true* fix for the p.1 -0.12 would need to address WHY non-vMerge
+rows in vMerge tables shift page 1's content (likely a separate cell-
+content offset bug, not a snap issue). Memory entry's "table-level
+vMerge gate" suggestion was based on incomplete causal model.
+
+#### 19.29.4 Decision: REVERT
+
+`git checkout -- crates/oxidocs-core/src/layout/mod.rs` + GDI rebuild +
+cache clear + re-measure to restore R47 baseline. Phase 1 returns to
+0.8998 mean.
+
+R54 = REVERT. Code unchanged. ra_manual +0 (no measurement). Spec entry
+documents falsified hypothesis (~150 lines).
+
+#### 19.29.5 Methodology lesson
+
+This is the **second time a memory-entry follow-up suggestion was
+falsified at verify** (R45 was the first — instrumentation-driven snap
+removal also reverted with same 459f05f p.3 disaster). Both came from
+the same code path (table row snap behavior).
+
+Pattern: high-risk code paths should require **drill-confirmation** of
+the suggested follow-up's hypothesis before implementation, not direct
+implementation from memo. R47 ship memo's "table-level vMerge gate" was
+an inferential extrapolation from the symptom, not a confirmed cause.
+
+For future R55+: when picking up "outstanding from prior ship" follow-
+ups, treat them as **drill targets** (start with measurement /
+instrumentation), not implementation candidates. The R47 tradeoff space
+should be characterized via per-page SSIM measurement on at least 3
+vMerge docs before any further snap-gate changes.
+
+Round 54 = REVERT, no code change persisted. Phase 1 baseline restored
+to R47 state (37/55 pass, 0.8998 mean). Sessions 45+46+47 cumulative:
+54 rounds, 6 SSIM-tracked ships (R37/R38/R39/R40/R41/R47) + 1 greenfield
+(R8) = 7 total ships, 4 reverts (R42/R43/R45/R54).
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
