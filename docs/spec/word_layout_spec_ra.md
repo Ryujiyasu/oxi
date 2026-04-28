@@ -2762,6 +2762,112 @@ c. OR mark this as architectural blocker and pivot to a different
 
 Option (a) is the in-scope continuation but requires 3-5 more rounds.
 
+### 19.12 Round 34 — per-context wrap rule confirmed via re-measurement
+
+#### 19.12.1 Hypothesis
+
+R33's fix regressed 41 pages at the page-SSIM level. But page SSIM mixes
+two effects:
+1. **Per-paragraph wrap correctness** (does Oxi's wrap decision for a
+   given paragraph match Word's?)
+2. **Cascade**: a single paragraph wrap change can shift downstream content
+   across page boundaries, causing many pages to register as "regressed"
+   even though their content is rendered identically — just at a wrong Y.
+
+R34 hypothesis: the natural-width wrap fix may be correct per-paragraph
+for SOME docs but incorrect for OTHERS. Page-SSIM is dominated by the
+cascade effect of the WRONG-context docs, masking the correctness gain
+on the right-context docs.
+
+#### 19.12.2 Methodology
+
+Re-applied the R33 natural-width wrap fix temporarily to the working
+tree (no commit). Rebuilt GDI renderer. Re-rendered all 5 bottom-5 floor
+docs with `--dump-layout` to `pipeline_data/cascade_oxi_y_R33/`. Then
+re-ran the cross-join + step-delta analysis (R30 corrected harness)
+on each doc and compared `drift_per_para` and `n_page_shift` against
+the baseline run.
+
+#### 19.12.3 Result: per-context behaviour confirmed
+
+| doc      | baseline drift | R33 drift | direction | page_shifts Δ |
+|----------|----------------|-----------|-----------|---------------|
+| **b837808** | -0.965         | **-0.714**    | **BETTER** | +2 |
+| 29dc6e   | +0.136         | +0.136    | unchanged | 0 |
+| 2ea81a   | +0.075         | +0.355    | worse     | -2 |
+| e3c545   | +1.011         | +1.070    | worse     | -13 (better) |
+| **d77a58**  | +0.161         | **+0.570**    | **MUCH WORSE** | **+28** |
+
+The R33 natural-width fix:
+- HELPS b837808 (target doc): per-paragraph drift moves from -0.97 → -0.71
+  (closer to zero — Oxi's per-paragraph wrap decisions are now closer
+  to Word's actual)
+- HURTS d77a58 SEVERELY: drift +0.16 → +0.57, AND page-shift count
+  jumps from 2 → 30 — i.e., 28 paragraphs newly land on the wrong page
+
+Both b837808 and d77a58 share surface attributes: charGrid linesAndChars,
+12pt MS Gothic, Japanese body content, similar pgSz/margins. Yet the
+SAME wrap rule has opposite effects.
+
+#### 19.12.4 Implication: the discriminator is finer than doc-level
+
+Word's wrap rule must depend on a finer-grained context than:
+- docGrid type
+- font size
+- font family
+
+Candidate discriminators (untested):
+- Per-paragraph yakumono compression intensity (count + position)
+- `compressPunctuation` setting + compatibilityMode interaction
+- Specific paragraph style (Heading vs Body vs List)
+- Whether the paragraph contains run boundaries that interact with the
+  wrap accumulator
+- charGrid pitch resolution (does Oxi's pitch differ between docs?)
+- The presence of `<w:characterSpacingControl>` and which value
+
+#### 19.12.5 Why page-level SSIM gate is misleading here
+
+R33 verify result: 2 improvements + 41 regressions. But the per-paragraph
+view shows b837808 actually IMPROVES (drift -0.97 → -0.71). The
+"regression" on b837808 p.5 is likely cascade fallout from a different
+paragraph wrap change earlier in the doc, not a wrap rule failure on
+that page.
+
+This means:
+- Path A bottom-N gate is OK to use (it measures end-state outcome)
+- But it doesn't isolate per-paragraph wrap correctness
+- Per-context fixes need **per-context measurement**, not just verify
+
+The R28-R30 cascade harness IS the per-context measurement; R34 just
+demonstrated it's the right tool for evaluating wrap rule changes.
+
+#### 19.12.6 Reverted
+
+`crates/oxidocs-core/src/layout/mod.rs` reverted to pre-R34 state.
+GDI renderer rebuilt. Bottom-5 floor 3.2645 unchanged.
+
+Round 34 = measurement-only re-application. Code temporarily applied,
+measurement extracted, then reverted.
+
+#### 19.12.7 Next direction
+
+To make safe progress: drill into d77a58 specifically and find what
+about its paragraphs makes natural-width wrap diverge. Compare:
+- A b837808 paragraph that IMPROVED with R33 fix
+- A d77a58 paragraph that REGRESSED with R33 fix
+
+Inspect their:
+- Per-character widths (yakumono compression count)
+- Paragraph style id
+- Section docGrid resolution
+- compressPunctuation flag
+- run rPr structure
+
+The discriminator should appear there. Once found, the fix becomes a
+gated condition rather than a universal rule, and verify can pass.
+
+This is Round 35+ work.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
