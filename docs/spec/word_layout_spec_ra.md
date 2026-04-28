@@ -4051,6 +4051,93 @@ authoritative per OOXML semantics, vMerge survey is faster.
 R49 = research, no code change. Fixtures + generator added to repo for
 future regression tests.
 
+### 19.27 Round 50 — row layout instrumentation: estimate vs render divergence confirmed (research)
+
+#### 19.27.1 R50 trace finding
+
+Re-instrumented `layout_table` row computation (cell_heights, pre/post-snap,
+zero-fallback) gated by `OXI_TRACE_R50` env var. Rendered V1-V6 fixtures.
+
+Trace output for V4 (sz=14, biggest discrepancy):
+```
+[R50_ROW] r=0 cells_h=[31.25, 14.0] pre_snap=31.25 pre_zero_fb=31.25 final=31.25 trH=None
+```
+
+But Oxi DUMP shows marker at y=cell_top+18pt. So:
+- estimate `cell_content_h` = 31.25pt (= empty 17.25pt + marker 14pt)
+- render places marker at +18pt from cell_top → empty rendered as 18pt
+- Render IGNORES estimate's empty paragraph height, snaps to grid pitch
+
+For V2 (default sz=10.5):
+- estimate cells_h=[27.5, 14] = empty 13.5pt + marker 14pt
+- render: empty 18pt (= grid pitch)
+
+#### 19.27.2 Confirmed bug: estimate ≠ render divergence
+
+**estimate side** (`estimate_para_height`, mod.rs:6826): empty cell paragraph
+height = `metrics.word_line_height_table_cell(empty_fs)` (font-scaled, ~12-23pt)
+
+**render side** (somewhere in cell paragraph rendering, NOT located in R50):
+empty cell paragraph height = grid pitch (18pt for V1-V6, regardless of font)
+
+The divergence means:
+- Page-break decisions use estimate (12-13pt for default)
+- Visual rendering uses 18pt
+- Result: pagination computes "fits" based on estimate, but visual content
+  takes more space → spill OR mis-aligned positions
+
+#### 19.27.3 Word's actual rule (from R49 minimal repros)
+
+Word: empty cell paragraph height = font_size × ~1.667 (e.g., 17.5pt for
+default 10.5pt, 23.5pt for sz=14). NOT grid-pitch-snapped.
+
+So both estimate AND render are wrong; the fix needs to make BOTH match
+Word's 1.667-ratio rule.
+
+#### 19.27.4 Render path location not yet identified
+
+R50 instrumentation focused on `layout_table` (estimate side). The render
+path (where 18pt enforcement occurs) is in cell paragraph rendering —
+likely `line_height_for_line` or `line_height` with `snap_to_grid=true`.
+Not located in R50.
+
+#### 19.27.5 Why this isn't 1636's main cumulative source
+
+For 1636 (sz=10.5 default): each empty paragraph rendered at 18pt vs
+Word's 17.5pt = +0.5pt over. With 5 empties = +2.5pt cumulative.
+
+But 1636's measured drift is +28pt at i=70/71. The empty paragraph
+divergence accounts for only ~2.5pt of that. The other ~25pt comes from
+other sources (likely cell content paragraph layout, which has its own
+estimate/render divergence).
+
+Conclusion: empty cell paragraph divergence is real but minor for default
+sz. For sz=14 docs (uncommon in baseline), the under-render is significant.
+
+#### 19.27.6 Decision: research only, defer to R51+
+
+Surgical fix for the divergence requires:
+1. Locate exact render code that enforces 18pt for empty cells
+2. Modify it to use Word's 1.667-ratio (or align with estimate's font-scaled value)
+3. Mirror in estimate side
+4. Verify no regression on V1-V6 fixtures + full baseline
+
+Without locating the render path precisely, fix attempt would be speculative.
+Per CLAUDE.md "no implementation from speculation".
+
+R50 = research-only, instrumentation removed before commit. Findings inform
+R51+ which should locate render path systematically.
+
+R45→R46→R47 cycle: 3 rounds, ship achieved (vMerge gate found via XML survey).
+R48→R49→R50 cycle: 3 rounds, NO ship (render path not located, divergence
+not yet fixable surgically).
+
+The methodology lesson: instrumentation finds SOURCES, but FIXES require
+either (a) clear discriminator (R47 vMerge XML survey) or (b) located code
+path (R50 didn't reach this for render side). Future rounds need either
+heavier instrumentation (rendering path) or different approach (rule re-
+derivation from Word source documentation).
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
