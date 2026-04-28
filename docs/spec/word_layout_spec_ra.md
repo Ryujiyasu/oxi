@@ -3278,6 +3278,83 @@ Word/Oxi diff: 18pt vs 72pt for whitespace paragraph. Fix: collapse.
 R38 = SHIP. mod.rs:4218-4226 added (all-whitespace early return, ~10 lines).
 ra_manual_measurements.json +1.
 
+### 19.17 Round 39 — Word COM page measurement: skip leading control chars (3rd ship, tooling-only)
+
+#### 19.17.1 Cascade-drill of 0e7af1ae's "総則" shift
+
+After R38 shipped, the next simplest FAIL was 0e7af1ae (score 0.991, just 1
+shift). The shifted paragraph i=59 "総則" was reported as Word page 1 → Oxi page 2.
+
+COM drill of the paragraph showed:
+- text: `'\x0c総則\r'` — starts with U+000C FORM FEED (page break char)
+- char 1 (`\x0c`): page=1, y=603.5 (page break marker)
+- chars 3-4 ("総則"): page=2 (visible text)
+
+Word XML structure: `<w:p>...<w:r><w:br w:type="page"/></w:r><w:sdt>...<w:t>総則</w:t></w:sdt>...</w:p>` —
+explicit page-break run BEFORE the visible text.
+
+#### 19.17.2 Root cause: measurement bug, not Oxi bug
+
+`measure_pagination_word.py` used `Range.Start.Information(3)` (R30 fix) to
+get the paragraph's page. For paragraphs starting with `<w:br type="page"/>`,
+this returns the page where the BREAK MARKER is (page N), not the page where
+the visible text is rendered (page N+1).
+
+Oxi was already placing 総則 on page 2 — same as Word's visible rendering.
+The pagination_diff metric falsely reported 0e7af1ae as +1 page-shift FAIL.
+
+#### 19.17.3 Fix: skip leading control chars before reading page
+
+Added at `tools/metrics/measure_pagination_word.py`:
+```python
+visible_offset = 0
+for ch in raw_text:
+    if ch in ("\x0c", "\x0b", "\r", "\n", "\x07"):
+        visible_offset += 1
+    else:
+        break
+if visible_offset > 0 and visible_offset < len(raw_text):
+    vis_rng = doc.Range(rng.Start + visible_offset,
+                        rng.Start + visible_offset)
+    page = vis_rng.Information(3)
+else:
+    start_rng = doc.Range(rng.Start, rng.Start)
+    page = start_rng.Information(3)
+```
+
+Skips leading `\x0c` (page break), `\x0b` (line break), `\r`/`\n`
+(paragraph mark), `\x07` (cell mark) to find the position of the first
+visible character, then reads page from there.
+
+#### 19.17.4 Verify result
+
+**Phase 1**:
+- pass_rate: 65.45% → **67.27%** (36/55 → 37/55, strict +1)
+- mean_score: 0.8888 → 0.8889
+- 0 PASS→FAIL transitions
+- 1 FAIL→PASS: 0e7af1ae (predicted)
+- 3a4f9fbe1a83 had +4 matched paragraphs (similar leading-page-break docs
+  are now correctly counted), score unchanged.
+
+**SSIM sentinel**: skipped — R39 is a measurement-tool fix only. Oxi binary
+unchanged → SSIM rendering identical pre/post.
+
+#### 19.17.5 Methodology lesson
+
+Three consecutive ships now (R37/R38/R39) under the phase-based gate.
+R39 is a **tooling fix** that didn't require any Oxi code change — the
+gate methodology correctly identified that Phase 1 measurement was the
+limiting factor for this particular FAIL doc.
+
+**Generalization**: when a FAIL doc with score very close to 1.0 has
+just 1-2 shifts, drill the shifted paragraphs to determine if the
+shift is a real Oxi bug OR a measurement artifact. Cheap to check,
+high payoff when the latter.
+
+R39 = SHIP. tools/metrics/measure_pagination_word.py extended (~15
+lines). Bottom-5 SSIM floor unchanged (no rendering change).
+ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
