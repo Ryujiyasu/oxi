@@ -2658,6 +2658,110 @@ The other real per-paragraph signal is e3c545 with +1.01pt/para across
 not just font-size resolution but also a vertical-positioning anomaly in
 RDF preformatted blocks. To be drilled in a future round.
 
+### 19.11 Round 33 — natural-width wrap fix attempted, REVERTED at verify gate
+
+#### 19.11.1 Implementation
+
+Per R32 hypothesis "wrap decision should use natural width, not compressed
+width," added a parallel `current_natural_width_tw: i32` accumulator to
+`break_into_lines` and switched the wrap-overflow check to use it:
+
+- Macro `flush_word!`: wrap if `current_natural_width_tw + word_natural_tw > available_tw`
+- CJK direct-push path (mod.rs:4641): `overflow_tw = current_natural_width_tw + pt_to_tw(char_width + yakumono_saved) - available_tw`
+- All accumulator-reset sites (4264/4264/4707/4732/4790) reset
+  `current_natural_width_tw = 0` in parallel
+- Per-char advance (4754) and autoSpaceDE extras (4639/4774) update
+  `current_natural_width_tw` in parallel
+- Final flush (4790) uses natural for wrap check + reset
+
+Total: ~12 lines added, parallel accumulator with no impact on positioning.
+
+#### 19.11.2 Diagnostic confirmed root cause
+
+Pre-fix trace on b837808 outlier paragraph (37 chars, 12pt, 「、」 mid-line):
+
+```
+[R33] CALL break_into_lines: avail_w=441.24 first_indent=0 (eff 12)
+                              effective_char_pitch=Some(12.257) content_w=453.5
+[R33-INSIDE] available_width=441.24pt available_tw=8825tw first_line_indent=0pt
+[R33] RESULT: 1 lines
+[R33]   line[0]: width=441.24323 natural=444 | "地方公共団体...望ましい。"
+```
+
+`width=441.24` (compressed total) ≤ `available_tw=441.24` → fits.
+**`natural=444`** > 441.24 → would have wrapped under natural rule.
+
+#### 19.11.3 Verify result: REGRESSION at full baseline
+
+```
+[!!] Regressions:
+  d77a58 p.12: 0.9656 -> 0.7721 (-0.1935)
+  d77a58 p.6:  0.8297 -> 0.6440 (-0.1857)
+  d77a58 p.2:  0.8260 -> 0.7223 (-0.1037)
+  d77a58 p.10: 0.7561 -> 0.6686 (-0.0875)
+  d77a58 p.1:  0.8167 -> 0.7351 (-0.0816)
+  c7b923 p.3:  0.8405 -> 0.7690 (-0.0715)
+  d77a58 p.5:  0.7746 -> 0.7091 (-0.0655)
+  d77a58 p.4:  0.8101 -> 0.7453 (-0.0648)
+  d77a58 p.3:  0.8162 -> 0.7555 (-0.0607)
+  db9ca p.1:   0.7856 -> 0.7308 (-0.0548)
+  b837808 p.5: 0.6468 -> 0.5992 (-0.0476)  ← floor doc
+  3a4f9 p.4:   0.8311 -> 0.7869 (-0.0442)
+  ... (29 more, all -0.04 to -0.001)
+  
+Improvements: only 2 (b837808 p.7 +0.0013, ed025 p.2 +0.0011)
+Net: gain=0.4647 loss=1.4306 net=-0.9659
+[NG] 41 page(s) regressed. Zero-regression rule violated.
+```
+
+Path A bottom-5 floor: 3.2645 → ~3.19 (b837808 p.5 became 0.5992 < p.6
+0.6449; d77a58 p.9 became 0.6040 < p.7 0.6247). Strict-decrease.
+
+#### 19.11.4 Why the spec-correct fix regressed
+
+The natural-width wrap rule IS what Word's COM-confirmed comment at
+mod.rs:4256-4259 describes. But:
+
+1. Many of Oxi's other layout decisions (cell content fit, page break,
+   line-marker placement) implicitly depend on the COMPRESSED-width
+   wrap behavior to avoid overflow into regions that ARE compensated
+   elsewhere.
+2. Word's actual rule appears to be hybrid — natural-width for some
+   contexts (charGrid body), compressed-width for others (cells,
+   tight wraps with pair-yakumono absorption).
+3. The Round 32 "natural is the answer" derivation was based on ONE
+   paragraph in ONE doc. Generalizing it broke 41 pages.
+
+Same pattern as Rounds 18 (LM0), 25-26 (vertical writing): a fix that
+was proven on a minimal case introduces regressions when applied to the
+full baseline because it disturbs compensating bugs elsewhere.
+
+#### 19.11.5 Reverted
+
+`crates/oxidocs-core/src/layout/mod.rs` reverted to pre-R33 state.
+GDI renderer rebuilt; b837808 outlier paragraph confirmed back to its
+original layout (y=180.5/72.5/360.5/252.5). Bottom-5 floor 3.2645
+restored.
+
+Round 33 = code change attempted + reverted. Bottom-5 floor 3.2645
+unchanged from Round 32.
+
+#### 19.11.6 Next direction
+
+The "wrap rule" is genuinely **richer than natural-vs-compressed
+binary**. Word likely uses a per-context rule. To make further progress
+without yet another regression, need either:
+
+a. Per-context COM measurement: build minimal repros for several
+   distinct contexts (charGrid body / table cell / textbox / bulleted
+   list / no charGrid) and COM-measure how Word treats yakumono
+   compression in the wrap decision for each.
+b. OR derive the rule from Word's source documentation if available.
+c. OR mark this as architectural blocker and pivot to a different
+   investigation target.
+
+Option (a) is the in-scope continuation but requires 3-5 more rounds.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
