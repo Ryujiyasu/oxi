@@ -2337,6 +2337,113 @@ For Ruby implementation to merge to main:
 
 ---
 
+## 19. Content height compression sources (cascade unification)
+
+Status: **measurement-driven hypothesis** (Phase 2 Session 1 / Round 29, 2026-04-28).
+Cascade unification plan: `docs/spec/cascade_unification_plan.md` (commit 9e3638b).
+
+### 19.1 Measurement method
+
+- Per-paragraph Word Y captured via `Range.Information(6)` for all 5 bottom-5 floor docs
+  (`pipeline_data/cascade_word_y/*.json`).
+- Per-paragraph Oxi Y captured via `oxi-gdi-renderer --dump-layout=...`
+  (`pipeline_data/cascade_oxi_y/*.json`).
+- Cross-join by text-prefix match → `pipeline_data/cascade_y_diff/*.json`.
+- Step delta = `oxi_step − word_step` between consecutive matched same-page paragraphs in
+  Word reading order. This isolates per-paragraph compression from cumulative cascade.
+- Bucketing by (in_table, style, font_family, size_range) →
+  `pipeline_data/cascade_y_diff/_pattern_analysis.json`.
+
+### 19.2 Body vs cell pattern (Round 29 finding)
+
+```
+doc      | body mean Δ pt | cell mean Δ pt | cell std pt
+---------|----------------|----------------|------------
+29dc6e   |     -0.20      |     -4.70      |  32.58
+2ea81a   |     +0.34      |     -2.00      |   8.92
+b837808  |     -1.53      |     (no cells) |  —
+d77a58   |     +1.20      |    -17.28      |  66.88
+e3c545   |     +0.77      |     -0.15      |  82.47
+```
+
+**Key observation**: body paragraph step deltas are noise-level (±1.5pt mean). Cell paragraph
+step deltas are systematically negative (Oxi compresses) with high variance, indicating
+**outlier-driven distribution** — most cell rows match Word, but specific cell types
+miss by 100-400pt per row.
+
+In d77a58: 46/58 cell steps within ±2.5pt; 5 outliers contribute the entire bias.
+In 29dc6e: 45/54 cell steps within ±2.5pt; 4-5 outliers dominate.
+
+### 19.3 Compression source classes
+
+**Class 1 — Footnote/note cell with wrapped multi-line content** (d77a58 dominant):
+- Pattern: cell A holds footnote-text content, followed by cell B = `【注n】` marker.
+- Word: 9-22 wrapped lines per cell (180-396pt total height).
+- Oxi: 3-7 wrapped lines (35-71pt total).
+- **Likely cause**: `count_cell_lines` ([crates/oxidocs-core/src/layout/mod.rs:6640](../../crates/oxidocs-core/src/layout/mod.rs#L6640))
+  underestimates line count for narrow-cell + wide-content + Japanese-paragraph
+  combination. Fix C (2026-04-22, `estimate_para_height` cell branch) addressed
+  yakumono compression mismatch but the outlier cases remain.
+- Targeted measurement (Phase 2 Session 2): isolate one outlier paragraph,
+  COM-measure word's wrap line count vs Oxi `count_cell_lines` output, identify
+  divergence (cell width? font size? char width? kinsoku?).
+
+**Class 2 — Form prompt cell + options-below cell** (29dc6e dominant):
+- Pattern: prompt cell ("該当する全てを選択せよ") followed by bullet/numbered options
+  cell ("①項目A ②項目B ③項目C").
+- Word: 65-368pt step; Oxi: 11-144pt step.
+- **Likely cause**: bullet/numbered list spacing inside table cells; Oxi may not
+  apply per-list-item line break, or list marker/text width differs.
+- Targeted measurement (Phase 2 Session 2): build minimal repro of options-cell
+  with circled-number markers, COM measure vs Oxi.
+
+**Class 3 — Generic cell row minor compression** (2ea81a):
+- Pattern: ~5-25pt per-row delta across most cells uniformly.
+- **Likely cause**: cell padding (`tcMar` top/bottom), border height contribution
+  (table internal borders), or empty-paragraph filler row height.
+- Targeted measurement (Phase 2 Session 2): per-row word_step − oxi_step for all
+  rows in 2ea81a form table; correlate with cell border presence and tcMar.
+
+**Class 4 — RDF/code-block alternating (matching artifact, NOT a real source)**:
+- Pattern: e3c545 RDF preformatted blocks show ±593pt symmetric pairs.
+- **Cause**: text-prefix match algorithm picks the wrong consecutive paragraph
+  when two RDF lines have identical leading 20 chars (`@prefix x:`).
+- Resolution: Phase 2 matching upgrade (use full-line text or document-order
+  sequence number to disambiguate).
+
+### 19.4 Mapping to Oxi code
+
+| Class | Primary source location | Spec section |
+|---|---|---|
+| C1 | `count_cell_lines` (mod.rs:6640) + cell renderer (mod.rs:4450+) | §11 (charGrid wrap), §12 (table cell line height) |
+| C2 | bullet/list within `estimate_para_height` cell branch (mod.rs:6802) | §12 + list-marker spacing rules |
+| C3 | table row-height computation (border + padding + content) | §12.x cell height composition |
+| C4 | (no Oxi bug; matching algorithm artifact in cross-join tooling) | n/a |
+
+### 19.5 Phase 2 Session 1 deliverable status
+
+- ≥ 3 documented sources: ✓ (4 classes documented; 3 are real Oxi gaps)
+- Code location for each: ✓
+- Measured gap quantification: ✓ (means -2 to -17pt with outliers -360 to -596pt)
+- **Next session priority**: drill into Class 1 (largest impact) — pick one
+  d77a58 outlier, COM-measure Word's wrap behavior in isolation, identify the
+  `count_cell_lines` divergence point, propose targeted fix.
+
+### 19.6 Why "single fix" attempts failed (R18, R20, R22, R25, R26)
+
+The pattern analysis confirms that the cascade is driven by **a small number of
+specific cell types** (footnote rows, form-options rows). Generic single-rule
+changes (LM0 lookup, character width, vertical writing layout) do not target
+these specific cell types and either:
+- Have no effect on the outlier rows (R20/R22 noise-level results), or
+- Improve some rows while regressing the outliers (R18/R25/R26 mixed results).
+
+The cascade unification approach requires **per-class targeted fixes**, applied
+sequentially with mandatory `pipeline.verify` between each (per
+`cascade_unification_plan.md` Phase 3).
+
+---
+
 ## Measurement Basis
 
 - All values measured on Windows + Word 365 + COM API (win32com)
