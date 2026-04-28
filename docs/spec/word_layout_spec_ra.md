@@ -3528,6 +3528,81 @@ demonstrated:
 R41 = SHIP. mod.rs:5811 + 6694 both modified (~7 lines added with comments).
 ra_manual_measurements.json +1.
 
+### 19.20 Round 42 — lastRenderedPageBreak parser fix REVERTED (7 PASS→FAIL, stale-cache risk materialized)
+
+#### 19.20.1 Backlog deployment
+
+R41 had 3 unused investigation reports from parallel worktree agents.
+R42 deployed Agent B's lastRenderedPageBreak (lRPB) fix to test the
+high-upside hypothesis: "23/176 baseline docs contain lRPB; 15 currently
+FAIL — parsing the cached break-position hint could promote them all."
+
+#### 19.20.2 Fix applied
+
+`crates/oxidocs-core/src/parser/ooxml.rs:2442` — added 1 arm in `parse_run`
+after "br":
+```rust
+"lastRenderedPageBreak" => {
+    text.push('\x0C');  // reuse existing post-paragraph page-break logic
+}
+```
+
+Existing post-processing at parser/ooxml.rs:1590-1601 converts a
+leading-only `\x0C` run into `page_break_before`.
+
+#### 19.20.3 Verify result: CATASTROPHIC
+
+**Phase 1**:
+- pass_rate: 67.27% → 56.36% (37/55 → **31/55**, **-6 ships LOST**)
+- mean_score: 0.8908 → 0.7878 (-0.103)
+- **7 PASS→FAIL transitions**:
+  - 0e7af1ae8f21 (R39 ship doc): 1.000 → 0.264 (DESTROYED)
+  - 29dc6e8943fe: 1.000 → 0.455
+  - 683ffcab86e2: 1.000 → 0.800
+  - b35123fe8efc: 1.000 → 0.800
+  - d1e8ac8fd1cc: 1.000 → 0.421
+  - d6fd9a516382: 1.000 → 0.524
+  - d77a58485f16 (R38 ship doc): 1.000 → 0.920 (partial)
+- 1 FAIL→PASS: 2ea81a8441cc 0.950→1.000 (predicted target)
+
+#### 19.20.4 Root cause: stale lRPB cache
+
+Agent B's MEDIUM-confidence caveat materialized exactly as warned:
+> "Word doesn't always update lRPB on save... could shift previously-passing
+> docs if their lRPB cache is stale."
+
+Many docs were saved with one version of layout, then re-flowed by Word
+on later opens, but the `<w:lastRenderedPageBreak/>` element retained
+its OLD position. Oxi forcing a break at the stale position diverges
+from Word's current visible rendering.
+
+Particularly bad: 0e7af1ae8f21 had a forced \x0C inside a paragraph
+(R39 fix correctly handled this case in Word measurement — Information(3)
+collapse-skip leading control chars). Adding ANOTHER lRPB-derived
+\x0C inside paragraphs cascades 78 paragraphs × delta=+1/+2/+3 mismatch.
+
+#### 19.20.5 Decision: REVERT per phase-based gate
+
+n_pass strict decrease (37→31) → Phase 1 gate FAIL → revert.
+
+`git checkout -- crates/oxidocs-core/src/parser/ooxml.rs` + GDI rebuild
+restored baseline state.
+
+#### 19.20.6 Methodology lesson
+
+Even with HIGH-confidence-on-target-doc agent reports, MED-confidence
+on broader-baseline-impact = significant ship risk. Agent B's caveat
+("only accept lRPB when run has no text content") was a real risk that
+materialized. Should have implemented the SAFER variant (text-empty
+guard) on first attempt, OR run on the lRPB-only doc subset (23 docs)
+before full-baseline ship.
+
+For R43+: prefer agent fixes with HIGH confidence on BOTH target-doc
+AND scope-impact. Agent A's R41 fix (snapToGrid=0) had this pairing;
+Agent B's lRPB had only target-doc HIGH.
+
+R42 = REVERT. ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
