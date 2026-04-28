@@ -3754,6 +3754,68 @@ Pivot options for future session:
 - Multi-source cascade docs need instrumentation, not pattern-matching
 - Architectural fixes (multi-cell row split) too broad for surgical scope
 
+### 19.23 Round 45 — instrumentation-driven snap removal REVERTED (459f05f p.3 destroyed AGAIN, same as R43)
+
+#### 19.23.1 Methodology pivot to instrumentation-driven (Session 46 start)
+
+After Session 45 stopped at R44 (3 no-ship), pivoted to option (A):
+instrumentation-driven cascade work. Added `eprintln!` traces to
+`layout_table` row_height computation gated by `OXI_TRACE_TABLES` env var,
+rendered bd90, captured stderr trace, cross-referenced with Word COM
+per-row Y measurements.
+
+#### 19.23.2 Instrumentation finding: smoking gun on bd90 Tbl1 row 3
+
+| Row | Word | Oxi pre_snap | Oxi final |
+|---|---|---|---|
+| Tbl1 row 3 (③ 統計...) | 22pt natural (2 lines) | 19.75pt | **33pt** (snap to 2×16.5) |
+
+R40 guard `row_height >= pitch` passes for this row (19.75 ≥ 16.5) so
+snap fires, ceil(19.75/16.5)=2 → 33pt. Word renders at NATURAL 22pt with
+NO snap. Over-reservation = +11pt.
+
+Cross-doc data showed Word never grid-snaps any row in bd90's 'lines'
+mode (table 1 + table 2, all 11 rows = natural). Original COM-confirmed
+comment claiming "Word grid-snaps in lines mode" couldn't be validated
+against bd90 data.
+
+#### 19.23.3 Fix attempted: remove snap entirely
+
+Removed mod.rs:5542-5549 row grid-snap. bd90 page 1 last text moved
+774.1 (was 785.4) — exactly the -11.3pt savings predicted.
+
+**Phase 1**: pass_rate 67.27% → 67.27% (unchanged), mean 0.8908 → 0.8928
+(+0.002), 0 transitions. Surface OK.
+
+**SSIM sentinel**: CATASTROPHIC same as R43.
+- 459f05f p.3: 0.8556 → **0.0000** (page rendered as garbage, identical
+  to R43 disaster)
+- a47e6c p.1: -0.033 NEW
+- Net -0.88, max single-page drop -0.856 ≫ R44-added 0.5 sentinel rule
+
+#### 19.23.4 Methodology lesson: row-snap code path off-limits
+
+R43 (exact-line opt-out, mod.rs:5542) and R45 (snap removal, mod.rs:5542)
+**both break 459f05f p.3 the SAME way**. 459f05f has a hidden dependency
+on the row-snap behavior — any modification to mod.rs:5542 row-snap
+logic produces this disaster.
+
+Until the 459f05f dependency is understood and isolated, the entire
+row-snap code path is **off-limits for surgical fixes**.
+
+The instrumentation methodology successfully identified the bd90 over-snap
+(target-doc HIGH confidence) but the fix mechanism shares the same code
+path as R43, hitting the same scope-impact issue (LOW scope confidence).
+
+R44 lesson reinforced: HIGH on target ≠ HIGH on scope.
+
+#### 19.23.5 Reverted
+
+`git checkout -- crates/oxidocs-core/src/layout/mod.rs` + GDI rebuild.
+Bottom-5 SSIM floor unchanged.
+
+R45 = REVERT. ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
