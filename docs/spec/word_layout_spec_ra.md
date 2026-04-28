@@ -4393,6 +4393,108 @@ again. The methodology pivot directions remain valid (per prior entries):
 Round 55 = research-only, no code change. ra_manual +0. Spec §19.30
 (~75 lines). Phase 1 baseline unchanged (37/55, 0.8998 mean).
 
+### 19.31 Round 56 — Phase C pivot: vertical writing recon (current state + R57+ implementation plan)
+
+#### 19.31.1 Pivot context
+
+User confirmed methodology pivot (R55 stop) → direction (C) feature
+coverage. Per CLAUDE.md Japanese typography Priority #4 (vertical
+writing basics) and the 3 candidate features (Ruby variants / vertical
+/ OMML), vertical writing chosen because:
+- Ruby (R8 ship) feature-complete for common case
+- OMML Phase 1-3 shipped (4dcda93+ddfd883)
+- Vertical writing R23-R25 attempted in former Path A era, REVERTED
+  due to 2ea81a p.2 SSIM regression
+
+Now under phase-based gate + Phase C "graduate independently when COM-
+confirmed on ≥3 docs + minimal repro" rule, vertical writing can be
+re-attempted with different acceptance criteria.
+
+#### 19.31.2 Current Oxi state confirmed (rendered VW_V1_basic)
+
+```
+Oxi (current): "申請者" rendered HORIZONTALLY as ONE text element
+  text: x=78.75 y=74.50 w=31.50 h=13.50
+```
+
+Word target (per pipeline_data/vertical_v1_measurements.json):
+```
+申: x=102.5, y=132.0
+請: x=102.5, y=142.5  (dy=10.5pt = font_size strict)
+者: x=102.5, y=153.0
+```
+
+Gap: Oxi places one wide horizontal text element at cell-top-left;
+Word stacks 3 chars vertically at column center, vertically centered
+within cell.
+
+#### 19.31.3 Geometry rules from R24 measurement
+
+For tbRlV cell with `font_size_pt`:
+- **dy** (between chars in same column): `font_size_pt` strict
+- **x_column** (per column, RTL progression):
+  - First column = right edge of cell content area, centered around
+    half-font_size offset from right edge
+- **y_start**: vertically center the char block
+  - block_h = N × font_size_pt
+  - y_start = cell_y + (cell_h - block_h) / 2 (when default tcVAlign)
+
+Latin text: typically 90° CW rotated (R24 noted). Not yet measured
+across full character set.
+
+#### 19.31.4 R57+ implementation plan
+
+The cell content render site is `mod.rs:5701` (Block::Paragraph in
+cell.blocks loop). Implementation steps (multi-round):
+
+R57 (1st implementation round — minimal):
+- Detect `cell.text_direction.as_deref() == Some("tbRlV")` at the cell
+  loop entry
+- For tbRlV cells: gather all chars from all paragraphs/runs in the
+  cell, compute (x_column, y_start) per geometry rules, emit one
+  Text LayoutElement per char
+- Skip normal break_into_lines / fragment placement for tbRlV
+- Verify: VW_V1_basic + VW_V1_msmincho_14pt + VW_V1_yu_mincho all
+  match Word per-char positions within ±0.5pt
+
+R58 (column wrapping):
+- VW_V1_long (6 chars but cell may not fit) and VW_V1_two_cols
+  (forces wrap): when column overflows cell content height, start
+  new column to the LEFT (RTL progression)
+- column_x_n = column_x_0 - n × column_width
+- column_width = font_size_pt (no inter-column gap by default)
+
+R59 (Latin rotation):
+- Latin chars rotated 90° CW. Need to either (a) emit rotated text
+  element (renderer-side support) or (b) approximate with same x/y
+  + flag (Phase C minimum)
+
+R60 (real-doc verification):
+- 4 baseline docs (2ea81a, 459f05f1, 7ead52b63f0e, 3a4f9fbe1a83)
+  all have tbRlV cell labels. Verify ≥3 match Word visually.
+- Phase C ship criterion: ≥3 docs + minimal repro all COM-confirmed.
+
+Risk noted from R25: 2ea81a p.2 had a different geometry pattern
+than p.1 (X formula or content_h handling difference). R57+ must
+characterize this difference via additional COM measurement before
+shipping.
+
+#### 19.31.5 R56 deliverable
+
+Recon only. Confirmed:
+- VW_V1 fixtures still present at `pipeline_data/docx/VW_V1_*.docx`
+- Measurement data still present at
+  `pipeline_data/vertical_v1_measurements.json`
+- Cell layout site identified at `mod.rs:5701`
+- Geometry rules from R24 still valid
+- Current Oxi behavior: renders horizontally (no tbRlV support)
+
+R56 = research-only, no code change. Spec §19.31 (~85 lines).
+Phase 1 baseline unchanged (37/55, 0.8998 mean). Phase C ship work
+deferred to R57+ (multi-round implementation campaign).
+
+R56 is effectively a "campaign opening" — handoff document for R57.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
