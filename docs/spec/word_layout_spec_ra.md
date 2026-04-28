@@ -3203,6 +3203,81 @@ The phase-based gate correctly authorized this fix:
 R37 = SHIP. mod.rs:1585 changed (ceil → round, 1 char). Bottom-5 SSIM
 floor unchanged. ra_manual_measurements.json +1.
 
+### 19.16 Round 38 — whitespace-only paragraph wrap fix (2nd ship under phase-based gate)
+
+#### 19.16.1 Cascade drill methodology
+
+After R37 (1st ship) shipped via pattern-find across 7 docs, R38 used per-paragraph
+cascade drilling (existing `cascade_y_diff/d77a58.json` data from R28-R30) to
+identify the source of d77a58's remaining +1 page-shift at i=135.
+
+The data showed a **+38pt drift jump on page 8** between i=128 (delta -16pt)
+and i=130 (delta +38pt). i=129 was the divergence point.
+
+#### 19.16.2 Root cause: 142 fullwidth spaces wrap to 4 lines in Oxi
+
+d77a58 i=129 contains 142 fullwidth spaces "　　…" (used as visual separator).
+- COM measure: Word renders as **1 line** (h=18pt, y=541→559)
+- Oxi pre-fix: wraps to **4 lines** (y=525, 543, 561, 579 = 72pt, +54pt over-render)
+
+Each U+3000 fullwidth space takes its full ~12pt width in Oxi (CJK direct-push
+path). 142 × 12pt = ~1700pt content vs ~470pt available width → wraps to 4 lines.
+Word collapses whitespace-only paragraphs to a single empty line.
+
+The +54pt over-render of i=129 caused +38pt cumulative drift on page 8, which
+pushed i=135 ("ウ　本利用ルール…") from page 8 (Word) to page 9 (Oxi).
+
+#### 19.16.3 Fix: detect all-whitespace fragments → return single empty line
+
+Surgical addition at start of `break_into_lines` (mod.rs:4218):
+```rust
+let all_whitespace = !fragments.is_empty() && fragments.iter().all(|(text, _, _, _, _)| {
+    text.chars().all(|c| c.is_whitespace())
+});
+if all_whitespace {
+    return vec![Line { fragments: vec![], ..Default::default() }];
+}
+```
+
+`char::is_whitespace()` includes U+3000 IDEOGRAPHIC SPACE per Unicode whitespace
+category, so the rule covers ASCII space, fullwidth space, tab, etc.
+
+#### 19.16.4 Verify result: BOTH GATES PASS
+
+**Phase 1**:
+- pass_rate: 63.6% → **65.5%** (35/55 → 36/55, strict +1)
+- mean_score: 0.8881 → 0.8888
+- 0 PASS→FAIL transitions
+- 1 FAIL→PASS: d77a58 (predicted)
+- ONLY d77a58 affected — surgical fix, no other docs had whitespace-collapse
+  issue at a critical pagination boundary.
+
+**SSIM sentinel**:
+- mean: 0.8656 → 0.8653 (drop **0.0003**, ≪ 0.005 review threshold)
+- 8 improved, 333 unchanged, 11 regressed (max -0.054 d77a58 p.10)
+- d77a58 page-by-page SSIM regressions: same content-reshuffle noise pattern
+  as R37/ed025. Phase 1 captures the structural win (i=135 correctly placed);
+  SSIM page-split shows the within-page content shifted -16pt from Word's
+  actual (no longer cascade-shifted +38pt, but still off in the other direction
+  due to OTHER cumulative source on earlier pages).
+
+#### 19.16.5 Methodology validation
+
+Second ship under phase-based gate. Used cascade_y_diff (R28-R30 tooling)
+to drill cumulative drift sources:
+1. Look at per-paragraph delta_y across pages
+2. Find DRIFT JUMP zones (page where delta changes suddenly)
+3. The paragraph at the jump point is the cascade source
+4. Inspect that paragraph: COM measure vs Oxi dump
+5. Identify systematic over/under-rendering
+6. Fix at the relevant code path
+
+For d77a58 page 8: drift jump i=128→i=130 (-16→+38). i=129 is the source.
+Word/Oxi diff: 18pt vs 72pt for whitespace paragraph. Fix: collapse.
+
+R38 = SHIP. mod.rs:4218-4226 added (all-whitespace early return, ~10 lines).
+ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
