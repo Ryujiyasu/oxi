@@ -2442,6 +2442,108 @@ The cascade unification approach requires **per-class targeted fixes**, applied
 sequentially with mandatory `pipeline.verify` between each (per
 `cascade_unification_plan.md` Phase 3).
 
+### 19.7 Round 30 correction — measurement bug invalidates §19.2-19.6 findings
+
+**MAJOR**: §19.2-19.6 above are based on Round 28-29 data captured with a flawed
+COM measurement. Use this section as the corrected baseline.
+
+#### 19.7.1 The bug
+
+`measure_cascade_y_diff.py` originally captured `Range.Information(6)` directly
+on `paragraph.Range`. `Information(6)` returns the position of the range's
+**active end**. For a paragraph whose range crosses a page boundary (e.g., the
+last paragraph in a multi-page table cell whose trailing run/marker overflows
+to the next page), the END Y is on the *next* page while the visible content
+starts on the current page.
+
+Concrete example — d77a58 paragraph i=54 (the worst R29 outlier):
+- Visible content: starts on page 4 at y=469.5pt (bottom of cell)
+- COM `Range.Information(6)` on paragraph range: returns y=108.5pt (top of next
+  page, where the trailing range marker resides)
+
+R28-R29 used the END Y, producing a false delta of -361pt for this single
+paragraph and similar artifacts for ~5-10 cell-end paragraphs per doc.
+
+#### 19.7.2 The fix
+
+Capture START Y by collapsing the range to a zero-length range at `rng.Start`:
+```python
+start_rng = doc.Range(rng.Start, rng.Start)
+y = start_rng.Information(6)
+page = start_rng.Information(3)
+```
+
+Updated `measure_cascade_y_diff.py` at the equivalent of Round 30. Both
+`y_pt` (start) and `y_pt_end` (end) are now stored; cross-join uses start.
+
+#### 19.7.3 Corrected per-doc body vs cell pattern
+
+```
+doc      | body mean Δ | cell mean Δ | cell std | cell n
+---------|-------------|-------------|----------|-------
+29dc6e   |    -0.20    |    +0.42    |   9.02   |   57
+2ea81a   |    +0.34    |    -6.34    |  19.65   |   14
+b837808  |    -1.38    |     —       |   —      |    0
+d77a58   |    +1.08    |    -0.68    |   2.90   |   64
+e3c545   |    +0.77    |    +0.11    |  82.20   |  320
+```
+
+Compare to §19.2: the d77a58 cell mean of -17.28pt collapsed to **-0.68pt**
+(near zero), and 29dc6e from -4.70 to +0.42pt. Both R29 "compression source
+classes" C1 (footnote cell wrap, d77a58) and C2 (form prompt+options, 29dc6e)
+were measurement artifacts, not real Oxi bugs.
+
+#### 19.7.4 Real signals that survive correction
+
+**Doc 2ea81a** (only doc with non-trivial cell signal):
+Same-page cell step deltas, sorted by abs(delta):
+- -59.8pt: "●●" → "整理番号" (Word ws=140.0, Oxi os=80.2)
+- -46.5pt: "３．その他（具体的な理由）" → "整理番号" (Word ws=195.5, Oxi os=149.0)
+- 12 other cell steps: -4.4 to +11.7pt, mostly exactly 0
+- **2 specific cells under-sized by 50-60pt drive the entire 2ea81a cascade**
+
+**Doc b837808** (body-paragraph cumulative):
+- mean -1.38pt across 64 body paragraphs = ~-88pt cumulative drift
+- Top body deltas: -178pt (single-page outlier), -45pt mean
+- This is a *cumulative* signal, not a single-paragraph bug.
+
+**All 5 docs**: page-shift count 2-35 = real cascade. But the cascade is driven
+by a *combination* of ~2 outlier cells per doc + cumulative ~1pt drift across
+many body paragraphs, NOT by single-paragraph compression of 100-400pt as R29
+claimed.
+
+#### 19.7.5 Revised hypothesis & next steps
+
+The R29 "per-class targeted fix" approach (Phase 3 of cascade_unification_plan.md)
+needs revision:
+
+1. There is no "footnote cell wrap" or "form options cell" class to fix —
+   those were artifacts.
+2. Real fixes target:
+   - **2ea81a's 2 outlier cells**: investigate why "●●" cell and
+     "３．その他" cell are under-sized by 50-60pt. Check cell width handling,
+     w:tcW interpretation, hidden vAlign or trHeight rules.
+   - **b837808 body cumulative**: investigate per-paragraph spacing
+     accumulation. Likely smaller gap (paragraph spacing, line height, or
+     margin rounding) accumulating across many paragraphs.
+   - **Cross-page shifts** (all docs): page-break decision logic likely
+     differs from Word in specific cases.
+3. Path A pipeline.verify gate continues to apply.
+
+#### 19.7.6 Methodology lesson
+
+This is a textbook example of the plan §7 risk "Do not assume measurement
+correctness". Even with COM, the API returns what you ask for, not what you
+mean. `Range.Information(6)` returns active-end Y, which differs from start
+Y for paragraphs spanning page boundaries.
+
+The lesson: when measurement values are dramatic (−360pt per paragraph!),
+**verify them against visual rendering** before building analysis on top.
+The original R29 "compression" of 90-360pt should have triggered a sanity
+check ("can a paragraph really be 360pt under-sized?" — no, that's 30+ lines
+at 10.5pt). Going to the visual/PNG would have caught this in R29. We caught
+it in R30 by directly comparing start vs end Y.
+
 ---
 
 ## Measurement Basis
