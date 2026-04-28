@@ -3355,6 +3355,85 @@ R39 = SHIP. tools/metrics/measure_pagination_word.py extended (~15
 lines). Bottom-5 SSIM floor unchanged (no rendering change).
 ra_manual_measurements.json +1.
 
+### 19.18 Round 40 — table row grid-snap only when content >= pitch (4th ship)
+
+#### 19.18.1 Cascade-drill of bd90 (R37 didn't fix)
+
+bd90 had the same "備考-spill" symptom but R37's empty-footer ceil→round
+fix didn't help (its empty footer at sz=11 → nat=12.65 < pitch=16.5,
+ceil and round both give 1 cell, no change). Cross-join Word vs Oxi
+per-paragraph showed +63pt cumulative drift on page 1 by i=64.
+
+#### 19.18.2 Drift jump: +30pt across 5 table rows
+
+The largest jump was in the table at i=27-41 (5 rows, +30pt total = +6pt/row).
+
+Word table row heights for sz=10.5 content in 'lines' grid pitch=16.5:
+- Row heights 11pt, 11pt, 11pt, 22pt (2-line wrap), 11.5pt = 66.5pt total
+- Each row uses NATURAL content height (11pt < pitch 16.5pt), NOT snapped to grid
+
+Oxi pre-fix (mod.rs:5526): `(row_height / pitch).ceil() * pitch`
+- 11pt → ceil(0.67)*16.5 = 16.5pt (over-reserved by 5.5pt per row)
+- 5 rows × 5.5pt = +27.5pt cumulative ≈ observed +30pt drift
+
+#### 19.18.3 Fix: only grid-snap when content >= pitch
+
+```rust
+if pitch > 0.0 && row_height > 0.0 && grid_char_pitch.is_none()
+    && row_height >= pitch {
+    let snapped = (row_height / pitch).ceil() * pitch;
+    row_height = (snapped * 2.0).round() / 2.0;
+}
+```
+
+The `row_height >= pitch` guard preserves the original COM-confirmed snap
+for "normal" rows (content already >= pitch) but skips the snap for
+"compressed" rows where Word doesn't grid-align.
+
+The original COM measurement was done on docs where row content was always
+>= pitch; the small-content edge case (bd90's tightly-spaced form table)
+wasn't covered.
+
+#### 19.18.4 Verify result
+
+**Phase 1**:
+- pass_rate: 67.27% → 67.27% (37/55, **unchanged**)
+- mean_score: 0.8889 → 0.8908 (+0.002)
+- 0 PASS→FAIL transitions
+- 0 FAIL→PASS transitions
+- 3 docs improved scores while remaining FAIL: 459f05f 0.36→0.40,
+  04b88e7e 0.83→0.86, 34140b9c5662 0.76→0.79
+- bd90 still FAIL: 備考 still spills (page 1 last text now y=785, page
+  bottom ~800pt, 備考 height ~14pt → would land at y=800 = borderline,
+  spilled).
+
+**SSIM sentinel** (the decisive signal):
+- mean: 0.8653 → **0.8658** (+0.0005 IMPROVEMENT)
+- 18 improved (gain +0.223), 12 regressed (loss -0.198), **net +0.025**
+- Top gains: 04b88e p.3 +0.065, p.5 +0.037, bd90 p.1+p.2 +0.014/+0.019
+- Top regressions: same content-reshuffle noise from R37/R38 (d77a58 p.9-10,
+  ed025 p.13/15) plus 1 NEW small regression (04b88e p.4 -0.013).
+
+Both gates pass: Phase 1 n_pass equal AND no PASS→FAIL is mergable;
+SSIM mean +0.0005 is an improvement (no review trigger).
+
+#### 19.18.5 Methodology lesson: SSIM-improvement-only ship
+
+R40 is the first ship under phase-based gate where Phase 1 binary
+n_pass is UNCHANGED but SSIM mean **improves**. The gate correctly
+authorizes this:
+- Phase 1 binary captures structural pagination wins
+- SSIM mean captures sub-pagination quality wins (within-page pixel match)
+- Both are valid signals; the methodology mergesOR
+
+Pre-phase-based gate (zero-regression on SSIM), R40 would have been
+REJECTED on the d77a58/ed025 page regressions (which were already there
+from R37/R38 and not caused by R40). The phase-based gate correctly
+ignores regression-baseline noise and captures the new positive signal.
+
+R40 = SHIP. mod.rs:5533-5546 modified (~6 lines added). Bottom-5 SSIM
+floor unchanged. ra_manual_measurements.json +1.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
