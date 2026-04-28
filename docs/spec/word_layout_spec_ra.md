@@ -4331,6 +4331,68 @@ to R47 state (37/55 pass, 0.8998 mean). Sessions 45+46+47 cumulative:
 54 rounds, 6 SSIM-tracked ships (R37/R38/R39/R40/R41/R47) + 1 greenfield
 (R8) = 7 total ships, 4 reverts (R42/R43/R45/R54).
 
+### 19.30 Round 55 — drilled remaining FAIL docs (cb8be715, 2ea81a) both cascade, no surgical opportunity
+
+#### 19.30.1 cb8be715d839 — table cumulative drift
+
+Phase 1 score 0.9091, 1 paragraph shift: i=73
+"データ等の利用申出書（様式１）への添付は省略することとして差..."
+Word page 1 y=750, Oxi page 2 y=754.
+
+Cumulative drift analysis: Oxi page 1 paragraphs i=70-72 (notes after
+"備考") are at y=718,730,742 vs Word at y=714,726,738 = consistent
++4pt offset. The +4pt accumulates from a table preceding "備考" (Oxi
+table is +4pt taller than Word's, possibly cell border/padding
+calculation). i=73 doesn't fit on Oxi page 1 because of cumulative
+drift, not because of i=73 itself.
+
+This is the **R28-R30 cell-row cumulative drift architectural wall**
+mentioned in CLAUDE.md as deferred multi-week refactor.
+
+#### 19.30.2 2ea81a8441cc — multi-section form, complex structure
+
+Phase 1 score 0.9500, 1 negative shift: i=122 "国税の予納申出書"
+Word page 2 y=85, Oxi page 1 y=803.
+
+Inspection: this is a multi-section government form. Body has 251 w:p
+elements, the title "国税の予納申出書" is the 3rd paragraph in body
+XML but Word counts it as i=122 because preceding paragraphs are inside
+many table cells (the previous form's body). pgMar small (top=36.85pt,
+bottom=19.85pt), no explicit page breaks (`<w:br type="page">` count
+= 0). Page break is content-overflow driven.
+
+Oxi placed "国税の予納申出書" at y=803 (33pt below Word's content
+bottom 770pt) on page 1 — Oxi computed a different page bottom OR
+under-rendered the preceding content by enough to fit the title. Either
+way, the root cause is in the long preceding form structure, not in
+the title paragraph itself.
+
+This is also cascade territory — the preceding form structure's
+total height differs between Word and Oxi by ~80pt (one full page
+of breakage worth).
+
+#### 19.30.3 R55 conclusion — research only, convergence with R44 stop logic
+
+Both candidate docs (cb8be715, 2ea81a) for R55 surgical fix turn out to
+be cascade-architectural, not surgical. This matches R44's conclusion
+("simple-pattern phase exhausted, methodology pivot needed") and the
+Sessions 45-46 final-state memory entry's identification of the
+architectural wall as the dominant remaining blocker.
+
+R54 was a confirmed-revert from a high-risk code path (table row snap,
+4 reverts now). R55 is a confirmed no-ship from architectural drill.
+**Two consecutive no-ship rounds**. R56 attempt would be the 3rd
+toward stop threshold.
+
+Per R44 stop logic, the autonomous loop reaches its termination point
+again. The methodology pivot directions remain valid (per prior entries):
+- (A) Instrumentation-driven cascade work (multi-week)
+- (B) Phase 2 element-IoU drill (also bounded by cascade for low docs)
+- (C) Feature-coverage pivot (Ruby/vertical/OMML)
+
+Round 55 = research-only, no code change. ra_manual +0. Spec §19.30
+(~75 lines). Phase 1 baseline unchanged (37/55, 0.8998 mean).
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
