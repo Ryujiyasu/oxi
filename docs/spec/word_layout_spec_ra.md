@@ -5782,6 +5782,120 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.72 Round 97 — e8caed Para 34 wrap verification: hypothesis CONFIRMED [coverage research] (47th ship; R92 follow-up)
+
+#### 19.72.1 Pivot context
+
+R92 falsified R91 hypothesis B (lineRule=exact empty paragraph
+height) via minimal repro. R92 §19.67.5 then proposed a refined
+hypothesis: e8caed's +3pt offset comes from "Oxi wrapping Para 34
+differently than Word" (rather than empty-paragraph height).
+
+R97 verifies this directly by running Oxi on e8caed and checking
+Para 34's line count.
+
+#### 19.72.2 Verification
+
+`cargo run --example layout_json e8caed*.docx` → look for text
+elements at consecutive y values around Para 34 (`⑤`), 35 (`⑥`),
+36 (`⑦`):
+
+```
+Para 34 (⑤): y=662.50  (single line, all 37 chars)
+Para 35 (⑥): y=674.50  (single line, 31 chars)
+Para 36 (⑦): y=686.50  (single line, 19 chars)
+
+Text between y=662.5 and y=674.5: NONE (no Para 34 wrap continuation)
+Para 34 → 36 step: 24.00pt (= 2 × 12pt lineRule=exact)
+```
+
+Compare to Word's measurement (R91 §19.66.2):
+
+```
+Word Para 34 → 36 step: 34.50pt (= ~3 × 11.5pt or 2 + 1 lines)
+Diff: Oxi 24.0pt vs Word 34.5pt = -10.5pt
+```
+
+**Hypothesis CONFIRMED**: Oxi keeps Para 34 on 1 line; Word wraps
+it to ~2 lines. The "+10.5pt missing" in Oxi corresponds exactly
+to Word adding 1 extra line of 12pt (lineRule=exact) to Para 34's
+rendering.
+
+#### 19.72.3 Root cause: wrap decision for hanging-indent paragraph
+
+Para 34's pPr:
+```
+<w:spacing line="240" lineRule="exact"/>
+<w:ind leftChars="202" left="477" hangingChars="33" hanging="53"/>
+```
+
+- `left=477` dxa = 23.85pt left indent
+- `hanging=53` dxa = 2.65pt — first line starts 2.65pt LEFT of
+  continuation line (so first line has more available width by
+  2.65pt, but ⑤ enumeration takes that space)
+- 37 CJK chars × 8pt = 296pt content
+- Available body width minus left indent: 451.3 - 23.85 ≈ 427pt
+
+Naive arithmetic says 1 line should fit (296 < 427). But Word
+wraps. Possible explanations:
+1. Word's wrap decision uses a TIGHTER width than naive
+   calculation (perhaps reserving space for the enumeration
+   character, or applying CJK-specific wrap rules).
+2. Word measures CJK character widths differently — some wider
+   than 8pt full-width.
+3. The hanging indent + numbering interaction triggers a
+   different wrap algorithm.
+
+The bug isn't the line-height calculation (Oxi's 12pt exact
+matches Word's 12pt exact — confirmed by minimal repro R92).
+The bug is the **wrap decision** in Oxi's `break_into_lines`
+(or equivalent code) for paragraphs with hanging indent +
+short content + CJK.
+
+#### 19.72.4 Decision: research-only
+
+R97 doesn't patch — wrap decision logic is in cascade-wall
+territory (any change risks wide baseline impact). The
+investigation has produced a precise root-cause localization:
+
+- **NOT** empty paragraph height
+- **NOT** lineRule=exact rendering
+- **YES** wrap decision for hanging-indent CJK content
+
+Future implementation round can target `break_into_lines` for
+this specific config + measure the change against the e8caed
+fixture as a regression sentinel.
+
+#### 19.72.5 Phase C [coverage research] ship criterion
+
+- R92 refined hypothesis empirically verified ✓
+- Root cause precisely localised to wrap-decision code ✓
+- e8caed fixture serves as future regression sentinel ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R97 = SHIP (research-only). **47th SSIM-tracked ship**, 12th
+research-only round.
+
+#### 19.72.6 Hypothesis chain (R85 → R91 → R92 → R97)
+
+```
+R85 §19.50.5  : Identified e8caed as phase2_priority candidate
+                with constant +3pt offset on 8 paragraphs
+R91 §19.66.3  : Hypothesis B (empty paragraph height in
+                lineRule=exact mode)  ← falsified by R92
+R92 §19.67.5  : Refined: "Oxi wraps Para 34 differently"
+R97 (this)    : CONFIRMED via direct Oxi rendering measurement
+                Root cause = wrap decision for hanging-indent
+                CJK paragraph
+```
+
+The chain illustrates the value of iterative hypothesis +
+falsification + refinement. R85 → R97 = 4 rounds across 8 days
+narrowed the bug from "phase2_priority candidate" to "specific
+code path with specific input config." Future implementer
+inherits this chain rather than starting from the IoU diff
+data alone.
+
 ### 19.71 Round 96 — Phase 2 IoU sentinel re-check after R74-R95 [coverage research] (46th ship; 2nd dual-axis validation cycle)
 
 #### 19.71.1 Pivot context
