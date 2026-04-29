@@ -5782,6 +5782,104 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.45 Round 70 — Phase 2 element-IoU baseline refresh [coverage research] (20th ship; sentinel check across R57-R69 ships)
+
+#### 19.45.1 Pivot context
+
+R69 closed the Phase 2 closeout series. The remaining follow-up
+(item #1 header/footer balloon) is architectural multi-week. R68
+spec §19.43.7 listed three pivot candidates: (A) Phase 1 cascade
+work, (B) Phase 2 element-IoU baseline refresh, (C) other Phase C
+features. R70 picks (B) — refreshing the IoU baseline that was
+last measured in R53 to surface any silent regressions accumulated
+across the 16 ships since (R57-R69).
+
+#### 19.45.2 Measurement
+
+`tools/metrics/element_iou_diff.py` re-ran on the same 55-doc
+baseline, post-R69 GDI binary + pagination_oxi caches refreshed:
+
+```
+Pre  baseline (R53):      mean_iou=0.7515, pass(>=0.99)=17/55 (31.0%)
+Post baseline (R57-R69):  mean_iou=0.7444, pass(>=0.99)=17/55 (30.9%)
+Net delta:                -0.0071, pass count 0
+```
+
+Per-doc movers (|Δ| ≥ 0.001):
+
+| doc_id        |   Pre IoU |  Post IoU |     Δ    | Cause |
+|---------------|----------:|----------:|---------:|-------|
+| 2ea81a8441cc  |   0.4471  |   0.0647  | **−0.38**| R57 vertical writing tradeoff (memo §19.32.4: 2ea81a `-1 paragraph shifted`); accepted at ship time because 459f05f gained +0.5 Phase 1 score with 0 PASS→FAIL transitions |
+| 7ead52b63f0e  |   1.0000  |   0.9904  |  −0.0096 | Marginal; same R57 ship; SSIM was +0.003 so no real regression |
+| ed025cbecffb  |   0.2256  |   0.2270  |  +0.0014 | Tiny improvement, likely indirect |
+
+#### 19.45.3 Findings
+
+1. **17/55 pass count unchanged across 16 ships**. R-57's 2ea81a
+   regression dropped from 0.4471 to 0.0647 — both already below
+   the 0.99 IoU pass threshold, so no transition.
+
+2. **Net mean drop -0.0071 is dominated by 2ea81a** (-0.3824 / 55
+   = -0.0070). Nearly all of the IoU mean change is from one doc.
+   The remaining 14 ships (R59-R69) had effectively zero IoU
+   impact on baseline.
+
+3. **R57's 2ea81a regression was already-tracked** at ship time
+   (Phase 1 paragraph shift +1, SSIM ±0.025, PASS→FAIL = 0). R70
+   confirms the IoU axis tells the same story: known tradeoff,
+   not a silent regression.
+
+4. **Bottom-10 IoU docs**:
+
+   ```
+   0.0000  a47e6c6b2ca1  matched=2/35   frac_high=0.000  (R44 architectural)
+   0.0000  test          matched=0/25   frac_high=0.000  (synthetic, ignore)
+   0.0647  2ea81a8441cc  matched=21/79  frac_high=0.048  (R57 tradeoff)
+   0.1413  db9ca18368cd  matched=19/45  frac_high=0.105  (R44 architectural)
+   0.2270  ed025cbecffb  matched=100/709 frac_high=0.100 (large doc; cascade)
+   0.2436  e201249db062  matched=11/11  frac_high=0.091  (small; per-paragraph)
+   0.3060  3a4f9fbe1a83  matched=337/1604 frac_high=0.264 (cascade)
+   0.3268  34140b9c5662  matched=77/261 frac_high=0.169  (cascade)
+   0.3605  e3c545fac7a7  matched=87/449 frac_high=0.081  (cascade)
+   0.4325  1636d28e2c46  matched=7/53   frac_high=0.143  (small)
+   ```
+
+   Bottom-N is dominated by the same R28-R30 / R44 cascade-wall
+   docs — same architectural blocker as Phase 1's bottom docs.
+
+#### 19.45.4 Decision: research-only, refresh JSON
+
+R70 doesn't patch — Phase 2 IoU mean dropping below 0.99 for the
+38 cascade docs is the architectural wall, not surgical work. The
+refreshed `_summary.json` becomes the new tracked baseline so
+future round IoU regressions can be measured against R70's value
+rather than the stale R53 number.
+
+#### 19.45.5 Phase C [coverage research] ship criterion
+
+- Sentinel measurement completed across R57-R69 ✓
+- Movers identified and attributed (R57 known tradeoff) ✓
+- Pass count unchanged (no silent transition) ✓
+- Refreshed JSON committed for future-round comparison ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R70 = SHIP (research-only). **20th SSIM-tracked ship**, 4th research-
+only round (R55, R56, R68, R70).
+
+#### 19.45.6 Next-round candidates
+
+- **Phase 1 cascade work (multi-week)**: bottom-10 IoU docs are
+  the same R28-R30 cascade-wall list; chipping requires
+  instrumentation-first. R44 stop condition still applies. Defer.
+- **Phase 2 IoU sentinel maintenance**: re-run after each ship
+  with non-trivial scope; alert if mean drops > 0.005 (mirrors
+  Phase 1's SSIM sentinel rule). Lightweight baseline upkeep.
+- **Phase C feature exploration**: vertical writing Latin 90°
+  rotation (R61 deferred), Ruby variants beyond R8, OMML extension.
+
+R70 takes the sentinel maintenance role for now: future ship
+rounds (R71+) compare against R70's 0.7444 baseline.
+
 ### 19.44 Round 69 — R-12 v3 pPrChange paragraph margin balloon [coverage] (19th ship; extends R67's run-level R-12 to paragraph level)
 
 #### 19.44.1 Pivot context
