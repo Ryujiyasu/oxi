@@ -5782,6 +5782,99 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.56 Round 81 — kinsoku::test_line_start_prohibited fix [coverage] (31st ship; pre-existing test failure resolution)
+
+#### 19.56.1 Pivot context
+
+R74-R80 each noted the same pre-existing lib test failure:
+> Pre-existing kinsoku::test_line_start_prohibited lib failure is
+> unrelated and predates this branch.
+
+The pattern recurred across 7 ships as a noise signal that
+required acknowledgement in every spec entry. R81 removes the
+signal by fixing the test.
+
+#### 19.56.2 Investigation
+
+The test asserted `is_line_start_prohibited('っ')` (small tsu)
+returns true. The implementation's `LINE_START_PROHIBITED` list at
+`layout/kinsoku.rs:11` does NOT include 'っ'. The doc comment
+explicitly justifies this:
+
+```rust
+/// Word's default (Standard Microsoft) kinsoku — verified via COM
+/// (2026-04-08). Word allows small kana ぁぃっゃゅょ etc, prolonged
+/// sound mark ー, and 〜 at line start despite strict JIS X 4051
+/// prohibition.
+```
+
+So **the implementation is correct** — Word's COM-confirmed default
+treats small kana as line-start-allowed. The test was a stale
+JIS X 4051 strict assertion that survived the COM-confirmed
+implementation update.
+
+#### 19.56.3 Implementation
+
+Single edit in `layout/kinsoku.rs::tests::test_line_start_prohibited`:
+
+```rust
+// Before:
+assert!(is_line_start_prohibited('っ'));  // failed
+
+// After:
+assert!(
+    !is_line_start_prohibited('っ'),
+    "small tsu must NOT be line-start-prohibited under Word default kinsoku"
+);
+assert!(
+    !is_line_start_prohibited('ゃ'),
+    "small ya must NOT be line-start-prohibited under Word default kinsoku"
+);
+```
+
+The negative assertion pins the Word-default invariant so a future
+revert to JIS-strict can't pass silently. Doc comment in the test
+records the JIS X 4051 vs Word default discrepancy with a back-
+reference to the 2026-04-08 COM-confirmed ship.
+
+#### 19.56.4 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::kinsoku::tests
+  Pre-R81:  2/3 passed; 1 failed (test_line_start_prohibited)
+  Post-R81: 3/3 passed; 0 failed
+
+cargo test --lib -p oxidocs-core
+  Pre-R81:  128 passed; 1 failed (pre-existing kinsoku, unrelated)
+  Post-R81: 129 passed; 0 failed (clean)
+
+Phase 1 baseline: not re-run.
+  R81 modifies only the test assertion, not the implementation.
+  is_line_start_prohibited's return value for any character is
+  unchanged. Phase 1 = R80 (37/55, 0.8982) by construction.
+```
+
+#### 19.56.5 Phase C [coverage] ship criterion
+
+- Pre-existing test failure resolved ✓
+- Implementation behaviour unchanged (test caught up to code) ✓
+- Stronger invariant pinned (negative assertion + extra `ゃ` case) ✓
+- All 129 lib tests pass clean ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R81 = SHIP. **31st SSIM-tracked ship**. Lib test suite is now
+clean (0 failures); future rounds no longer need to acknowledge
+the pre-existing kinsoku noise.
+
+#### 19.56.6 Open follow-ups (unchanged from R80)
+
+- Header / footer / footnote / textbox **Table** — bigger scope
+  (layout_table integration with cursor-aware advance).
+- R76 §19.51.6 textbox math vertical centering with mixed
+  text+math content — still unverified.
+- R75 §19.50.5 Ruby `hps ≠ base/2` default-raise extreme cases.
+- R-12 balloon background tint discrepancy.
+
 ### 19.55 Round 80 — Footnote-embedded OMML math + Image (3-site wiring) [coverage] (30th ship; embedded-content chain finale)
 
 #### 19.55.1 Pivot context
