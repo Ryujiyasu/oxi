@@ -16,12 +16,13 @@ Sampled by finding the most-saturated dark pixel within a 12pt × 14pt window st
 
 | Author          | Hex     | RGB           | Confirmed in fixtures               |
 |-----------------|---------|---------------|-------------------------------------|
-| Alice Reviewer  | #D03337 | (208, 51, 55) | fixture_05, 06, 07, 10              |
-| Bob Reviewer    | #5B2C90 | (91, 44, 144) | fixture_10                          |
+| Alice Reviewer  | #D03337 | (208, 51, 55) | fixture_05, 06, 07, 10, 11, 12      |
+| Bob Reviewer    | #5B2C90 | (91, 44, 144) | fixture_10, 12                      |
+| Carol Reviewer  | #478103 | (71, 129, 3)  | fixture_12 (R65 2026-04-29)         |
 
-These are **author-rotation palette slots 0 and 1**, not author-specific colors. Word picks them by the order authors appear, not by name. Bob is the second author seen → palette slot 1 (purple). The full palette (slots 0..7) needs more authors to derive — defer until R-02.
+These are **author-rotation palette slots 0, 1, and 2** — not author-specific colors. Word picks them by the order authors appear, not by name. The third author (Carol) lands on slot 2 (olive green); the first two slots remain confirmed as Alice's red and Bob's purple. Slots 3..7 still need a 6+ author fixture or per-slot probe.
 
-**Move-revision quirk**: `<w:moveFrom>` and `<w:moveTo>` always render in **green (#2B6033, RGB (43, 96, 51))** regardless of author. Confirmed in fixture_08. R-11 must hard-code green for moves; the author-color rotation does NOT apply.
+**Move-revision quirk**: `<w:moveFrom>` and `<w:moveTo>` always render in **green (#2B6033, RGB (43, 96, 51))** regardless of author. Confirmed in fixture_08. The move green is **distinct from palette slot 2** (#478103, olive) — earlier `REVISION_AUTHOR_PALETTE` placeholders conflated the two; R65 (2026-04-29) split them. R-11 hard-codes the move green; author rotation does NOT apply to moves.
 
 **rPrChange (fixture_09)**: the underlying text is **not author-tinted** — it renders as the new property (bold black in fixture_09). The author signal is in a separate right-margin "Formatting" balloon. R-12 matches this: the property-change author tint applies only to the balloon, not the inline text.
 

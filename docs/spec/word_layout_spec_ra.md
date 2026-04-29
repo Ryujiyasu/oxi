@@ -5292,6 +5292,121 @@ Sessions 45+46+47+48 cumulative: 64 rounds, 14 SSIM-tracked ships
 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
 48 alone: 7 ships + 1 revert = 87.5% ship rate, 7 of 8 attempts.
 
+### 19.40 Round 65 — slot-2 ink RGB correction via Word pixel pass [coverage] (15th ship; closes limitation #9 for slot 2)
+
+#### 19.40.1 Pivot context
+
+R64 added `fixture_12_three_reviewers.docx` (Alice ins / Bob del /
+Carol ins, palette slot 0/1/2) but pinned slot 2 to the *documented*
+Office reviewing palette `#2B6033` because no Word measurement was
+available. R65 runs `tools/metrics/measure_comments_tracked_changes_pixels.py`
+on the now-12-fixture set and surfaces the actual slot-2 RGB.
+
+#### 19.40.2 Measurement
+
+The pixel pass renders each fixture via
+`Document.ExportAsFixedFormat(Item=wdExportDocumentWithMarkup)` to
+PDF, rasterizes at 150 DPI, and samples the most-saturated dark
+pixel inside a 12pt × 14pt window starting at each Revision's
+COM-reported `(x_pt, y_pt)`. fixture_12 results:
+
+| Author          | Range  | Sampled RGB     | Hex      | Slot |
+|-----------------|--------|-----------------|----------|------|
+| Alice Reviewer  | ALICE  | (208, 51, 55)   | `#D03337`| 0 ✓  |
+| Bob Reviewer    | BOB    | (91, 44, 144)   | `#5B2C90`| 1 ✓  |
+| Carol Reviewer  | CAROL  | **(71, 129, 3)**| **`#478103`** | 2 (was placeholder `#2B6033`) |
+
+Carol's measured RGB **`#478103` ≠ documented placeholder `#2B6033`**.
+The conflation of slot 2 with the move-revision green was a false
+identity — they are distinct colors in Word's actual reviewing
+palette.
+
+#### 19.40.3 Implementation
+
+Three palette entries patched in `crates/oxidocs-core/src/layout/mod.rs`:
+
+1. `REVISION_AUTHOR_PALETTE[2]`: `#2B6033` → **`#478103`** (COM-
+   confirmed). Comment header rewritten to credit fixture_12 R65 and
+   to drop the misleading "(also used for moves regardless of
+   author)" note (move green stays as the separate
+   `REVISION_MOVE_COLOR` constant).
+
+2. `COMMENT_HIGHLIGHT_TINT_PALETTE[2]`: `#EAEFEA` → **`#E9F0E1`**
+   (re-derived from new ink color via the 12% blend with white that
+   matches the other slots' derivation).
+
+3. `COMMENT_HIGHLIGHT_RESOLVED_PALETTE[2]`: `#EEEEEC` → **`#EBEDE9`**
+   (re-derived from new tint via the 25/75 grey blend formula).
+
+The fixture_12 layout test in `tests/comments_fixtures.rs` is
+updated in lockstep: Carol's expected ink color is now `#478103`
+with the comment recording the COM-confirmation date.
+
+#### 19.40.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R65:  36 passed; 0 failed
+  Post-R65: 36 passed; 0 failed (slot-2 patch + test in lockstep)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision
+docs 15f9755 / 338c92 / 8efcd4 / d6fd9a / d94cb2):
+  Pre-R65:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R65: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs each have a single CJK author
+→ slot 0 only. None hits slot 2, so the palette change cannot
+regress Phase 1 by construction. The verify pass confirms.
+
+#### 19.40.5 Phase C [coverage] ship criterion
+
+- COM-measured correction (Carol's actual ink RGB sampled from
+  Word output) ✓
+- All 36 integration tests pass with the patched palette + test in
+  lockstep ✓
+- Phase 1 baseline IDENTICAL to R64 (slot 2 not exercised in
+  baseline) ✓
+- Closes limitation #9 for slot 2; surfaces and corrects a
+  long-standing palette bug (`#2B6033` was a placeholder, not a
+  measurement) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R65 = SHIP. **15th SSIM-tracked ship**.
+
+#### 19.40.6 Methodology note: placeholder vs measurement
+
+The placeholder `#2B6033` for slot 2 came from a Microsoft
+documented-palette source and was visually plausible (green is the
+third color most palettes use), but Word's actual rendering uses a
+different green for the third author. Two takeaways:
+
+1. **Documented values are not measurements.** The R65 pixel pass
+   surfaced a real bug that was hidden under a "looks-OK" comment.
+2. **Lockstep-pinned tests catch this kind of drift.** The
+   `assert_eq!(color, "#478103")` in fixture_12 will fail loudly if
+   anyone reverts the palette or if a future Word build changes the
+   slot-2 ink color, so the COM-confirmed value cannot silently
+   regress.
+
+#### 19.40.7 PHASE_2_CLOSEOUT.md follow-ups remaining (3.5)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✓ #2 R65 (Word ground-truth pixel diff — revisions half; slot 2
+  closed, comment balloons still pending)
+- ✗ #1 header/footer/footnote balloon emission
+- ✗ #2 (comments balloon half: render fixture_01-04 in Word and
+  pixel-diff against Oxi GDI; slot-2 done)
+- ✗ #5 R-12 margin balloon
+- ✗ #6 R-11 double-styling
+
+Sessions 45+46+47+48 cumulative: 65 rounds, 15 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62/R63/R64/R65), 5
+reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
+48 alone: 8 ships + 1 revert = 89% ship rate, 8 of 9 attempts.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
