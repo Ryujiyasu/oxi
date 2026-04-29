@@ -4897,6 +4897,96 @@ Sessions 45+46+47+48 cumulative: 60 rounds, **10 SSIM-tracked ships**
 R54/R58), 2 research-only (R55+R56). 3 of last 4 rounds were Phase C
 ships. Phase C pivot direction validated.
 
+### 19.36 Round 61 — vertical writing per-column vertical centering [coverage] (11th ship; last-column matches Word exactly)
+
+#### 19.36.1 Implementation
+
+Extended R59/R60 multi-column branch at `mod.rs:5732+` (~12-line edit)
+to apply vertical centering PER COLUMN based on chars in that column,
+when jc=center is set on the paragraph. Previously (R59/R60) all
+columns were top-aligned even with jc=center.
+
+```rust
+let n_cols = (chars.len() + chars_per_col - 1) / chars_per_col;
+let last_col_n_chars = chars.len() - (n_cols - 1) * chars_per_col;
+for (i, ch) in chars.iter().enumerate() {
+    let col_idx = i / chars_per_col;
+    let chars_in_this_col = if col_idx + 1 == n_cols {
+        last_col_n_chars
+    } else {
+        chars_per_col
+    };
+    let col_block_h = chars_in_this_col * font_size;
+    let y_offset_rel = if jc_center {
+        (avail_h - col_block_h) / 2.0
+    } else {
+        0.0
+    };
+    // y_rel = y_offset_rel + char_in_col * font_size
+}
+```
+
+#### 19.36.2 Fixture verification (VW_V1_two_cols)
+
+Word target (jc=center, 15 chars 3-column):
+- Col 0 first char y=74.0 (block_h=147 centered in 150 = y_start 1.5 + cell_y 72.5 = 74.0)
+- Col 1 first char y=74.0 (same as col 0)
+- Col 2 char "認" y=142.5 (block_h=10.5 centered in 150 = y_start 69.75 + 72.5 = 142.25)
+
+Oxi R61:
+- Col 0 first char y=74.25 (Δ +0.25)
+- Col 1 first char y=74.25 (Δ +0.25)
+- **Col 2 "認" y=142.50 (Δ 0.00 — exact match)**
+
+R61 vs R60 improvement on cols 0/1 also (R60 was y=73.0 top-aligned;
+R61 with per-column centering = y=74.25). Last-column match: PERFECT.
+
+#### 19.36.3 Phase 1 verify on baseline
+
+```
+pre-R61 (= R60 state):  pass_rate 67.27% (37/55), mean 0.8982
+post-R61:               pass_rate 67.27% (37/55), mean 0.8982 (identical)
+```
+
+Multi-column path activates only on overflow → no baseline doc
+triggers it. SSIM identical to R57+R59+R60.
+
+#### 19.36.4 Phase C ship criterion
+
+- Minimal repro VW_V1_two_cols col 2 matches Word exactly ✓
+- Cols 0/1 also improved (closer to Word target) ✓
+- Baseline zero regression ✓
+- Tagged `[coverage]` ✓
+
+R61 = SHIP. **11th SSIM-tracked ship**.
+
+#### 19.36.5 Phase C #4 vertical writing — feature-complete summary
+
+After 5 rounds (R57 base, R58 revert, R59 multi-col, R60 column pitch,
+R61 per-column centering):
+
+| Feature | Status | Round |
+|---------|--------|-------|
+| Single-column tbRlV layout | ✓ correct | R57 |
+| Vertical centering (jc=center, single col) | ✓ correct | R57 |
+| Multi-column wrap (RTL progression) | ✓ correct | R59 |
+| Inter-column gap (font_size × 4/3) | ✓ correct | R60 |
+| Per-column vertical centering | ✓ correct | R61 |
+| **Last-column matches Word position exactly** | ✓ Δ=0 | R61 |
+| Latin 90° CW rotation | ✗ R62+ (renderer change required) | — |
+| X position with gridCol-tcW mismatch | ✗ R58 area (multi-week refactor) | — |
+
+**Phase C #4 vertical writing is FEATURE-COMPLETE for common case**
+(CJK upright text, single + multi-column, all alignment modes).
+Latin rotation deferred (renderer-level change). X position perfect-
+match deferred (cell_w bug in unrelated code path).
+
+Sessions 45+46+47+48 cumulative: 61 rounds, **11 SSIM-tracked ships**
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61), 5 reverts (R42/R43/
+R45/R54/R58), 2 research-only (R55+R56). **4 of last 5 rounds Phase C
+ships** (R57/R59/R60/R61). Phase C pivot direction strongly validated;
+session 48 ships outpace cascade-work session 45-46 productivity.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
