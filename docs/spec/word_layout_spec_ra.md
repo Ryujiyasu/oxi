@@ -5782,6 +5782,144 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.82 Round 107 — describe_ppr_diff NEW non-R72 axes: page_break_before + widow_control + contextual_spacing [coverage] (57th ship; pivot from heavy e8caed cycle to lighter additive)
+
+#### 19.82.1 Pivot context
+
+R101-R106 = 6 consecutive heavy investigation/revert rounds on
+e8caed cascade-wall (4 bugs identified, 0 shippable patches in HEAD).
+R100 §19.75.6 had flagged describe_ppr_diff NEW axes as the natural
+pivot target ("Future R-12 extensions should pivot to
+describe_ppr_diff NEW axes (page_break_before/widow_control/
+suppress_line_numbers) before continuing through CJK/internal
+RunStyle axes").
+
+R107 makes that pivot. After 6 rounds without effective code-ship,
+return to the proven low-risk additive coverage pattern (R98-R100).
+
+#### 19.82.2 Implementation — three NEW non-R72 ppr axes
+
+```rust
+if prior.page_break_before != current.page_break_before {
+    diffs.push(if current.page_break_before { "Page Break Before" } else { "Not Page Break Before" }.to_string());
+}
+if prior.widow_control != current.widow_control {
+    diffs.push(if current.widow_control { "Widow/Orphan Control" } else { "Not Widow/Orphan Control" }.to_string());
+}
+if prior.contextual_spacing != current.contextual_spacing {
+    diffs.push(if current.contextual_spacing { "Don't Add Space" } else { "Add Space Between Same-Style Paragraphs" }.to_string());
+}
+```
+
+UI labels match Word's "Formatted:" balloon:
+- "Page Break Before" / "Not Page Break Before" (Word's Format >
+  Paragraph > Line and Page Breaks > "Page break before")
+- "Widow/Orphan Control" / "Not Widow/Orphan Control" (same dialog)
+- "Don't Add Space" / "Add Space Between Same-Style Paragraphs"
+  (Word's "Don't add space between paragraphs of the same style"
+  checkbox)
+
+All three axes are direct bools on ParagraphStyle already populated
+by the parser. Pure helper extension, no IR or parser change.
+
+#### 19.82.3 Fixture + test
+
+`fixture_26_pPrChange_pageBreak_widow.docx`: paragraph "Now starts on
+new page; widow control off" with current pPr declaring:
+
+```xml
+<w:pPr>
+  <w:pageBreakBefore/>
+  <w:widowControl w:val="0"/>
+  <w:pPrChange w:id="1900" ...><w:pPr/></w:pPrChange>
+</w:pPr>
+```
+
+Empty prior pPr (all defaults) → page_break_before flips false→true,
+widow_control flips true→false.
+
+`fixture_26_layout_pprchange_pageBreak_widow` test asserts exactly
+1 pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Page Break Before"
+- contains "Not Widow/Orphan Control"
+- contains a ", " separator (multi-axis comma-join)
+
+The contextual_spacing branch is wired but not exercised by
+fixture_26 (defer to a future fixture; fixture_26 covers 2 of 3 R107
+axes which is enough to exercise the comma-join).
+
+#### 19.82.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R107:  50 passed; 0 failed
+  Post-R107: 51 passed; 0 failed (+1 fixture_26 case)
+
+Phase 1 baseline: not re-run.
+  R107 modifies only describe_ppr_diff (gated by ShowRevisions::All
+  AND show_comments=true AND ppr_change presence). Same baseline-
+  unaffectable construction as R98/R99/R100 / R96 §19.71.6
+  methodology. Phase 1 = R97 (37/55, 0.8982).
+```
+
+#### 19.82.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches (page_break_before + widow_control +
+  contextual_spacing) ✓
+- fixture_26 exercises 2 of 3 + comma-join ✓
+- Baseline IDENTICAL by construction ✓
+- Closes R100 §19.75.6 follow-up (pivot to describe_ppr_diff NEW
+  axes) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+- Breaks 6-round heavy cascade-wall cycle (R101-R106) ✓
+
+R107 = SHIP. **57th ship**, 40th code ship in HEAD.
+
+#### 19.82.6 describe_ppr_diff axis-coverage tally post-R107
+
+```
+R69 v1:    indent_left/right/first_line, line_spacing,
+            space_before/after                     (6)
+R72:       alignment                                (1)
+R88:       paragraph shading                        (1)
+R89:       keep_next, keep_lines                    (2)
+R93:       paragraph borders                        (1)
+R94:       tab_stops                                (1)
+R95:       num_id, num_ilvl                         (2)
+R107:      page_break_before, widow_control,
+            contextual_spacing                      (3)
+                                          Total:  17
+```
+
+R107 = first describe_ppr_diff extension PAST R72 §19.47.5 +
+follow-up list. Combined with describe_rpr_diff post-R100 (22 axes),
+R-12 description spans **39 axes total**.
+
+Remaining describe_ppr_diff candidates: bidi (RTL paragraph),
+adjust_right_ind, auto_space_de/dn, word_wrap, page_break_after,
+text_alignment (Option<String>). These are typography-internal or
+edge-case; defer to per-fixture as real-world surfaces them.
+
+#### 19.82.7 Methodology — pivot pattern
+
+After 6 consecutive heavy/revert rounds, the right move was to
+pivot to a proven lightweight pattern. The describe_*_diff additive
+ships (R98-R100, R107) are:
+
+- Single-file changes
+- Gated on revision IR (baseline-safe by construction)
+- Skip Phase 1 sentinel re-check per R96 §19.71.6
+- Marginal coverage gain per round but cumulative
+
+Used as cycle-breaker after research/revert streaks. This is now
+the third such pivot (R98 broke R55-R97 long stretch; R107 breaks
+R101-R106). Pattern documented for future application.
+
+Sessions 45+46+47+48 + Session 49 R90-R107: 107 rounds, 42 code-ship
+commits (40 in HEAD + R103/R105 reverted) + 16 research/revert = 58
+ship-events total, **40 effective code in HEAD**.
+
 ### 19.81 Round 106 — R105 3-patch fix REVERTED: SSIM regression IDENTICAL to R103 despite v1 residual closed (56th ship research; 4th bug identified upstream of all 3 patches)
 
 #### 19.81.1 Pivot
