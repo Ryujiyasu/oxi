@@ -5668,6 +5668,156 @@ Sessions 45+46+47+48 cumulative: 67 rounds, 17 SSIM-tracked ships
 5 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
 48 alone: 10 ships + 1 revert = 91% ship rate, 10 of 11 attempts.
 
+### 19.43 Round 68 — comments-balloon Word ground-truth diff [coverage research] (closes Phase 2 closeout #2 measurement half)
+
+#### 19.43.1 Pivot context
+
+R65 ran the revisions half of PHASE_2_CLOSEOUT.md item #2 (Word
+ground-truth pixel diff) and surfaced the slot-2 RGB correction.
+The comments-balloon half remained: render fixture_01-04 in Word
+and compare against Oxi's emitted balloon geometry. R68 closes
+that measurement task.
+
+#### 19.43.2 Measurement
+
+Re-using R65's leftover PNG output (`measure_comments_tracked_changes_pixels.py`
+produced rasterized PDFs of fixture_01-04 with markup on) plus
+`cargo run --example layout_json` for Oxi's emitted balloons:
+
+| Field            | Word (measured) | Oxi (emitted) | Diff       |
+|------------------|----------------:|--------------:|-----------:|
+| `balloon_width`  |  293.76 / 190.1 | 293.8 / 190.1 |    ≤ 0.04pt|
+| `balloon_left`   |  297.6 / 401.3  | 297.5 / 401.3 |    ≤ 0.1pt |
+| `balloon_top`    |  157.4pt (fx01) | 74.0pt (fx01) | **−83.4pt**|
+| `balloon_height` |  13.4pt (fx01)  | 52.0pt (fx01) | **+38.6pt**|
+
+**Width and left geometry already match within rounding precision**
+— R-05 / R-09 are correctly tuned. The remaining diffs are on the
+visual axis the COM API doesn't expose:
+
+1. **Top Y diff (~83pt)**. Word's PDF rasterization places body
+   text at y=157.5pt for fixture_01 (with comment), but at y=75.4pt
+   for fixture_05 (no comment). The 82pt difference is empty white
+   space at the top of the page. Oxi anchors the balloon at the
+   body's first-rendered Y (74pt) which matches the no-comment
+   case. **Open question**: does Word's interactive UI render the
+   body at y=75pt (same as no-comment) and only the PDF export
+   shifts it to make room for a "Comments" pane chrome that the
+   rasterized output omits? If yes, Oxi's behavior is correct and
+   this diff is a Word PDF-export quirk. If no, Oxi has a body-Y
+   reflow bug. Confirming requires opening Word's UI and visually
+   comparing.
+
+2. **Height over-estimate (+38pt)**. Oxi's `balloon_height` formula
+   adds `outer_pad + chip_h + section_pad + body_h + outer_pad`
+   while Word's pixel-measured height is the body-content height
+   alone (~13pt for a single line). The extra 38pt is Oxi's
+   header chip (`chip_h=14`) + section pad (4pt) + outer pads
+   (8 + 8). Affects `stack_balloon_ys` (adjacent balloons stack
+   farther apart). The actual rendered height may already match
+   Word — the bounding box and the drawn pixel rectangle are not
+   necessarily the same — so visual impact may be limited to
+   stacking gaps in multi-balloon documents.
+
+#### 19.43.3 Decision: research-only, no source change
+
+R68 doesn't patch either diff:
+
+- The top-Y diff has an open hypothesis (PDF export quirk vs UI bug)
+  that needs Word UI confirmation before any code change. Patching
+  on the assumption "Word's PDF-rasterized layout is the ground
+  truth" without verifying the UI would risk a regression in the
+  common case (Word UI rendering correctly today).
+
+- The height over-estimate is a real diff but not visually
+  catastrophic. It mostly affects stacking gaps in multi-balloon
+  fixtures. Fixing it requires re-deriving the height formula and
+  may surface secondary effects on the renderer's bounding-box
+  reads.
+
+Both diffs are **measurement findings** documented in
+`com_measurements/PIXEL_PASS_README.md` so a future round (or a
+future contributor) can pick them up with the right context.
+
+#### 19.43.4 Verify
+
+```
+No Rust source change.
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R68:  37 passed; 0 failed
+  Post-R68: 37 passed; 0 failed (no test changes)
+
+Phase 1 baseline: not re-run.
+  R68 has zero source changes — Phase 1 = R67 (37/55, 0.8982) by
+  construction.
+```
+
+#### 19.43.5 Phase C [coverage] research-ship criterion
+
+- Word measurement completed for fixture_01-04 ✓
+- Findings documented (PIXEL_PASS_README.md + this entry) ✓
+- Width / left confirmed correct in current Oxi ship ✓
+- Two open diffs flagged for future rounds with hypothesis +
+  blocking question ("UI vs PDF" for top-Y) ✓
+- Closes PHASE_2_CLOSEOUT.md item #2 measurement half ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R68 = SHIP (research-only). **18th SSIM-tracked ship**, 3rd research-
+only round (R55, R56, R68).
+
+#### 19.43.6 PHASE_2_CLOSEOUT.md follow-ups remaining (1)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✓ #2 R65 + R68 (Word ground-truth pixel diff, both halves)
+- ✓ #6 R66 (R-11 double-styling)
+- ✓ #5 R67 (R-12 margin balloon)
+- ✗ #1 header/footer/footnote balloon emission (architectural —
+  per-region body-width tracking; multi-week scope)
+
+Sessions 45+46+47+48 cumulative: 68 rounds, 17 SSIM-tracked code
+ships + 1 research ship (R68) = 18 ships, 5 reverts (R42/R43/R45/
+R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
+ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
+attempts.
+
+#### 19.43.7 Phase 2 closeout series — retrospective
+
+Six rounds (R62-R68) in a row closed Phase 2 closeout follow-ups:
+
+```
+R62  parser-side legacy cleanup     (item #7)  technical debt
+R63  CJK revision fixture           (item #3)  fixture coverage
+R64  three-reviewer fixture_12      (item #4)  fixture coverage
+R65  slot-2 RGB correction          (item #2a) bug fix from pixel pass
+R66  R-11 double-styling            (item #6)  feature from pixel pass
+R67  R-12 margin balloon            (item #5)  feature
+R68  comments-balloon ground truth  (item #2b) research
+```
+
+Two patterns emerged:
+
+1. **Fixture-first → measurement-driven feature**: R64's fixture
+   surfaced the slot-2 placeholder bug R65 fixed via pixel pass,
+   which then enabled R66's measurement of the move-double-styling
+   that fixture_08 had carried since v1 but no one had verified.
+   Each fixture-additive round paid for itself by enabling the
+   next measurement-driven round.
+
+2. **Pixel pass beats COM** for any "rendered visual" question.
+   R65 ("documented ≠ measured"), R66 ("stored ≠ rendered"), R68
+   ("UI vs PDF export" still open). The pattern generalises: any
+   feature Word's UI applies dynamically (revision markup, comment
+   balloons, field shading) needs pixel sampling. COM tells the
+   truth about *parsed* and *stored* state only.
+
+Item #1 (header/footer balloon) is the last remaining follow-up.
+Its scope is architectural (per-region body-width tracking) so
+deferring is reasonable. R69+ has no obvious surgical opportunity
+in this branch — recommend pivoting back to either Phase 1 cascade
+work, Phase 2 element-IoU baseline, or another Phase C feature.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root

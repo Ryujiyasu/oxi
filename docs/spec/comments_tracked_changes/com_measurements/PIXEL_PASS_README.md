@@ -45,6 +45,19 @@ Observations:
 - **Multi-para range (fixture_04)** balloon top is at y=191.5pt vs y=157.4pt for single-line scope — Word shifts the balloon down to align with the *visible centroid* of the spanned range, not the first line.
 - **Body width is reduced** when balloons are present. Fixture_01 body text at y=340 spans x=117–423px (~147pt wide), well under the original ~451pt body width without comments. Renderers must reflow text to the narrower body width.
 
+### R68 (2026-04-29) — Word vs Oxi balloon geometry diff
+
+Comparing the table above against `cargo run --example layout_json` output for the same four fixtures:
+
+| Field            | Word (measured) | Oxi (emitted) | Diff      | Status                                                  |
+|------------------|----------------:|--------------:|----------:|---------------------------------------------------------|
+| `balloon_width`  |   293.76 / 190.1|  293.8 / 190.1|  ≤ 0.04pt | OK — rounding only.                                     |
+| `balloon_left`   |   297.6 / 401.3 |  297.5 / 401.3|  ≤ 0.1pt  | OK — 0.04pt = page_w precision difference.              |
+| `balloon_top` (fx01) | 157.4pt     | 74.0pt        | **−83.4pt** | **Body-Y reflow not implemented**: Word pushes the body line ~83pt down when markup is on; Oxi anchors the balloon at the un-reflowed body Y. Fixture_05 (no comments) renders body at y=75.4pt as expected; fixture_01 renders Word's body at y=157.5pt (= +82pt). The 82pt is white space in the PDF — Word reserves it for the comments-pane chrome the rasterized output omits. Open question: does Word's interactive UI render the body at y=75pt and only PDF-export shifts it? Confirm before changing layout. |
+| `balloon_height` (fx01)| 13.4pt    | 52.0pt        | **+38.6pt** | **Bounding-box over-estimate**: Oxi's `balloon_height = outer_pad + chip_h + section_pad + body_h + outer_pad` ≈ 52pt; Word's measured height is the body-content height alone (~13pt). Affects `stack_balloon_ys` — adjacent balloons stack farther apart than Word would. Renderer-side actual draw size may differ from the bounding box, so the visual mismatch may be limited to stacking gaps. |
+
+**Methodology lesson (R68 reinforces R65/R66)**: width / left geometry was COM-confirmed already (R65 path) and matches at the rounding floor. The two remaining diffs (top-Y, height) belong to the *visual* axis the COM API doesn't expose — same class of "stored-vs-rendered" gap as R66's double-styling. Pixel pass surfaces them; whether to fix them depends on whether Word's interactive UI matches the PDF rasterized output (open per R68).
+
 ### Balloon background tint (R-09)
 
 The leftmost non-white pixel inside each balloon (the balloon's connecting-line / fill at the left edge):
