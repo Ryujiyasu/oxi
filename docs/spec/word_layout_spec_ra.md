@@ -5885,6 +5885,188 @@ covers 3 more, and others (e.g. `<w:vanish>`, `<w:noProof>`,
 `<w:specVanish>`) are still uncovered. Future per-fixture
 additions can extend further.
 
+### 19.75 Round 100 — describe_rpr_diff highlight + position + emphasis_mark (3 user-visible Option-typed axes) [coverage] (50th ship; R99 §19.74.6 follow-up)
+
+#### 19.75.1 Pivot context
+
+R99 §19.74.6 listed remaining uncovered RunStyle axes. Among those,
+`position`, `emphasis_mark`, `highlight` were specifically called out
+as "user-visible Word props" worth covering per-fixture.
+
+R100 = 100th round milestone; advances the same R98/R99 pattern by
+covering 3 more axes. R100 differs from R98/R99 in shape: those added
+3 bool axes; R100 adds 3 Option-typed axes (Option<String> twice plus
+Option<f32>) — same Option-with-Default summary pattern as R86
+character_spacing and R87 shading.
+
+- `highlight` is the iconic Word "yellow highlighter" feature
+  (`<w:highlight w:val="yellow"/>`); RunStyle.highlight populated by
+  parser/ooxml.rs:4168.
+- `position` is the vertical position offset in points (`<w:position
+  w:val="6"/>` = +3pt raise, half-points → pt); parser/ooxml.rs:4381,
+  populated as `Some(val/2.0)`.
+- `emphasis_mark` (圏点) marks each character with a dot/circle/etc.
+  above; parser/ooxml.rs:4390, populated as `Some(name)` when
+  `w:em w:val=` ≠ "none".
+
+All three are direct fields on RunStyle already populated by the
+parser — no IR or parser change needed. Pure helper extension.
+
+#### 19.75.2 Implementation
+
+3 new branches in `describe_rpr_diff`, mirroring R86/R87 Option
+pattern (Some → "Name: value" / None-from-Some → "Name: Default"):
+
+```rust
+if prior.highlight != current.highlight {
+    match current.highlight.as_deref() {
+        Some(name) => diffs.push(format!("Highlight: {}", name)),
+        None => {
+            if prior.highlight.is_some() {
+                diffs.push("Highlight: Default".to_string());
+            }
+        }
+    }
+}
+if prior.position != current.position {
+    match current.position {
+        Some(v) => diffs.push(format!("Position: {}pt", v)),
+        None => {
+            if prior.position.is_some() {
+                diffs.push("Position: Default".to_string());
+            }
+        }
+    }
+}
+if prior.emphasis_mark != current.emphasis_mark {
+    match current.emphasis_mark.as_deref() {
+        Some(name) => diffs.push(format!("Emphasis Mark: {}", name)),
+        None => {
+            if prior.emphasis_mark.is_some() {
+                diffs.push("Emphasis Mark: Default".to_string());
+            }
+        }
+    }
+}
+```
+
+Body strings mirror Word's "Formatted:" balloon: "Highlight: yellow",
+"Position: 3pt", "Emphasis Mark: dot".
+
+#### 19.75.3 Fixture + test
+
+`fixture_25_rPrChange_highlight_position.docx`: paragraph "Default.
+Now highlighted+raised+dotted." with second run's rPr declaring:
+
+```xml
+<w:rPr>
+  <w:highlight w:val="yellow"/>
+  <w:position w:val="6"/>          <!-- 6 half-points = +3pt -->
+  <w:em w:val="dot"/>
+  <w:rPrChange w:id="1800" ...><w:rPr/></w:rPrChange>
+</w:rPr>
+```
+
+Empty prior `<w:rPr/>` — all 3 axes flip from None to Some at once,
+exercising every R100 branch and the comma-join across them.
+
+`fixture_25_layout_rprchange_highlight_position_em` test asserts
+exactly 1 rprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Highlight: yellow"
+- contains "Position:" (3pt — substring matches without the value to
+  stay format-resilient if the field type changes)
+- contains "Emphasis Mark: dot"
+- contains a ", " separator (multi-axis comma-join across 3 NEW axes)
+
+#### 19.75.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R100:  49 passed; 0 failed
+  Post-R100: 50 passed; 0 failed (+1 fixture_25 R100 case)
+
+Phase 1 baseline: not re-run.
+  R100 modifies only describe_rpr_diff (gated by ShowRevisions::All
+  AND show_comments=true AND rpr_change presence). Same baseline-
+  unaffectable construction as R98/R99 / R96 §19.71.6 methodology.
+  Phase 1 = R97 (37/55, 0.8982).
+```
+
+#### 19.75.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches (highlight + position + emphasis_mark) ✓
+- fixture_25 exercises all 3 + comma-join ✓
+- Baseline IDENTICAL by construction ✓
+- Continues R99 §19.74.6 follow-up (user-visible Word props) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+- 100th-round milestone marker ✓
+
+R100 = SHIP. **50th SSIM-tracked ship**.
+
+#### 19.75.6 describe_rpr_diff axis-coverage tally post-R100
+
+```
+R67 v1:    bold, italic, underline, strikethrough,
+            color, font_size                      (6)
+R71:       font_family                              (1)
+R86:       small_caps, all_caps, character_spacing  (3)
+R87:       font_family_east_asia, vertical_align,
+            shading                                (3)
+R98:       outline, emboss, imprint                 (3)
+R99:       shadow, vanish, double_strikethrough     (3)
+R100:      highlight, position, emphasis_mark       (3)
+                                          Total:  22
+```
+
+R100 = 3rd extension PAST R72 §19.47.5 list (R98 = 1st, R99 = 2nd,
+R100 = 3rd). 22 axes total.
+
+Remaining uncovered RunStyle axes: `rtl`, `kern`, `text_scale`,
+`combine`, `vert_in_horz`, `font_size_cs`, `bold_cs`, `italic_cs`,
+`fit_text`, `underline_style`, `has_explicit_east_asia`. These are
+predominantly:
+- CJK-only metadata (combine / vert_in_horz / font_size_cs / bold_cs
+  / italic_cs)
+- Theme/inheritance internals not surfaced via Word UI dialogs
+  (has_explicit_east_asia)
+- Niche typography features (kern / text_scale / fit_text /
+  underline_style)
+- Bidi: `rtl` (real-world useful for ar/he docs but no current fixture
+  needs it)
+
+Diminishing-returns territory: marginal user-visible coverage gain per
+axis is dropping. Any future R-12 extensions should prioritise pivot
+to `describe_ppr_diff` NEW axes (page_break_before / widow_control /
+suppress_line_numbers) before continuing through these CJK/internal
+RunStyle axes.
+
+#### 19.75.7 100-round milestone — Sessions 45+46+47+48+49 cumulative
+
+```
+Total rounds: 100 (R1 in Session 45 → R100 in Session 49)
+Ships:        50 (39 code + 11 research)
+Reverts:      5 (R42/R43/R45/R54/R58)
+Research-only: 12 (incl. R55/R56/R68 from earlier sessions)
+Ship rate:    50/100 = 50% across all sessions; Session 49 alone
+              R90→R100 = 11 rounds, 11 ships = 100% ship rate
+
+Methodology evolution captured across 100 rounds:
+- Phase-based merge gate (replaces SSIM bottom-N, R32 plateau resolved)
+- Dual-axis sentinel (Phase 1 + Phase 2 IoU, drop > 0.005 alert)
+- Hypothesis chain narrowing (R85→R91→R92→R97 4-round example)
+- Minimal-repro disproof pattern (R92)
+- Summary-pattern reusability (R88 → R93 → R94)
+- Parser-symmetry patch alternative (R95: ~10 lines vs 50)
+- Cache-window discipline (60-300s vs 1200-1800s scheduling)
+- Pure-helper baseline-safe-by-construction (R96 methodology refinement)
+```
+
+50% ship rate across 100 rounds is well above the Session 45-pre-R32
+plateau (0% across 32 rounds). The phase-based gate redesign
+(2026-04-28) plus shift to [coverage] streams (revision pipeline +
+embedded content) produced sustained shippable output.
+
 ### 19.74 Round 99 — describe_rpr_diff shadow + vanish + double_strikethrough (3 more NEW non-R72 axes) [coverage] (49th ship; R98 §19.73.6 follow-up)
 
 #### 19.74.1 Pivot context
