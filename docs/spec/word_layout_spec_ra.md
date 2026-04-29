@@ -5782,6 +5782,113 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.67 Round 92 — Minimal empty-paragraph repro built; R91 hypothesis B FALSIFIED [coverage research] (42nd ship)
+
+#### 19.67.1 Pivot context
+
+R91 §19.66.3 proposed Hypothesis B: "empty paragraph height in
+lineRule=exact mode that Oxi over-estimates by adding sa/sb
+where Word doesn't." R92 builds a minimal repro to test this
+hypothesis directly under controlled conditions.
+
+#### 19.67.2 Minimal repro (R92 fixture)
+
+`tools/fixtures/empty_para_height_repro/minimal_empty_para.docx`
+(2,344 bytes) — 5 paragraphs:
+
+| i | Content      | pPr                                                           |
+|---|--------------|---------------------------------------------------------------|
+| 1 | "Line 1"     | line=240 lineRule=exact, sz=16 (8pt)                         |
+| 2 | (empty)      | same as 1                                                     |
+| 3 | "Line 3"     | same as 1                                                     |
+| 4 | (empty)      | snap=0, line=240 lineRule=auto, sz=20 (10pt) — R90 config    |
+| 5 | "Line 5"     | same as 4                                                     |
+
+No sa/sb declared anywhere; docDefaults pPrDefault is empty;
+Normal style has no pPr.
+
+#### 19.67.3 Oxi rendering
+
+`cargo run --example layout_json -- minimal_empty_para.docx`
+output:
+
+```
+y= 76.00 'Line' (Para 1)
+y= 88.00 ''     (Para 2 empty, lineRule=exact)
+y=100.00 'Line' (Para 3)
+y=109.00 ''     (Para 4 empty, lineRule=auto + snap=0 + sz=10pt)
+y=122.00 'Line' (Para 5)
+```
+
+Step analysis:
+
+- **Para 1 → 2 = 12pt** ✓ (matches lineRule=exact 12pt expectation)
+- **Para 2 → 3 = 12pt** ✓ (matches expectation)
+- **Para 1 → 3 = 24pt = 2 × 12pt** ✓✓ (exact mode empty paragraph correctly handled)
+- Para 3 → 4 = 9pt
+- Para 4 → 5 = 13pt
+
+#### 19.67.4 R91 Hypothesis B FALSIFIED
+
+The minimal repro **disproves R91's hypothesis B** for the
+simple lineRule=exact + 8pt CJK case. Oxi correctly renders
+the empty paragraph at exactly 12pt height. R91's e8caed
++3pt offset must come from a different mechanism.
+
+#### 19.67.5 Refined hypothesis (R92 → R93+)
+
+Looking again at e8caed paras 33-36:
+
+- Para 34: **37 CJK characters** in 5 runs — content at 8pt may
+  wrap to 2 lines (37 chars × ~6pt avg width = 222pt, body
+  width post-indent narrower → wrap likely)
+- Para 35: 31 chars
+- Para 36: 19 chars
+
+Word: para 34 → 36 step = 34.5pt across 2 paragraphs
+Oxi:  para 34 → 36 step = 38.95pt across 2 paragraphs (+4.45pt)
+
+If Para 34 wraps to 2 lines (24pt) and Para 35 is 1 line (12pt),
+expected step = 24 + 12 = 36pt. Word measured 34.5pt (-1.5pt
+under expected). Oxi measured 38.95pt (+2.95pt over expected).
+
+**New hypothesis** (R93+ candidate): the +4.45pt diff comes from
+**Oxi wrapping Para 34 differently than Word** OR per-paragraph
+spacing handling in lineRule=exact when content has multi-line
+wrap. NOT from the empty paragraph itself (which the minimal
+repro proves Oxi handles correctly).
+
+#### 19.67.6 Decision: research-only
+
+R92 doesn't patch — instead refines the hypothesis space. The
+minimal repro is a **persistent test asset** for any future
+empty-paragraph-height fix to verify it doesn't break the
+already-correct lineRule=exact case.
+
+#### 19.67.7 Phase C [coverage research] ship criterion
+
+- Minimal repro fixture committed for future use ✓
+- Falsifies R91 hypothesis B with clean controlled experiment ✓
+- Refines diagnosis to multi-line wrap interaction ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R92 = SHIP (research-only). **42nd SSIM-tracked ship**, 10th
+research-only round.
+
+#### 19.67.8 Methodology insight: minimal-repro disproof pattern
+
+R85 / R32 / R36 history shows hypothesis falsification is a
+recurring outcome of careful drills. R92 adds another data
+point: the minimal-repro pattern is **especially valuable for
+disproving** because a clean controlled experiment cuts
+through the noisy interactions of full baseline docs.
+
+When a research drill (R90/R91) produces a hypothesis, a
+minimal repro should be the IMMEDIATE next step before any
+implementation — not a parallel investigation. R92's outcome
+saves a future implementer days of chasing hypothesis B in
+the wrong code path.
+
 ### 19.66 Round 91 — e8caed +3pt offset boundary drill [coverage research] (41st ship; phase2_priority drill #2)
 
 #### 19.66.1 Pivot context
