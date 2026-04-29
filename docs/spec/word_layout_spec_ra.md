@@ -5782,6 +5782,104 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.69 Round 94 — describe_ppr_diff tab_stops Vec axis [coverage] (44th ship; R72 §19.47.5 ppr-axis closure continued)
+
+#### 19.69.1 Pivot context
+
+R93 closed the borders struct axis via side-presence summary. R94
+applies the same pattern to `tab_stops`, the only remaining
+"summary-able" R72 §19.47.5 ppr axis (the last one — list/numPr —
+needs R72-style 3-layer extension because of the R89 parser
+asymmetry).
+
+#### 19.69.2 Implementation
+
+`Vec<TabStop>` without `PartialEq` derive on `TabStop`. R94 uses
+position-only summary:
+
+```rust
+fn tab_stops_summary(ts: &[TabStop]) -> String {
+    if ts.is_empty() { "none" }
+    else { ts.iter().map(|t| format!("{:.0}pt", t.position)).join("/") }
+}
+```
+
+Three diff cases mirror R93 borders:
+- empty → non-empty: `"Tab Stops Added"`
+- non-empty → empty: `"Tab Stops Removed"`
+- both non-empty, summary differs: `"Tab Stops: prior → current"`
+
+Position-only is enough for the most common pPrChange patterns
+(adding/removing/repositioning tab stops). Per-stop alignment and
+leader changes within the same position set are deferred.
+
+#### 19.69.3 Fixture + test
+
+`fixture_21_pPrChange_tabs.docx`: paragraph "Now has 3 custom tab
+stops (was none)." with current pPr declaring 3 tab stops at
+1440/2880/4320 dxa (= 72/144/216pt) with center/right/decimal
+alignment + pPrChange whose prior pPr is empty.
+
+`fixture_21_layout_pprchange_tabs_added` test asserts exactly 1
+pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Tab Stops Added"
+
+#### 19.69.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R94:  45 passed; 0 failed
+  Post-R94: 46 passed; 0 failed (+1 fixture_21 R94 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R94:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R94: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+#### 19.69.5 Phase C [coverage] ship criterion
+
+- Vec axis (tab_stops) added with position-only summary ✓
+- Three diff cases (Added/Removed/Changed) covered ✓
+- Mirror R93 borders pattern for consistency ✓
+- Baseline IDENTICAL ✓
+- Closes 3 of 4 R72 §19.47.5 ppr-axis follow-ups ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R94 = SHIP. **44th SSIM-tracked ship**.
+
+#### 19.69.6 describe_ppr_diff axis-coverage tally post-R94
+
+```
+R69 v1: indent_left/right/first_line, line_spacing,
+        space_before/after            (6)
+R72:    alignment                      (1)
+R88:    paragraph shading              (1)
+R89:    keep_next, keep_lines          (2)
+R93:    paragraph borders (sides)      (1)
+R94:    tab_stops (positions)          (1)
+                          Total:      12
+```
+
+R72 §19.47.5 ppr-axis status: ✓ shading ✓ borders ✓ tab_stops;
+✗ list/numPr (R89 parser asymmetry → R72-style 3-layer with
+`prior_num_pr` IR field on `PropertyChange`).
+
+#### 19.69.7 Methodology insight: summary-pattern reusability
+
+R88 shading (Option<String>) → R93 borders (Option<Struct>) →
+R94 tab_stops (Vec). Each successive axis re-used the **3-case
+summary pattern** (Added / Removed / Changed). The pattern
+generalises to any axis whose container has presence semantics:
+None vs Some, or empty vs non-empty. For struct/Vec content where
+PartialEq isn't derived, a string summary captures the most
+common change cases without requiring IR derives.
+
+The remaining list/numPr axis breaks the pattern because the
+relevant data isn't on `ParagraphStyle` at all — needs a parallel
+`prior_num_pr` IR field. Each axis can choose its own
+asymmetry-mitigation strategy.
+
 ### 19.68 Round 93 — describe_ppr_diff paragraph borders [coverage] (43rd ship; R72 §19.47.5 ppr-axis closure)
 
 #### 19.68.1 Pivot context
