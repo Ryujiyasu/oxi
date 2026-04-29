@@ -5782,6 +5782,107 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.83 Round 108 — describe_ppr_diff bidi + page_break_after + text_alignment [coverage] (58th ship; R107 follow-up — second describe_ppr_diff PAST-R72 extension round)
+
+#### 19.83.1 Pivot context
+
+R107 §19.82 added 3 NEW non-R72 ppr axes (page_break_before /
+widow_control / contextual_spacing). R108 continues the pattern with
+3 more user-visible bool/Option axes already populated by the parser.
+
+#### 19.83.2 Implementation
+
+```rust
+if prior.bidi != current.bidi {
+    diffs.push(if current.bidi { "Right-to-Left" } else { "Left-to-Right" }.to_string());
+}
+if prior.page_break_after != current.page_break_after {
+    diffs.push(if current.page_break_after { "Page Break After" } else { "Not Page Break After" }.to_string());
+}
+if prior.text_alignment != current.text_alignment {
+    match current.text_alignment.as_deref() {
+        Some(name) => diffs.push(format!("Text Alignment: {}", name)),
+        None => {
+            if prior.text_alignment.is_some() {
+                diffs.push("Text Alignment: Default".to_string());
+            }
+        }
+    }
+}
+```
+
+UI labels chosen to match Word's rendering:
+- `bidi`: "Right-to-Left" / "Left-to-Right" (Word's RTL paragraph
+  direction toggle, surfaces for ar/he docs)
+- `page_break_after`: "Page Break After" / "Not Page Break After"
+  (less common pair to R107's `page_break_before`)
+- `text_alignment`: "Text Alignment: <val>" with values per
+  ECMA-376 §17.3.1.35 ("top" / "center" / "baseline" / "bottom" /
+  "auto"). e3c545 P1 uses textAlignment="baseline" via pPrDefault
+  for example.
+
+#### 19.83.3 Fixture + test
+
+`fixture_27_pPrChange_bidi_textAlign.docx`: current pPr declares
+`<w:bidi/>` and `<w:textAlignment w:val="top"/>` with empty prior
+pPrChange. bidi flips false→true, text_alignment None→Some("top").
+
+`fixture_27_layout_pprchange_bidi_textAlign` test asserts:
+- 1 pprchange-prefixed balloon
+- body starts with "Formatted:"
+- contains "Right-to-Left"
+- contains "Text Alignment: top"
+- contains ", " (multi-axis comma-join)
+
+The page_break_after branch is wired but not exercised by fixture_27.
+
+#### 19.83.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R108:  51 passed; 0 failed
+  Post-R108: 52 passed; 0 failed (+1 fixture_27 case)
+
+Phase 1 baseline not re-run per R96 §19.71.6 methodology.
+```
+
+#### 19.83.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches ✓
+- fixture_27 exercises 2 of 3 + comma-join ✓
+- Baseline IDENTICAL by construction ✓
+- Continues R107 §19.82.6 follow-up ✓
+- Tagged `[coverage]` ✓
+
+R108 = SHIP. **58th ship**, 41st code ship in HEAD.
+
+#### 19.83.6 describe_ppr_diff axis-coverage tally post-R108
+
+```
+R69 v1:    indent_left/right/first_line, line_spacing,
+            space_before/after                     (6)
+R72:       alignment                                (1)
+R88:       paragraph shading                        (1)
+R89:       keep_next, keep_lines                    (2)
+R93:       paragraph borders                        (1)
+R94:       tab_stops                                (1)
+R95:       num_id, num_ilvl                         (2)
+R107:      page_break_before, widow_control,
+            contextual_spacing                      (3)
+R108:      bidi, page_break_after, text_alignment   (3)
+                                          Total:  20
+```
+
+Combined with describe_rpr_diff post-R100 (22 axes), R-12 description
+spans **42 axes total**. Remaining describe_ppr_diff candidates:
+adjust_right_ind, auto_space_de/dn, word_wrap, suppress_auto_hyphens,
+adjust_right_indent, frame_pr (struct). These are typography-internal
+edge cases; defer until real-world surfaces them.
+
+Sessions 45+46+47+48 + Session 49 R90-R108: 108 rounds, 43 code-ship
+commits (41 in HEAD + R103/R105 reverted) + 16 research/revert = 59
+ship-events total, **41 effective code in HEAD**.
+
 ### 19.82 Round 107 — describe_ppr_diff NEW non-R72 axes: page_break_before + widow_control + contextual_spacing [coverage] (57th ship; pivot from heavy e8caed cycle to lighter additive)
 
 #### 19.82.1 Pivot context
