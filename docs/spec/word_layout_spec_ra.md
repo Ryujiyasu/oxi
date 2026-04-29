@@ -5782,6 +5782,122 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.59 Round 84 — Pagination × IoU classification tool [coverage research] (34th ship; null finding + Phase 2 priority surface)
+
+#### 19.59.1 Pivot context
+
+R83 §19.58.6 stated: "any two axes whose relationship is
+informative deserves a tool." R84 applies the same pattern to the
+remaining axis pair: Phase 1 (pagination) × Phase 2 (IoU).
+
+Where R83's gap (IoU − SSIM) found "rendering-only" candidates,
+R84's classification finds:
+
+| Phase 1 | IoU      | Class                  | Strategy                       |
+|---------|----------|------------------------|--------------------------------|
+| FAIL    | ≥ 0.95   | `pure_pagination_bug`  | surgical page-break fix        |
+| FAIL    | 0.7–0.95 | `mixed`                | both page-break + position     |
+| FAIL    | < 0.7    | `deep_cascade`         | R44 multi-week wall            |
+| PASS    | < 0.99   | `phase2_priority`      | within-page position work      |
+| PASS    | ≥ 0.99   | `both_pass` (omitted)  | Phase 3 (SSIM) is the only gate|
+
+The `pure_pagination_bug` class is the most interesting in
+principle: a doc whose pagination fails but every paragraph's
+within-page position matches Word would have a surgical
+page-break-only fix. R44's stop logic assumed all Phase 1 FAILs
+are cascade; R84 verifies that empirically.
+
+#### 19.59.2 Tool
+
+`tools/metrics/pagination_iou_class.py` (new, ~120 lines):
+- Reads `pagination_diff/_summary.json` (Phase 1) and
+  `element_iou_diff/_summary.json` (Phase 2).
+- Classifies each doc by `(p1_pass, mean_iou)` against the
+  threshold table.
+- Sorts each class meaningfully (FAIL classes by IoU descending
+  = closer-to-pass first; PASS classes by IoU ascending =
+  worst-first priority).
+- Writes `pipeline_data/pagination_iou_class/_summary.json`.
+
+#### 19.59.3 Findings (post-R83 baseline)
+
+```
+Class                  | Count | Strategy
+-----------------------+-------+--------------------------
+pure_pagination_bug    |     0 | (none — empirical confirmation of R44)
+mixed                  |     2 | both pag + position drift
+deep_cascade           |    16 | R44 multi-week wall
+phase2_priority        |    20 | within-page position work
+both_pass              |    17 | Phase 3 (SSIM) is the gate
+TOTAL                  |    55 |
+```
+
+Three findings:
+
+1. **Null finding: 0 pure_pagination_bug docs**. The R44 stop-
+   logic assumption — "all Phase 1 FAILs are cascade, no
+   surgical pagination-only opportunities" — is now empirically
+   confirmed. R85+ Phase 1 work cannot find a quick win;
+   cascade architecture refactor is the only path forward.
+
+2. **20 phase2_priority docs (54% of PASS set)**. Pagination
+   is correct but within-page paragraph positions drift. The
+   worst — `e201249db062` IoU=0.24 — is the natural Phase 2
+   primary target if Phase 1 cascade is too expensive to attack.
+
+3. **17 both_pass docs (Phase 3 / SSIM-only)**. Both Phase 1
+   and Phase 2 pass; only the SSIM rendering residue (R83's
+   gap analysis) remains. This is also where the rendering-
+   only candidates (R83) live. The two diagnostics
+   complement: R84 narrows to "high-IoU PASS" docs, R83
+   then ranks them by SSIM gap.
+
+#### 19.59.4 Decision: research-only, tool persistence
+
+R84 doesn't patch — same rationale as R83. The phase2_priority
+docs are accessible Phase 2 work but each requires its own
+investigation; the deep_cascade docs are R44 architectural.
+Tool persistence enables future rounds to re-classify after
+ships and watch the class distribution evolve.
+
+#### 19.59.5 Phase C [coverage research] ship criterion
+
+- Cross-axis classification formalised (companion to R83) ✓
+- Null finding for `pure_pagination_bug` empirically confirms
+  R44 stop logic ✓
+- 20 phase2_priority candidates surfaced ✓
+- Tool persists for future-round use ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R84 = SHIP (research-only). **34th SSIM-tracked ship**, 7th
+research-only round (R55, R56, R68, R70, R79, R83, R84).
+
+#### 19.59.6 Methodology insight: diagnostic suite extended
+
+R83 added the IoU × SSIM gap. R84 adds pagination × IoU
+classification. Together they form a **3-cell × 5-class
+diagnostic matrix** spanning all three measurement axes:
+
+```
+                          Phase 3 (SSIM)
+                          high       low
+Phase 2  high   ┌──────────────────────────┐
+                │ both_pass    │ R83 gap   │ ← rendering residue
+         low    │ phase2_prio  │ deep gap  │ ← position drift
+                └──────────────────────────┘
+```
+
+Plus the Phase 1 axis classifies the FAIL set into
+{pure_pagination_bug, mixed, deep_cascade}. The empirical post-
+R82 distribution makes the attack surface concrete: 16 deep
+cascade + 20 Phase 2 + 1 R83-extreme = 37 docs needing dedicated
+work; 17 are clean across both Phase 1 and Phase 2 (Phase 3
+residue only); 0 are surgical pagination opportunities.
+
+Future rounds can re-run both tools after each ship to track
+class transitions (e.g., a phase2_priority doc moving to
+both_pass = Phase 2 win without breaking Phase 1).
+
 ### 19.58 Round 83 — IoU/SSIM gap diagnostic tool [coverage research] (33rd ship; new metric surface)
 
 #### 19.58.1 Pivot context
