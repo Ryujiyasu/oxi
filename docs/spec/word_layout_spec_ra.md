@@ -5782,9 +5782,117 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
-#### 19.43.7 Phase 2 closeout series — retrospective
+### 19.44 Round 69 — R-12 v3 pPrChange paragraph margin balloon [coverage] (19th ship; extends R67's run-level R-12 to paragraph level)
 
-Six rounds (R62-R68) in a row closed Phase 2 closeout follow-ups:
+#### 19.44.1 Pivot context
+
+R67 §19.42.6 listed pPrChange (paragraph-level) margin balloon as a
+non-blocking R-12 follow-up. R69 picks it up — same fixture pattern,
+same balloon emission infrastructure as R67, well-bounded scope.
+Phase 2 closeout #1 (header/footer balloon) is the only remaining
+follow-up and is architectural multi-week, so R69 keeps the
+fixture-additive momentum on the closeout series.
+
+#### 19.44.2 Implementation
+
+Four edits:
+
+1. **fixture_13_pPrChange_indent.docx**: single paragraph with
+   `<w:ind w:left="720"/>` (= 36pt) and a `<w:pPrChange>` whose
+   prior pPr is empty. Mirrors fixture_09's bold-toggle pattern but
+   on the paragraph-property axis.
+
+2. **describe_ppr_diff helper** (`mod.rs:617+`): companion to
+   `describe_rpr_diff`. Compares
+   `ppr_change.prior_paragraph_style` against the paragraph's
+   current style and emits "Indent Left: 36pt" / "Line Spacing: …"
+   / etc. v1 covers indent_left/right/first_line, line_spacing,
+   space_before/after — properties available on `ParagraphStyle`.
+   *Limitation*: `Paragraph.alignment` is a top-level field, not
+   inside `ParagraphStyle`; `pPrChange.prior_paragraph_style`
+   therefore can't capture alignment toggles. A future fixture
+   exercising `<w:jc>` change will need an IR-side `prior_alignment`
+   field.
+
+3. **emit_balloons_for_layout_page** (`mod.rs:315+`):
+   - `has_rpr_change_on_page` → `has_format_change_on_page`
+     (covers both `r.rpr_change` and `p.ppr_change`).
+   - The R-12 emission block extracts a `push_format_balloon`
+     closure to keep the per-balloon construction DRY.
+   - First emits paragraph-level pPrChange (one balloon per
+     paragraph), then loops runs for rPrChange — same
+     `para_first_xy` anchor for both.
+   - Synthetic cids: `pprchange:p<para_idx>:<change_id>` for
+     paragraph balloons, `rprchange:p<para_idx>:<change_id>` for
+     run balloons. Renderer treats the prefix as opaque.
+
+4. **fixture_13 layout test**
+   (`fixture_13_layout_emits_pprchange_margin_balloon`): asserts
+   exactly one `pprchange:`-prefixed balloon, body starts
+   `"Formatted:"` and contains `"Indent Left"`, author
+   `"Alice Reviewer"`, resolved=true, and zero `rprchange:`-
+   prefixed balloons (fixture_13 has no run-level changes).
+
+#### 19.44.3 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R69:  37 passed; 0 failed
+  Post-R69: 38 passed; 0 failed (+1 fixture_13 R-12 v2 test)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision docs):
+  Pre-R69:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R69: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs use ins/del only — no
+pPrChange or rPrChange — so R-12 v2 cannot regress baseline by
+construction.
+
+#### 19.44.4 Phase C [coverage] ship criterion
+
+- Behavioral coverage: 1 minimal repro fixture + 1 integration test
+  asserting parser + layout side end-to-end ✓
+- DRY: shared `push_format_balloon` closure between paragraph and
+  run paths; `has_format_change_on_page` predicate covers both ✓
+- Baseline IDENTICAL ✓
+- Extends R67 (R-12 v1) cleanly; R-12 row in PHASE_2_CLOSEOUT.md
+  updated to LANDED v3 ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R69 = SHIP. **19th SSIM-tracked ship**.
+
+#### 19.44.5 Open: alignment-toggle pPrChange
+
+`pPrChange.prior_paragraph_style` cannot represent an alignment
+change because Paragraph.alignment is a separate IR field. Fixing
+this requires a parallel `prior_alignment: Option<Alignment>` on
+`PropertyChange` (or on `Paragraph` directly — design call
+deferred). When a real-world doc surfaces an alignment-toggle
+pPrChange, the IR field + parser hook + describe_ppr_diff
+extension can land together as v3.5. fixture_13 chose indent
+specifically to avoid this gap for v1.
+
+#### 19.44.6 PHASE_2_CLOSEOUT.md follow-ups remaining (1)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✓ #2 R65 + R68 (Word ground-truth pixel diff, both halves)
+- ✓ #6 R66 (R-11 double-styling)
+- ✓ #5 R67 + R69 (R-12 margin balloon, run + paragraph levels)
+- ✗ #1 header/footer/footnote balloon emission (architectural —
+  per-region body-width tracking; multi-week scope)
+
+Sessions 45+46+47+48 cumulative: 69 rounds, 18 code ships + 1
+research ship = 19 ships, 5 reverts (R42/R43/R45/R54/R58), 3
+research-only (R55/R56/R68). Session 48 alone: 12 ships + 1
+revert = 92% ship rate, 12 of 13 attempts.
+
+#### 19.44.7 Phase 2 closeout series — retrospective (extended through R69)
+
+Seven rounds (R62-R69, with R68 as research-only) closed all but
+one Phase 2 closeout follow-up:
 
 ```
 R62  parser-side legacy cleanup     (item #7)  technical debt
@@ -5792,8 +5900,9 @@ R63  CJK revision fixture           (item #3)  fixture coverage
 R64  three-reviewer fixture_12      (item #4)  fixture coverage
 R65  slot-2 RGB correction          (item #2a) bug fix from pixel pass
 R66  R-11 double-styling            (item #6)  feature from pixel pass
-R67  R-12 margin balloon            (item #5)  feature
+R67  R-12 v1 margin balloon (run)   (item #5)  feature
 R68  comments-balloon ground truth  (item #2b) research
+R69  R-12 v2 margin balloon (para)  (item #5)  feature extension
 ```
 
 Two patterns emerged:
@@ -5814,7 +5923,7 @@ Two patterns emerged:
 
 Item #1 (header/footer balloon) is the last remaining follow-up.
 Its scope is architectural (per-region body-width tracking) so
-deferring is reasonable. R69+ has no obvious surgical opportunity
+deferring is reasonable. R70+ has no obvious surgical opportunity
 in this branch — recommend pivoting back to either Phase 1 cascade
 work, Phase 2 element-IoU baseline, or another Phase C feature.
 
