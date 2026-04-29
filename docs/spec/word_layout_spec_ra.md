@@ -5782,6 +5782,105 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.60 Round 85 — Ruby default_hps_raise hps=base extreme [coverage] (35th ship; closes R75 §19.50.5 follow-up)
+
+#### 19.60.1 Pivot context
+
+R74-R75 closed two Ruby gaps in sequence (V13 generalised line-box
+ascent + hps=base/2 default-raise). R75 §19.50.5 listed the
+hps=base extreme as the remaining pattern from V13's grid
+("Default hpsRaise for `hps ≠ base/2` cases (e.g. `hps = base`
+extreme): V13 derived `default_raise ≈ base + 0.5pt` for
+hps=base. Currently falls back to 9.0pt").
+
+R85 wires the second branch. Same scope as R75 (single helper +
+unit test + Phase 1 verify), now with the full V13 grid covered.
+
+#### 19.60.2 Implementation
+
+`default_hps_raise_pt(base_pt, hps_pt)` gains a third dispatch
+arm:
+
+```rust
+let hps_is_half_base = (hps_pt - base_pt / 2.0).abs() < 0.5;
+let hps_is_full_base = (hps_pt - base_pt).abs() < 0.5;
+if hps_is_half_base {
+    (base_pt - 1.0).max(0.0)        // R75
+} else if hps_is_full_base {
+    base_pt + 0.5                    // R85
+} else {
+    DEFAULT_HPS_RAISE_PT             // 10.5pt anchor fallback
+}
+```
+
+10.5pt special-case at the top still preserves the V6/round-8
+invariant. Both R75 and R85 rules apply only when base ≠ 10.5pt.
+
+#### 19.60.3 V13 grid validation
+
+| base_pt | hps_pt | V13 measured | base + 0.5 |  Δ   |
+|--------:|-------:|-------------:|-----------:|----:|
+| 9.0     | 9.0    | 9.46         | 9.5        | +0.04 |
+| 11.0    | 11.0   | 11.43        | 11.5       | +0.07 |
+| 12.0    | 12.0   | 12.29        | 12.5       | +0.21 |
+| 14.0    | 14.0   | 14.50        | 14.5       | +0.00 |
+
+All 4 cells within ±0.21pt of the rule — even tighter than R75's
+hps=base/2 grid (max |Δ| = 0.45pt there). The hps=base case is
+empirically more linear in `base + 0.5`.
+
+New unit test `ruby_default_raise_v13_grid_hps_equals_base`:
+- helper returns exactly `base + 0.5` for each of 4 V13 grid cells
+- ruby_expansion_pt with raise=None reproduces the formula
+  predicted value within 0.01pt
+- predicted matches V13 measured within 0.5pt §18.9 (c) tolerance
+
+#### 19.60.4 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::ruby::
+  Pre-R85:  14 passed; 0 failed
+  Post-R85: 15 passed; 0 failed (+1 R85 V13 hps=base grid test)
+
+cargo test --lib -p oxidocs-core
+  Pre-R85:  129 passed; 0 failed
+  Post-R85: 130 passed; 0 failed
+
+cargo test --test comments_fixtures -p oxidocs-core
+  Post-R85: 40 passed; 0 failed (R-12 untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R85:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R85: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per spec §18.7, 0/177 baseline docs use `<w:ruby>`; the new
+hps=base branch cannot regress baseline by construction.
+
+#### 19.60.5 Phase C [coverage] ship criterion
+
+- COM-confirmed (V13 grid hps=base, 4 cells, max |Δ|=0.21pt) ✓
+- Implementation matches §18.9 (c) extension ✓
+- 15 ruby tests pass; R74/R75 invariants preserved ✓
+- Baseline IDENTICAL ✓
+- Closes R75 §19.50.5 hps=base follow-up ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R85 = SHIP. **35th SSIM-tracked ship**.
+
+#### 19.60.6 Open follow-ups (Ruby track, narrowed further)
+
+- Default hpsRaise for `hps ∉ {base/2, base}`: e.g. hps = base/3
+  (small ruby) or hps > base (over-large). V13 grid didn't cover
+  these; falls back to 9.0pt. Implement when fixture surfaces
+  one.
+- **Non-MS-Mincho fonts** (V14/V15 round 11/12 measurements):
+  font-intrinsic ascent ratio via TTF `OS/2.usWinAscent /
+  head.unitsPerEm`. Tiered formula in §18.7.1; multi-week scope.
+- **`ruby_w > base_w` precise per-Run atomic wrap**: R8 round 7.7
+  conservative ship still in effect; defer until a fixture
+  surfaces a real-world cost.
+
 ### 19.59 Round 84 — Pagination × IoU classification tool [coverage research] (34th ship; null finding + Phase 2 priority surface)
 
 #### 19.59.1 Pivot context
