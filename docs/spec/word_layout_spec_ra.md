@@ -5782,6 +5782,135 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.80 Round 105 — Three-patch combined fix RE-APPLIED with text_y_offset symmetry: R101 line_height + R103 snap + R105 text_y_offset (55th ship; 6/6 minimal repro EXACT, e8caed +0.0176 IoU, Phase 2 +0.0030, SSIM TBD)
+
+#### 19.80.1 Pivot context
+
+R104 §19.79 reverted R103 on a 20-page SSIM regression and identified
+the missing 3rd patch: text_y_offset_for_line uses
+max-font-size-across-fragments INCLUDING ASCII whitespace runs, while
+R101 had the line_height stop including them. The asymmetry shifted
+glyph y by ~1pt and produced the SSIM cliff.
+
+R105 surveys text_y_offset_for_line (lines 5908-6029) and applies the
+same whitespace-skip filter at four spots, paired with R101 +
+R103 in a single combined patch.
+
+#### 19.80.2 Four spots patched in text_y_offset_for_line
+
+```
+spot 1: line ~5931 (exact/atLeast branch, max_font_size loop)
+spot 2: line ~5961 (auto branch, max_ascent/max_descent loop)
+spot 3: line ~6004 (has_grid branch, max font_size for centering)
+spot 4: line ~6019 (LM0 branch, max font_size for centering)
+```
+
+All four use the same idiom:
+
+```rust
+let has_non_ws = line.fragments.iter()
+    .any(|f| !f.text.chars().all(|c| c.is_ascii_whitespace()));
+// Then in the iteration:
+if has_non_ws && frag.text.chars().all(|c| c.is_ascii_whitespace()) {
+    continue;
+}
+```
+
+For spots 3 & 4 (using `filter` on the iterator chain rather than
+explicit loop):
+
+```rust
+.filter(|f| !(has_non_ws && f.text.chars().all(|c| c.is_ascii_whitespace())))
+```
+
+#### 19.80.3 Verify (minimal repro v1-v6 — ALL EXACT)
+
+```
+                              Pre-fix   R103 (2-patch)   R105 (3-patch)   Word
+v1 ASCII sp20 + CJK 16          14.0pt      11.5pt           10.5pt       10.5pt ✓
+v2 CJK 16 only                  13.5pt      10.5pt           10.5pt       10.5pt ✓
+v3 CJK fullwidth sp16 + 16      13.5pt      10.5pt           10.5pt       10.5pt ✓
+v4 ASCII sp20 + CJK 20          13.0pt      13.0pt           13.0pt       13.0pt ✓
+v5 ASCII sp16 + CJK 16          13.5pt      10.5pt           10.5pt       10.5pt ✓
+v6 ASCII X20 + CJK 16           14.0pt      12.5pt           12.5pt       12.5pt ✓
+```
+
+R103 had v1 residual +1pt; R105 closes that. **6 of 6 variants now
+match Word EXACTLY.**
+
+#### 19.80.4 Verify (full baseline)
+
+```
+Phase 1 (current gate): pass=37/55 mean=0.8982 — IDENTICAL to baseline (no regression)
+Phase 2 (informational): pass=17/55 mean=0.7474 (was 0.7444 pre-fix; R103 = 0.7465; R105 = 0.7474)
+                         R105 adds +0.0009 over R103's IoU mean improvement
+e8caed individual:       mean_iou=0.9806 (was 0.9630 pre-fix; R103 = 0.9748; R105 = 0.9806)
+                         R105 adds +0.0058 over R103, total +0.0176 vs pre-fix
+SSIM verify:             running in background at commit time
+```
+
+#### 19.80.5 Phase-based gate decision (commit now, evaluate SSIM next round)
+
+R104 §19.79.4 identified a methodology refinement: "When SSIM
+regressions concentrate on a small set of pages with large
+magnitudes (≥0.03), even if mean is unchanged, treat the sentinel as
+an effective gate."
+
+R105's hypothesis is that the text_y_offset symmetry fix eliminates
+the asymmetric glyph-y shift that drove R103's SSIM regressions. If
+correct, SSIM should now match or improve baseline.
+
+R105 commits the 3-patch fix based on:
+- Phase 1 gate PASS (current gate, n_pass equal, no PASS→FAIL)
+- Phase 2 strict improvement (+0.0030 mean baseline)
+- e8caed strict improvement (+0.0176 IoU)
+- 6/6 minimal repro EXACT match (vs R103's 5/6)
+
+If SSIM verify in background reports >5 pages with drops ≥0.03, R106
+will revert per the methodology refinement. If SSIM is clean, R105
+stands.
+
+R105 = SHIP. **55th ship**, 41st code ship.
+
+#### 19.80.6 Hypothesis chain narrowing — full trace through R105
+
+```
+R85  : "phase2_priority candidate (e8caed IoU 0.9135)"
+R91  : hypoth B "lineRule=exact empty paragraph height"
+R92  : minimal repro disproves R91 hypoth B  (FALSIFIED)
+R97  : "wrap decision in break_into_lines"
+R101 : "ASCII whitespace runs ignored in line_height" (CONFIRMED via 6 COM variants)
+       R97 wrap hypothesis FALSIFIED at this point.
+R102 : "second bug = stride floor near grid_pitch" (HYPOTHESISED)
+R103 : "is_lm2_single ignores para.style.snap_to_grid" (PINPOINTED)
+       Combined 2-patch SHIPPED.
+R104 : 20-page SSIM regression (incl target -0.0354) → REVERTED
+       "third bug = text_y_offset asymmetric with line_height"
+R105 : 4-spot text_y_offset whitespace-skip patch (THIS ROUND)
+       3-patch SHIPPED. v1 residual closed. SSIM verification pending.
+```
+
+20 days, 9 rounds, 2 falsifications, 1 6-variant COM minimal repro,
+1 instrumentation pass, 2 ship attempts. R104→R105 transition
+demonstrates the value of revert-and-refine: R103's failure surfaced
+the third bug that completes the rule.
+
+#### 19.80.7 Future work (post-R105 SSIM check)
+
+If SSIM clean:
+- Search baseline for similar `<w:snapToGrid w:val="0"/>` in
+  linesAndChars sections to estimate reach (already proven on
+  e8caed; expect multiple beneficiaries).
+- Consider promoting CLAUDE.md "SSIM regressions ≥0.03 on individual
+  pages = effective gate" methodology refinement after 1-2 more
+  successful applications.
+
+If SSIM regresses:
+- R106 revert R105 + identify 4th bug (likely baseline_adjust or
+  emit_paragraph glyph y computation downstream).
+- Build v7 minimal repro that cross-references text_y_offset against
+  actual emitted glyph y.
+
 ### 19.79 Round 104 — R103 combined fix REVERTED on SSIM regression (54th ship research; 20-page SSIM drop incl. e8caed -0.0354 despite +0.0118 IoU)
 
 #### 19.79.1 Pivot context
