@@ -5540,6 +5540,134 @@ Sessions 45+46+47+48 cumulative: 66 rounds, 16 SSIM-tracked ships
 5 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
 48 alone: 9 ships + 1 revert = 90% ship rate, 9 of 10 attempts.
 
+### 19.42 Round 67 — R-12 rPrChange margin balloon [coverage] (17th ship; closes Phase 2 closeout #5)
+
+#### 19.42.1 Pivot context
+
+R66 closed R-11 double-styling (#6). R-12 was the next narrow-scope
+follow-up — formatting-change runs visible inline since v1, but the
+right-margin "Formatted: …" balloon Word draws was missing.
+PHASE_2_CLOSEOUT.md row R-12 marked MINIMAL ("Margin balloon for
+the formatting-change annotation depends on R-05 infrastructure and
+is the next refinement").
+
+#### 19.42.2 Measurement
+
+Pixel-sampled fixture_09's already-rendered PNG (R65 leftover):
+
+```
+Right-margin balloon column: x ≥ 835px (≈ 401pt) — matches the
+  resolved-balloon left edge: page_w − 4pt − 190.1pt = 401pt.
+Balloon top: y = 328 (= 157.4pt at 150 DPI) — Word's standard
+  balloon-top inset.
+Balloon content: y = 330..352 dense ink (≈ 158..169pt), one body
+  line "Formatted: Bold" inside the balloon strip.
+Body text below balloon: y = 354 onward (Word reflows the body
+  paragraph below the balloon header).
+```
+
+Word allocates the *narrow* balloon geometry (190.1pt wide) for
+"Formatted" annotations — same width R-09 uses for resolved
+comments. Background tint approx `#F1F2F1` (very light grey).
+
+#### 19.42.3 Implementation
+
+Five edits:
+
+1. **describe_rpr_diff helper** (`mod.rs:617-668`): compares
+   `prior_run_style` against the run's current style and emits a
+   comma-separated list of toggled props. v1 covers bold, italic,
+   underline, strikethrough, color, font_size — enough for
+   fixture_09 (bold toggle) and the most-common Word "Formatted"
+   strings. Falls back to `"Style"` if the diff is empty.
+
+2. **emit_balloons_for_layout_page** (`mod.rs:315`): added
+   `show_rpr_change_balloons: bool` parameter. Early-return now
+   permits passing through when the page carries any `rpr_change`
+   runs. After the existing comment-anchor loop, walks paragraphs
+   for runs with `rpr_change.is_some()`, anchors at the para's
+   first-rendered (x, y), and pushes a `PendingBalloon` with
+   `resolved=true` (narrow geometry mirrors Word) and body
+   `"Formatted: <diff>"`. Synthetic `cid =
+   "rprchange:p<para_idx>:<change_id>"` keeps R-12 entries
+   distinguishable from comment balloons while routing through the
+   shared `LayoutContent::Balloon` variant.
+
+3. **LayoutEngine::layout call site** (`mod.rs:1222`): drops the
+   `comments.is_empty()` guard (the function's internal early-
+   return now covers the no-balloon case). Computes
+   `show_rpr_change_balloons = matches!(self.show_revisions,
+   ShowRevisions::All)` and passes it through, so R-12 stays
+   off under Simple/Original/Final views.
+
+4. **No GDI renderer change**: R-12 reuses the existing `Balloon`
+   variant + connector pipeline. The `comment_id` prefix is
+   opaque to the renderer.
+
+5. **fixture_09 layout test**
+   (`fixture_09_layout_emits_rprchange_margin_balloon`): asserts
+   exactly one balloon with `comment_id` starting `"rprchange:"`,
+   body starting `"Formatted:"` and containing `"Bold"`, author
+   `"Alice Reviewer"`, resolved=true.
+
+#### 19.42.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R67:  36 passed; 0 failed
+  Post-R67: 37 passed; 0 failed (+1 fixture_09 R-12 test)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision docs):
+  Pre-R67:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R67: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs use `<w:ins>`/`<w:del>` only;
+none have `<w:rPrChange>`, so R-12 doesn't fire on baseline by
+construction.
+
+#### 19.42.5 Phase C [coverage] ship criterion
+
+- Word rendering measured (PNG pixel sample of fixture_09) ✓
+- Balloon emission, gating, and stacking unified with R-05 ✓
+- Description string covers fixture_09's case (Bold) + 5 more
+  common props ✓
+- Baseline IDENTICAL ✓
+- Closes PHASE_2_CLOSEOUT.md item #5 / row R-12 PARTIAL → LANDED ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R67 = SHIP. **17th SSIM-tracked ship**.
+
+#### 19.42.6 Open follow-ups for R-12 (not blocking ship)
+
+- Balloon background tint: pixel pass shows ~`#F1F2F1` (light
+  grey), Oxi currently emits the slot-0 resolved tint
+  `#F1EDEC`. Visually nearly identical at small sizes; flip if
+  a future fixture surfaces a perceptible difference.
+- Description coverage: v1 set is 6 properties. Extend
+  `describe_rpr_diff` per fixture as new rPrChange properties
+  surface (font_family, character_spacing, vertical_align, etc.).
+- pPrChange (paragraph-level) currently has no margin balloon. R-12
+  v2 covers run-level only; extend to paragraph level when a
+  fixture exercises it.
+
+#### 19.42.7 PHASE_2_CLOSEOUT.md follow-ups remaining (2)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✓ #2 R65 (Word ground-truth pixel diff — revisions half: slot 2)
+- ✓ #6 R66 (R-11 double-styling)
+- ✓ #5 R67 (R-12 margin balloon)
+- ✗ #1 header/footer/footnote balloon emission
+- ✗ #2 (comments-balloon half remaining: render fixture_01-04 in
+  Word and pixel-diff against Oxi GDI for tuning targets)
+
+Sessions 45+46+47+48 cumulative: 67 rounds, 17 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62/R63/R64/R65/R66/R67),
+5 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
+48 alone: 10 ships + 1 revert = 91% ship rate, 10 of 11 attempts.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
