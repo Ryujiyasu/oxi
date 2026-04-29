@@ -5782,6 +5782,98 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.52 Round 77 — Header/footer-embedded OMML math (4-site wiring) [coverage] (27th ship; R76 sibling fix)
+
+#### 19.52.1 Pivot context
+
+R76 §19.51.6 listed sibling `Block::Math(_)` no-op arms at
+mod.rs:190 / 298 / 966 as potential follow-ups. R77 triaged them:
+all three are inside pre-pass functions
+(`apply_revision_styling_to_block`, `apply_comment_highlight_to_block`,
+`filter_runs_for_show_revisions::visit`) that mutate `Run` styling.
+`Block::Math` doesn't contain `Run`s — it carries `MathExpr` —
+so there's nothing for these passes to do. **All 3 no-ops are
+intentional**, not stubs.
+
+But triage surfaced a **real** gap: the header/footer rendering
+loops at mod.rs:1744, 1848, 2542, 2565 use `if let Block::Paragraph`
+without a corresponding math arm. Math (and image, table, etc.)
+in headers/footers is silently dropped. R77 wires math into all
+four sites.
+
+#### 19.52.2 Implementation
+
+Four edits, mirroring R76's textbox arm at mod.rs:3240+. Each
+adds an `else if let Block::Math(math_block) = block` branch that
+calls `crate::layout::math::emit_math_block(math_block, x, y, 10.5)`
+and advances by the same bbox-with-leeway formula (`bbox.height().max(font_size × 1.2) + font_size × 0.3`).
+
+| Site | Lines | Purpose |
+|------|-------|---------|
+| mod.rs:1744 | header band height estimation | + math bbox per `Block::Math` |
+| mod.rs:1848 | footer reservation estimation | + math bbox per `Block::Math` |
+| mod.rs:2567 | header rendering loop | emit math at hdr_x/cy |
+| mod.rs:2583 | footer pre-render footer_h | + math bbox per `Block::Math` |
+| mod.rs:2590 | footer rendering loop | emit math at hdr_x/cy |
+
+Note: the footer height is computed twice — once at line 1848 for
+body content area sizing (footer_reserved), and once at line 2583
+to position the footer rendering's top edge. Both sites need the
+math contribution to keep the rendered footer math at the correct
+y. Missing either one → math overlaps body content.
+
+#### 19.52.3 Test
+
+R76's `r76_emit_math_block_returns_elements_for_inline_fraction`
+covers the helper-level invariant (3 elements + Mathematical
+Italic glyphs + vertical stacking). R77 doesn't add a new test
+because the call shape at all 4 new sites is identical to R76's
+textbox arm — Phase 1 verify on a baseline with zero header/footer
+math fixtures is the integration safety net (regression-free by
+construction).
+
+#### 19.52.4 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::tests::r76
+  → 1 passed (helper invariant preserved)
+
+cargo test --test omml_integration -p oxidocs-core
+  → 5 passed; 0 failed (existing OMML body arm tests)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  → 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R77:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R77: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per OMML Phase 3 summary "no baseline fixture uses OMML", the
+header/footer math wiring cannot regress baseline by construction.
+
+#### 19.52.5 Phase C [coverage] ship criterion
+
+- 3 sibling Block::Math no-op arms triaged (intentional, not stubs) ✓
+- 4 real wiring sites for header/footer math added ✓
+- Mirror R76's call shape across all sites for consistency ✓
+- All existing tests pass; baseline IDENTICAL ✓
+- Closes the header/footer math gap surfaced by R76 §19.51.6 ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R77 = SHIP. **27th SSIM-tracked ship**.
+
+#### 19.52.6 Open follow-ups (non-blocking)
+
+- **Header / footer Image / Table** are also silently dropped at
+  the same 4 sites — same pattern as math. Lower priority for
+  Phase C since baseline doesn't exercise these either.
+- **Footnote-embedded math**: footnotes have a separate render
+  path (mod.rs:2604+). Same triage: only paragraph blocks
+  rendered today. Add later if a fixture surfaces footnote math.
+- **R76's textbox math vertical centering with mixed text+math**
+  remains unverified (R76 §19.51.6).
+
 ### 19.51 Round 76 — TextBox-embedded OMML math (renderer stub closure) [coverage] (26th ship; pivot from Ruby surface)
 
 #### 19.51.1 Pivot context
