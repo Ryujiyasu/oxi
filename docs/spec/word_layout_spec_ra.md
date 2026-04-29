@@ -5782,6 +5782,175 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.76 Round 101 — e8caed wp34 line-height: ASCII-whitespace-run rule CONFIRMED via COM, standalone implementation REVERTED [coverage research] (51st ship; R97 follow-up + R97 hypothesis falsified)
+
+#### 19.76.1 Pivot context
+
+R97 §19.72 confirmed e8caed Para X→Y +3pt drift, root-cause-localised
+to "wrap decision in `break_into_lines` for hanging-indent CJK
+paragraphs". R97 was characterised as "research-only — wrap decision
+is cascade-wall territory".
+
+R101 set out to implement the R97-localised fix. First step was to
+re-measure wp34 directly via Word DML data + Oxi `cargo run --example
+layout_json`. That measurement **falsified R97's hypothesis**:
+
+- R97 indexed paragraphs by Oxi's per-page paragraph counter, so its
+  "Para 34/35/36" referred to wp40/41/42 in the IoU diff (Word COM
+  numbering). At wp40-43 both Word and Oxi render at 12pt step (h=12,
+  iou=1.0); the +3pt cumulative drift was already accumulated *before*
+  these paragraphs.
+- The actual culprit is **wp34 height**: Word reports wh=10.5pt, Oxi
+  computes oh=14.95pt (dh=+4.45pt). Once that single paragraph
+  introduces +4.45pt of drift, all subsequent matched paragraphs
+  inherit dy=+3.0pt.
+- wp34 = the "備考" heading paragraph, not the long wrapped sentence
+  (wp35, 77 chars, h=24pt = 2 wrapped lines in Word). R97 thought wp35
+  was the wrap victim; in fact wp35 wraps identically in Word and Oxi
+  (Oxi assigns 24pt vertical region to it, just no text-IoU match).
+
+So R97's "wrap decision" hypothesis is **falsified**. The actual rule
+governs `line_height_for_line_inner` mixed-run height computation, not
+`break_into_lines` wrap decision.
+
+#### 19.76.2 wp34 OOXML structure
+
+```xml
+<w:p w14:paraId="592A02EF" ...>
+  <w:pPr>
+    <w:snapToGrid w:val="0"/>                       ← grid snap OFF
+    <w:spacing w:beforeLines="50" w:before="136"/>  ← no line= attr (auto)
+    <w:ind w:left="520" w:hangingChars="260" w:hanging="520"/>
+    <w:rPr><w:sz w:val="16"/><w:szCs w:val="20"/></w:rPr>
+  </w:pPr>
+  <w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t> </w:t></w:r>     ← ASCII sp sz=20 (10pt)
+  <w:r><w:rPr><w:rFonts w:hint="eastAsia"/><w:sz w:val="16"/></w:rPr>
+    <w:t>備考</w:t></w:r>                                       ← CJK sz=16 (8pt)
+</w:p>
+```
+
+Two-run paragraph: leading ASCII single-space at sz=20 (= 10pt), then
+2-character CJK heading "備考" at sz=16 (= 8pt). snapToGrid val=0 +
+no `line` attribute → auto line height + no grid snap.
+
+#### 19.76.3 Minimal-repro variants (COM-measured)
+
+`tools/fixtures/wp34_line_height_repro/` contains 6 variants built via
+`tools/metrics/measure_wp34_line_height_repro.py` (combined builder +
+COM measurement). Each fixture has 3 paragraphs (anchor "ア" + test +
+anchor "イ"); stride P2→P3 measures the test paragraph's effective
+height.
+
+| variant | test paragraph runs | stride P2→P3 |
+| :--- | :--- | :--- |
+| v1 | ASCII sp sz=20 + CJK 備考 sz=16 | **10.5pt** ← matches wp34 Word value |
+| v2 | CJK 備考 sz=16 only | 10.5pt |
+| v3 | CJK fullwidth sp sz=16 + CJK 備考 sz=16 | 10.5pt |
+| v4 | ASCII sp sz=20 + CJK 備考 sz=20 | 13.0pt |
+| v5 | ASCII sp sz=16 + CJK 備考 sz=16 | 10.5pt |
+| v6 | ASCII letter X sz=20 + CJK 備考 sz=16 | **12.5pt** |
+
+**Conclusion**: v1 == v2 (both 10.5pt) proves the ASCII space at sz=20
+contributes **0** to line height. v6 (12.5pt) proves a non-whitespace
+ASCII letter X at sz=20 DOES contribute (Century 10pt natural height
+≈ 12.5pt). v3/v5 confirm the rule applies to ASCII whitespace
+specifically, not all leading runs.
+
+**SPEC RULE (CONFIRMED via 6-variant COM minimal repro)**: Word's
+line-height-for-line algorithm ignores runs whose text is entirely
+ASCII whitespace, when at least one non-whitespace run is present.
+
+#### 19.76.4 Standalone implementation attempt + revert
+
+Proof-of-concept patch in `line_height_for_line_inner` (and the LM0
+parallel path):
+
+```rust
+let has_non_ws = line.fragments.iter()
+    .any(|f| !f.text.chars().all(|c| c.is_ascii_whitespace()));
+for frag in &line.fragments {
+    if has_non_ws && frag.text.chars().all(|c| c.is_ascii_whitespace()) {
+        continue;
+    }
+    // ... max ascent/descent calc unchanged ...
+}
+```
+
+Result on e8caed wp34:
+- wp34 line_height: 13.0pt → **10.5pt** (matches Word ✓)
+- wp34 paragraph TOP y: 575.55 → 574.55 (-1.0pt — text-y-offset shift
+  due to smaller line box)
+- wp35 paragraph TOP y: **unchanged at 590.5pt**
+- wp34 effective box height (top of wp34 → top of wp35): 14.95 →
+  **15.95pt** (+1.0pt — REGRESSION)
+
+Phase 2 element IoU on e8caed:
+- Pre-fix: mean_iou = 0.9630, wp34 iou = 0.7023
+- Post-fix: mean_iou = 0.9586, wp34 iou = 0.6583
+- **Δ mean_iou = -0.0044 → Phase 2 gate FAIL**
+
+Reverted at commit head; spec rule retained as confirmed but
+unimplemented.
+
+#### 19.76.5 Why standalone fix regressed
+
+Oxi places wp35 at y=590.5 by a **separate** code path (likely grid
+snap / cumulative twip raster) that does not depend on wp34's actual
+rendered line_height. So when wp34's line_height shrinks 13→10.5,
+wp35's start position does not shift to compensate — the slack space
+between wp34 and wp35 simply grows.
+
+Word's behaviour: stride wp34→wp35 = 10.5pt = wp34 line height
+exactly (no slack). Oxi pre-fix: stride = 14.95pt (line_height 13 +
+slack 1.95). Oxi post-fix: stride = 15.95pt (line_height 10.5 + slack
+5.45). The "slack" is a separate bug independent of line_height.
+
+**Two-bug coupling**: wp34's bug is the mixed-size run rule (this
+round confirms via COM). wp35's bug is the paragraph-start
+y-positioning rule (likely cumulative twip raster snapping when
+`snapToGrid val=0` is set on the paragraph but section has docGrid).
+A correct fix would need both, in the same commit, otherwise either
+half regresses Phase 2.
+
+#### 19.76.6 Phase C [coverage research] ship criterion
+
+- R97 hypothesis "wrap decision in break_into_lines" FALSIFIED via
+  direct measurement ✓
+- New rule "ASCII whitespace runs ignored in line-height" CONFIRMED
+  across 6-variant COM minimal repro (v1==v2 + v6 disambiguator) ✓
+- Standalone implementation regressed Phase 2 IoU on target doc ✓
+  (revert documented)
+- Two-bug coupling identified (line_height + paragraph-stride slack)
+  ✓
+- Minimal-repro fixtures + measurement script saved as persistent
+  test assets (`tools/fixtures/wp34_line_height_repro/`,
+  `tools/metrics/measure_wp34_line_height_repro.py`) ✓
+- Tagged `[coverage research]` per CLAUDE.md ✓
+
+R101 = SHIP (research-only). **51st SSIM-tracked ship**, 13th
+research-only.
+
+#### 19.76.7 Future-implementer brief
+
+A correct fix for e8caed wp34 needs **both halves in a single commit**:
+
+1. **line_height_for_line_inner**: skip whitespace-only ASCII frags
+   in the max ascent/descent loop (R101 patch above + LM0 parallel).
+   v1-v6 minimal repro must all pass after the change.
+2. **Paragraph-stride slack**: locate the wp35-y-positioning code
+   that holds wp35 at 590.5 regardless of wp34 height. Likely
+   suspect: cumulative-twip raster + grid-snap interaction when para
+   has `snapToGrid val=0` but section docGrid is set. wp35 should
+   start at wp34_top + wp34_line_height (no slack).
+
+After both halves: e8caed Phase 2 mean_iou should improve from 0.963
+toward 1.0 for paragraphs in the wp34-vicinity region. Other docs
+need full Phase 2 baseline check (any doc with leading-ASCII-space-
+plus-CJK heading would benefit).
+
+The 6 minimal-repro fixtures act as regression sentinels for the
+combined fix.
+
 ### 19.73 Round 98 — describe_rpr_diff outline + emboss + imprint (NEW non-R72 axes) [coverage] (48th ship; R87 §19.62.6 follow-up)
 
 #### 19.73.1 Pivot context
