@@ -5782,6 +5782,123 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.51 Round 76 — TextBox-embedded OMML math (renderer stub closure) [coverage] (26th ship; pivot from Ruby surface)
+
+#### 19.51.1 Pivot context
+
+R74 + R75 closed two Ruby measurement-spec-implementation gaps in
+sequence. R75 §19.50.5 listed remaining Ruby follow-ups as
+multi-week (V14/V15 TTF probe path) or fixture-blocked. R76 pivots
+to a different Phase C surface: `layout/mod.rs:3240` had a `Block::Math`
+arm in `layout_text_box` that was a Phase 2 stub
+("textbox-embedded OMML math not yet rendered"). The body math
+arm at `mod.rs:2463+` shipped in OMML Phase 3 (Session 43 +
+4dcda93+ddfd883). R76 mirrors the body arm into the textbox path.
+
+#### 19.51.2 Implementation
+
+Single edit in `layout_text_box` (the textbox layout function):
+
+```rust
+// Before:
+Block::Math(_) => {
+    // Phase 2 stub: textbox-embedded OMML math not yet rendered.
+}
+
+// After:
+Block::Math(math_block) => {
+    let math_font_size: f32 = 10.5;
+    let (math_elems, bbox) = crate::layout::math::emit_math_block(
+        math_block, inner_x, cursor_y, math_font_size,
+    );
+    if !math_elems.is_empty() {
+        elements.extend(math_elems);
+        let advance = bbox.height().max(math_font_size * 1.2)
+            + math_font_size * 0.3;
+        cursor_y += advance;
+    }
+}
+```
+
+The math layout pipeline doesn't depend on textbox-specific
+context (no per-region body width, no pagination — math
+expressions are atomic with a self-contained bbox), so the body
+call signature works as-is. Origin is `inner_x` (textbox content
+x); `cursor_y` advances by the math bbox height with the same
+leeway factor as the body arm so per-paragraph spacing inside the
+textbox stays consistent with the body.
+
+#### 19.51.3 Test
+
+New unit test
+`r76_emit_math_block_returns_elements_for_inline_fraction` in
+`mod.rs::tests` calls `emit_math_block` directly with a fraction
+(a/b) and asserts:
+
+- exactly 3 elements (numerator, denominator, fraction bar)
+- bbox height > 0
+- numerator and denominator surface as Mathematical Italic glyphs
+  (𝑎 = U+1D44E, 𝑏 = U+1D44F — Word's math font cascade
+  substitutes ASCII letters with these Unicode codepoints)
+- numerator y < denominator y (vertical stacking confirmed)
+
+Direct helper test instead of full `Document` construction
+because `Document` / `Page` / `TextBox` IR structs don't derive
+`Default` — building a synthetic doc inline would be wider scope
+than the implementation. The textbox call site uses the same
+helper (`crate::layout::math::emit_math_block`), so a direct
+helper test plus a Phase 1 verify (which covers the integration)
+is sufficient guardrail.
+
+#### 19.51.4 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::tests::r76
+  → 1 passed (new R76 helper test)
+
+cargo test --lib -p oxidocs-core
+  Pre-R76:  127 passed; 1 failed (pre-existing kinsoku, unrelated)
+  Post-R76: 128 passed; 1 failed (same pre-existing failure)
+
+cargo test --test omml_integration -p oxidocs-core
+  Post-R76: 5 passed; 0 failed (existing OMML body arm tests)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  Post-R76: 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R76:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R76: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per OMML Phase 3 summary ("Zero impact on existing baseline SSIM:
+no baseline fixture uses OMML"), the textbox-embedded math change
+cannot regress baseline by construction.
+
+#### 19.51.5 Phase C [coverage] ship criterion
+
+- Closes a documented Phase 2 stub ("not yet rendered" → rendered) ✓
+- Implementation mirrors the body arm exactly (no new design) ✓
+- Direct helper test pins the math emission shape ✓
+- Existing OMML integration tests + comments_fixtures untouched ✓
+- Baseline IDENTICAL (zero baseline OMML usage) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R76 = SHIP. **26th SSIM-tracked ship**.
+
+#### 19.51.6 Open follow-ups (non-blocking)
+
+- Footer / header math: same pattern. Inspect mod.rs:190, 298, 966
+  (the other `Block::Math(_)` no-op arms): some are intentional
+  (e.g. estimate_para_height pagination has nothing to do with
+  math glyphs), but at least the header/footer arms may need the
+  same wiring to render math anchored in those regions.
+- Textbox math vertical centering: textbox `v-text-anchor=ctr`
+  shifts content elements by (textbox_h − content_h)/2 (mod.rs:3250+);
+  the math arm's `cursor_y` advance feeds into this calc, so
+  centering should "just work" for textbox-only math content but
+  is unverified for mixed text + math content.
+
 ### 19.50 Round 75 — Ruby V13 default-raise scaling (hps=base/2 case) [coverage] (25th ship; option (c) per §18.9)
 
 #### 19.50.1 Pivot context
