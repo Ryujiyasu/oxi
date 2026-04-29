@@ -5782,6 +5782,105 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.48 Round 73 — revisions.rs survivor-strip dead-code cleanup [coverage] (23rd ship; R62 follow-up)
+
+#### 19.48.1 Pivot context
+
+R62 (round 62) closed PHASE_2_CLOSEOUT.md follow-up #7 by removing
+the parser-side `style.underline = true` + `FF0000` mutation that
+was being applied at parse time on `<w:ins>` / `<w:del>` runs.
+After R62, the parser stores `tracked_change` only and styling
+flows from R-01's pre-pass (using author-palette colors).
+
+R73 closes the matching cleanup in `revisions::handle_run`: the
+"strip parser's pre-applied tracked-change styling" block (lines
+122-133 of `revisions.rs`) was unreachable code after R62 because
+no survivor run ever carried the FF0000 + underline/strikethrough
+combo. Worse, the strip was *over-eager* — it would also clear
+*user-applied* underline + FF0000 from the rPr, which is wrong
+for `accept_revision` / `reject_revision` semantics: Word's
+"Accept" preserves any intrinsic formatting the author set on the
+run.
+
+#### 19.48.2 Implementation
+
+Single edit in `revisions.rs::handle_run`:
+
+```rust
+// Before (R62-era):
+let kind = tc.change_type.clone();
+run.tracked_change = None;
+if matches!(kind.as_str(), "insert" | "moveTo") {
+    run.style.underline = false;
+    run.style.underline_style = None;
+    if run.style.color.as_deref() == Some("FF0000") {
+        run.style.color = None;
+    }
+} else if matches!(kind.as_str(), "delete" | "moveFrom") {
+    run.style.strikethrough = false;
+    if run.style.color.as_deref() == Some("FF0000") {
+        run.style.color = None;
+    }
+}
+true
+
+// After (R73):
+run.tracked_change = None;
+true
+```
+
+~14 lines removed.
+
+#### 19.48.3 Behavioural identity
+
+S-03 tests verify the surviving runs' *text*, not their style:
+
+- `s03_accept_all_drops_deletions_and_clears_tracked_changes`
+  asserts `tracked_change.is_none()` post-call and that the
+  joined text matches expectations.
+- `s03_reject_all_drops_insertions_keeps_deletions` and
+  `s03_accept_revision_by_id_leaves_others_untouched` follow the
+  same pattern.
+
+None of them check `style.underline` / `style.color` on the
+survivor — the strip was visible only when callers manually
+inspected the survivor's style, and after R62 there was nothing
+to strip anyway.
+
+S-02 tests (`s02_show_revisions_final_drops_del_and_strips_ins_styling`
+etc.) DO check style, but they exercise
+`filter_runs_for_show_revisions`, a separate code path that R62
+also cleaned up. R73 doesn't touch that path.
+
+#### 19.48.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R73:  40 passed; 0 failed
+  Post-R73: 40 passed; 0 failed (IDENTICAL)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches):
+  Pre-R73:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R73: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision baseline docs use ins/del only — which `accept_all`
+turns into normal body text either way. Survivor-style cleanup
+removal can't regress baseline rendering by construction, since
+the layout pipeline doesn't call `accept_revision` / `reject_revision`.
+
+#### 19.48.5 Phase C [coverage] ship criterion
+
+- Dead code identified (R62 removed its precondition) ✓
+- Removal is also a *correctness* improvement (intrinsic rPr now
+  preserved through accept/reject, matching Word semantics) ✓
+- All 40 existing tests still pass ✓
+- Baseline IDENTICAL ✓
+- Closes R62's mirror cleanup in revisions.rs ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R73 = SHIP. **23rd SSIM-tracked ship**.
+
 ### 19.47 Round 72 — R-12 v3.5 pPrChange alignment-toggle [coverage] (22nd ship; closes R69 §19.44.5 limitation)
 
 #### 19.47.1 Pivot context
