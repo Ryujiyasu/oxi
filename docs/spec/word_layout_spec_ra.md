@@ -5782,6 +5782,125 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.64 Round 89 — describe_ppr_diff keep_next + keep_lines (after num_id pivot) [coverage] (39th ship; ppr-axis extension with research finding)
+
+#### 19.64.1 Pivot context
+
+R88 closed `describe_ppr_diff`'s simplest R72 §19.47.5 axis
+(paragraph shading). R89 attempted the next ppr axis
+(num_id + num_ilvl) but surfaced an upstream parser issue:
+
+**`parse_paragraph_properties` returns numPr as a separate 4th
+tuple element** (an `Option<NumPrRef>`), not as fields on the
+`ParagraphStyle` struct. The numPr is consumed during paragraph
+parsing to populate `style.list_marker` (the bullet text) but
+the `num_id` / `num_ilvl` fields on `ParagraphStyle` itself are
+left at their defaults (None / 0). pPrChange's
+`prior_paragraph_style` therefore always has
+`num_id = None, num_ilvl = 0`, and a current-vs-prior comparison
+on those fields never fires.
+
+Wiring numPr through PropertyChange's `prior_num_pr` is a
+future R72-style 3-layer extension (IR + parser + helper +
+caller). R89 pivots to direct-only bool axes (`keep_next` +
+`keep_lines`) which ARE populated on `ParagraphStyle` directly
+by `parse_paragraph_properties` and reliably surface in the
+diff.
+
+#### 19.64.2 Implementation
+
+Two new branches in `describe_ppr_diff`:
+
+```rust
+if prior.keep_next != current.keep_next {
+    diffs.push(if current.keep_next { "Keep With Next" } else { "Not Keep With Next" }.to_string());
+}
+if prior.keep_lines != current.keep_lines {
+    diffs.push(if current.keep_lines { "Keep Lines Together" } else { "Not Keep Lines Together" }.to_string());
+}
+```
+
+Body strings mirror Word's "Formatted: Keep With Next" /
+"Keep Lines Together" balloon strings. The doc-comment records
+the num_id pivot rationale + future-extension pointer.
+
+#### 19.64.3 Fixture + test
+
+`fixture_19_pPrChange_keep_next.docx`: paragraph "Now
+keep-with-next (was not)." with current pPr declaring
+`<w:keepNext/>` and `<w:pPrChange>` whose prior pPr is empty.
+
+`fixture_19_layout_pprchange_keep_next` test asserts exactly
+1 pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Keep With Next"
+
+The `keep_lines` branch is wired but not exercised by
+fixture_19 (single-axis fixture). A future fixture exercising
+both keep_next + keep_lines would test the comma-join.
+
+#### 19.64.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R89:  43 passed; 0 failed
+  Post-R89: 44 passed; 0 failed (+1 fixture_19 R89 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R89:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R89: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+#### 19.64.5 Phase C [coverage] ship criterion
+
+- 2 new direct-only bool axes added ✓
+- Pivot away from num_id/num_ilvl documented (parser asymmetry) ✓
+- Baseline IDENTICAL ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R89 = SHIP. **39th SSIM-tracked ship**.
+
+#### 19.64.6 describe_ppr_diff axis-coverage tally post-R89
+
+```
+R69 v1:                  indent_left, indent_right,
+                          indent_first_line, line_spacing,
+                          space_before, space_after            (6)
+R72 (alignment):         alignment                              (1)
+R88 extension:           paragraph shading                      (1)
+R89 extension:           keep_next, keep_lines                   (2)
+                                                       Total:   10
+```
+
+#### 19.64.7 Methodology insight: parser asymmetry surface
+
+R89 surfaced an asymmetry between the *parsed-and-resolved*
+ParagraphStyle (current paragraph) and the *direct pPr content*
+ParagraphStyle (`prior_paragraph_style` inside pPrChange):
+
+- **Current** style has inherited values from `Normal` / parent
+  styles applied AND has resolved numPr → `style.list_marker`.
+- **Prior** style is the literal inner `<w:pPr>` content with
+  no inheritance applied AND numPr was discarded after parse
+  (returned as 4th tuple element, never stored on style).
+
+This means `describe_ppr_diff`'s comparisons are slightly off
+for any field that's either inherited (line_spacing,
+space_after) OR stored separately from ParagraphStyle (numPr).
+Inherited fields produce false-positive "diff fired" entries
+when the prior pPr is empty (= "all defaults"), and
+separately-stored fields produce false-negative "no diff" when
+they actually changed.
+
+The proper fix is symmetric comparison: either both sides
+should be at the pPr-content-only level (drop inherited values
+from current), or both should be inherited+resolved (apply
+inheritance to prior). Either direction is multi-round work
+involving the parser's pPrChange handling. R89 doesn't attempt
+it — the keep_* bools sidestep the issue because they're
+direct-only on pPr (not inherited from style). Documented here
+as the limitation gate for future struct-axis ships.
+
 ### 19.63 Round 88 — describe_ppr_diff paragraph shading [coverage] (38th ship; R69 axis extension)
 
 #### 19.63.1 Pivot context
