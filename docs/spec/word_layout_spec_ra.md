@@ -5782,6 +5782,109 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.62 Round 87 — describe_rpr_diff vertical_align + shading + font_family_east_asia [coverage] (37th ship; R72 §19.47.5 cleanup)
+
+#### 19.62.1 Pivot context
+
+R86 closed 3 of the 6 R72 §19.47.5 rPr-axis follow-ups
+(small_caps + all_caps + character_spacing). R87 closes the
+remaining 3 (vertical_align + shading + font_family_east_asia)
+in the same 3-axes-in-1-round pattern. After R87 `describe_rpr_diff`
+covers the **full R72 §19.47.5 axis list** — 12 axes total.
+
+#### 19.62.2 Implementation
+
+Three additional branches in `describe_rpr_diff`:
+
+```rust
+if prior.font_family_east_asia != current.font_family_east_asia {
+    // "East Asia Font: Yu Mincho" / "East Asia Font: Default"
+}
+if prior.vertical_align != current.vertical_align {
+    match current.vertical_align {
+        Some(VerticalAlign::Superscript) => "Superscript",
+        Some(VerticalAlign::Subscript)   => "Subscript",
+        Some(VerticalAlign::Baseline) | None
+            if prior was non-Baseline   => "Baseline",
+    }
+}
+if prior.shading != current.shading {
+    // "Shading: FFFF00" / "Shading: Default"
+}
+```
+
+Body strings mirror Word's "Formatted:" balloon: "Superscript" /
+"Subscript" / "Baseline" for vertical_align (matches Word's Font
+dialog labels), "Shading: <hex>" for shading (matches the rPr
+`<w:shd w:fill>` value), "East Asia Font: <name>" for the eastAsia
+typeface.
+
+#### 19.62.3 Fixture + test
+
+`fixture_17_rPrChange_vAlign_shading.docx`: paragraph
+"Inline. super+yellow" where the second run has rPr
+`<w:vertAlign w:val="superscript"/>` +
+`<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>` plus an
+empty prior `<w:rPrChange>`. Two axes change at once,
+exercising vertical_align + shading branches and the comma-join.
+
+The font_family_east_asia branch is wired but not exercised by
+fixture_17 — Western fixtures suffice for the majority of
+real revisions; a CJK-specific fixture can be added later if a
+real-world rPrChange surfaces an east-Asia font swap.
+
+`fixture_17_layout_rprchange_valign_and_shading` test asserts
+exactly 1 rprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Superscript"
+- contains "Shading:"
+- contains a ", " separator (multi-axis comma-join)
+
+#### 19.62.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R87:  41 passed; 0 failed
+  Post-R87: 42 passed; 0 failed (+1 fixture_17 R87 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R87:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R87: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision baseline docs use ins/del only; R-12 description
+changes cannot regress baseline by construction.
+
+#### 19.62.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches added in lockstep ✓
+- fixture_17 exercises 2 of the 3 + comma-join ✓
+- Baseline IDENTICAL ✓
+- Closes R72 §19.47.5 full axis list ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R87 = SHIP. **37th SSIM-tracked ship**.
+
+#### 19.62.6 describe_rpr_diff axis-coverage tally (final)
+
+After R87 the helper covers all 12 axes from R72 §19.47.5:
+
+```
+Original v1 (R67):       bold, italic, underline, strikethrough,
+                          color, font_size                     (6)
+R71 extension:           font_family                            (1)
+R86 extension:           small_caps, all_caps, character_spacing (3)
+R87 extension:           font_family_east_asia, vertical_align,
+                          shading                               (3)
+                                                       Total:   12
+```
+
+The R72 §19.47.5 follow-up list is now closed. Future axis
+extensions for `describe_rpr_diff` would add new properties
+beyond the original 12 (e.g. `<w:emboss>`, `<w:imprint>`,
+`<w:outline>`) and should be added per-fixture as real-world
+rPrChange usages surface them.
+
 ### 19.61 Round 86 — describe_rpr_diff small_caps + all_caps + character_spacing [coverage] (36th ship; R71 follow-up extension)
 
 #### 19.61.1 Pivot context
