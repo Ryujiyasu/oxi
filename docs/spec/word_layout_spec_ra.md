@@ -5782,6 +5782,94 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.46 Round 71 — describe_rpr_diff font_family extension + multi-property fixture [coverage] (21st ship; R67 §19.42.6 follow-up)
+
+#### 19.46.1 Pivot context
+
+R67 §19.42.6 listed `describe_rpr_diff` coverage extension as a
+non-blocking R-12 follow-up. R71 picks the font_family branch —
+real-world rPrChanges often toggle font + size in a single
+revision, and v1's 6-property set (bold/italic/underline/strike/
+color/font_size) didn't include font_family. R71 also serves as
+the second rPrChange fixture variant after fixture_09 (bold
+toggle), exercising the helper's comma-join behaviour for
+multi-property changes.
+
+A first-pass scope check (Phase C Latin 90° rotation in vertical
+writing) was rejected: VW_V1 fixtures don't actually mix CJK +
+Latin in a single tbRlV cell. The fixtures use separate cells per
+script, and the Word ground-truth measurement
+(`pipeline_data/vertical_v1_measurements.json`) shows Latin
+paragraphs lay out horizontally at the cell's top — same as Oxi
+already emits. The "Latin 90° rotation" feature is for a
+hypothetical mixed-text fixture that hasn't been authored.
+
+#### 19.46.2 Implementation
+
+Three edits:
+
+1. **fixture_14_rPrChange_font.docx**: single paragraph "Default
+   text. Now Times 14pt (was default)." with a `<w:rPrChange>` on
+   the second run. The current rPr declares Times New Roman 14pt;
+   the prior rPr is empty (= default Calibri 11pt). Two
+   properties change in a single rPrChange — exercises the
+   helper's comma-join.
+
+2. **describe_rpr_diff helper** (`mod.rs:670+`): new branch for
+   `font_family`. Mirrors Word's "Formatted: Font: <name>" string.
+   Compares ascii/hAnsi font (`Run.style.font_family`); the
+   eastAsia font is a separate axis that can surface in a future
+   fixture if needed.
+
+3. **fixture_14 layout test**
+   (`fixture_14_layout_rprchange_multi_property_describe_diff`):
+   asserts exactly 1 rprchange-prefixed balloon whose body
+   starts `"Formatted:"`, contains both `"Font:"` + the new font
+   name and `"Font Size:"` + the new size, and contains a `", "`
+   separator (verifies the comma-join codepath).
+
+#### 19.46.3 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R71:  38 passed; 0 failed
+  Post-R71: 39 passed; 0 failed (+1 fixture_14 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision docs):
+  Pre-R71:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R71: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs use ins/del only — no
+rPrChange / pPrChange — so R-12 description changes cannot regress
+baseline by construction.
+
+#### 19.46.4 Phase C [coverage] ship criterion
+
+- Coverage extension: 1 minimal repro + 1 layout test asserting
+  multi-property comma-join + font_family branch ✓
+- Behavioral identity: existing 38 tests still pass; the helper's
+  pre-R71 6-property output is unchanged when font_family doesn't
+  toggle ✓
+- Baseline IDENTICAL ✓
+- Closes R67 §19.42.6 follow-up "describe_rpr_diff coverage
+  extension per fixture" for the font_family axis ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R71 = SHIP. **21st SSIM-tracked ship**.
+
+#### 19.46.5 Open follow-ups (still non-blocking)
+
+- `describe_rpr_diff` axes not yet covered: font_family_east_asia,
+  character_spacing, vertical_align, small_caps, all_caps,
+  shading. Extend per fixture as new properties surface.
+- `describe_ppr_diff` alignment axis blocked on IR work
+  (`prior_alignment` field; see R69 §19.44.5).
+- R-12 balloon background tint discrepancy: pixel pass measured
+  ~`#F1F2F1` vs Oxi-emitted `#F1EDEC` (slot-0 resolved). Visually
+  near-identical at small sizes; fix gated on a fixture surfacing a
+  perceptible visual diff.
+
 ### 19.45 Round 70 — Phase 2 element-IoU baseline refresh [coverage research] (20th ship; sentinel check across R57-R69 ships)
 
 #### 19.45.1 Pivot context
