@@ -5782,6 +5782,127 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.77 Round 102 — wp35 stride-floor hypothesis on minimal repro v1-v6 [coverage research] (52nd ship; R101 follow-up — second-bug localisation drill)
+
+#### 19.77.1 Pivot context
+
+R101 §19.76.5 identified the second of the two-bug coupling as
+"wp35-y-positioning code path that holds wp35 at 590.5 regardless of
+wp34 height". R102 drills into that — measured Oxi-side strides on
+the 6 minimal-repro fixtures and compared against Word's COM-measured
+strides (R101 §19.76.3).
+
+#### 19.77.2 Oxi vs Word strides on v1-v6 (post-R101-revert baseline)
+
+```
+                         line_height_for_line_inner
+variant                    Oxi result       Oxi stride P2→P3   Word stride P2→P3   slack
+v1 ASCII sp20 + CJK 16        13.0pt          14.0pt              10.5pt          +3.5pt
+v2 CJK 16 only                10.5pt          13.5pt              10.5pt          +3.0pt
+v3 CJK fullwidth sp16 + 16    10.5pt          13.5pt              10.5pt          +3.0pt
+v4 ASCII sp20 + CJK 20        13.5pt          13.0pt              13.0pt           0.0pt  ← MATCH
+v5 ASCII sp16 + CJK 16        10.5pt          13.5pt              10.5pt          +3.0pt
+v6 ASCII X20 + CJK 16         12.0pt          14.0pt              12.5pt          +1.5pt
+```
+
+(Tool: `cargo run -q --example layout_json --release <fixture>` reads
+each TEXT record's y, computes consecutive y diffs.)
+
+#### 19.77.3 Stride-floor pattern
+
+Oxi's stride P2→P3 clusters around **13-14pt** regardless of the
+returned `line_height_for_line_inner` value. v4 is the only case where
+slack=0, and v4 has line_height=13.5pt (the highest of all variants).
+
+Hypothesis: Oxi has a **stride floor near grid_pitch**
+(linePitch=272tw=13.6pt for this section) that applies even when
+`snapToGrid val=0` is set on the paragraph. Specifically:
+- v2/v3/v5 line_height=10.5 → stride=13.5 (clamped UP to ~13.5)
+- v6 line_height=12.0 → stride=14.0 (clamped UP to ~14)
+- v1 line_height=13.0 → stride=14.0 (clamped UP slightly)
+- v4 line_height=13.5 → stride=13.0 (no clamp; in fact stride <
+  line_height — suggests glyph bbox vs line bbox confusion in
+  layout_json output, or different cumulative-position math)
+
+Word's strides match line_height exactly (v4=13.0=line_height_word,
+v2=10.5=line_height_word, v6=12.5=line_height_word). No floor.
+
+#### 19.77.4 Suspect code locale
+
+`crates/oxidocs-core/src/layout/mod.rs:3956`:
+
+```rust
+let line_heights: Vec<f32> = lines.iter().map(|line| {
+    self.line_height_for_line(line, &para.style, para_font_size,
+                              para.style.snap_to_grid, grid_pitch)
+}).collect();
+```
+
+After `line_heights` is computed, the cursor advance loop at lines
+~4720-4767 applies cumulative-position math (with `is_multiple_spacing
+|| is_single_lm0` gating). For the minimal repro variants, none of
+those flags fire (single spacing, grid-pitch=Some(13.6) so not LM0).
+
+The actual `cursor_y += line_height` at line 4767 is the simple
+fallback. So if line_height_for_line is returning 10.5pt, the cursor
+should advance 10.5pt — but observed cursor stride is 13.5pt. The +3pt
+slack is **not** in the simple advance code.
+
+**Therefore the floor must be in `line_height_for_line_inner` itself**
+— it's already returning a value ≥ ~13pt for some configurations. But
+the Oxi stride-h-column shows line_height=10.5pt for v2... discrepancy
+unresolved.
+
+Possibilities for the +3pt:
+1. The `h` column in layout_json is glyph-box height, not advance
+   amount. Cursor advance = line_height_for_line returned value, but
+   the value is already inflated to 13.5pt while only the visible
+   glyph extent (10.5pt) is dumped as `h`.
+2. There's a separate code path for stride that applies grid-snap
+   even when `para.style.snap_to_grid == false`, e.g. in the
+   cumulative-position branch.
+3. `line_height_for_line` actually returns 13.5pt for v2 but the `h`
+   field comes from a different metric.
+
+R102 cannot distinguish these without instrumentation — added as a
+research debt for the future combined-fix round.
+
+#### 19.77.5 Phase C [coverage research] ship criterion
+
+- Oxi-side stride pattern for v1-v6 documented (table) ✓
+- Stride-floor hypothesis identified (clusters near grid_pitch) ✓
+- Suspect code locale narrowed (lines 3956 + 4720-4767) but not
+  pinpointed — research debt logged ✓
+- Tagged `[coverage research]` per CLAUDE.md ✓
+
+R102 = SHIP (research-only). **52nd SSIM-tracked ship**, 14th
+research-only.
+
+#### 19.77.6 Next-step plan for combined fix
+
+The combined fix (R101 line_height rule + R102 stride floor) needs:
+
+1. **Instrument `line_height_for_line` and the cursor-advance loop**
+   — temporary `eprintln!` at line 3956 (returned value per line) and
+   line 4767 (cursor_y advance amount per line) to confirm whether
+   `line_height_for_line` returns 10.5pt or 13.5pt for v2 paragraphs.
+
+2. **Identify which path adds the +3pt** — could be:
+   - `line_height_for_line_inner` returns inflated value when
+     grid_pitch is Some (even with snap=false) — would mean line 5898
+     CEIL-to-10tw is the culprit.
+   - Cumulative-position branch (line 4732-4765) re-rounds to grid
+     even though we expected to skip it.
+
+3. **Patch the offending path** to honour `snap=false` when it should
+   (no grid floor when para opt out).
+
+4. **Verify on v1-v6 minimal repro**: all 6 strides should match Word
+   exactly after combined fix. Then verify on e8caed Phase 2 IoU.
+
+The 6 minimal-repro fixtures are persistent regression sentinels for
+this work.
+
 ### 19.76 Round 101 — e8caed wp34 line-height: ASCII-whitespace-run rule CONFIRMED via COM, standalone implementation REVERTED [coverage research] (51st ship; R97 follow-up + R97 hypothesis falsified)
 
 #### 19.76.1 Pivot context
