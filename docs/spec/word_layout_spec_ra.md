@@ -5782,6 +5782,100 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.55 Round 80 — Footnote-embedded OMML math + Image (3-site wiring) [coverage] (30th ship; embedded-content chain finale)
+
+#### 19.55.1 Pivot context
+
+R76→R77→R78 closed embedded math/Image gaps in textbox / header /
+footer. R79 §19.54.6 validated the chain via dual-axis sentinel.
+R80 closes the last embedded-content surface: footnotes. Same
+pattern as R77/R78 (Block::Math and Block::Image silently dropped
+inside footnote rendering loops) at 3 sites in the footnote
+pipeline:
+
+| Site | Lines | Purpose |
+|------|-------|---------|
+| mod.rs:1927 | `estimate_footnote_h` (per-page reservation lookup) | + math/Image height |
+| mod.rs:2804 | note_heights (full footnote area sizing) | + math/Image height |
+| mod.rs:2927 | footnote rendering loop | emit math/Image at margin.left/cy |
+
+#### 19.55.2 Implementation
+
+Each site gains an `else if let Block::Math(math_block) = nb`
+branch (calling `emit_math_block(...)` with the same call shape
+as R77's header/footer arms) and an `else if let Block::Image(img)
+= nb` branch (mirroring R78's wiring with footnote-width clamp).
+The footnote rendering site uses `page.margin.left` as origin and
+`footnote_width = page.size.width - margin.left - margin.right`
+for image clamping.
+
+The `first_para` flag (used to inject the seq-number prefix on
+the first paragraph of each note) is left untouched by the new
+arms — math glyphs and images don't carry text runs that could
+take a prefix.
+
+#### 19.55.3 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::tests::r76
+  → 1 passed (helper invariant preserved)
+
+cargo test --test omml_integration -p oxidocs-core
+  → 5 passed; 0 failed (existing OMML body arm tests)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  → 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R80:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R80: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per the OMML Phase 3 summary "no baseline fixture uses OMML" + the
+R78 baseline survey "0/50 docs with header/footer Image/Table",
+footnote-embedded math/Image is even rarer in baseline; the
+wiring cannot regress baseline by construction.
+
+#### 19.55.4 Phase C [coverage] ship criterion
+
+- Closes R77 §19.52.6 + R78 §19.53.5 follow-up "footnote-embedded
+  math/Image" ✓
+- Mirror R77/R78 call shape across all 3 sites for consistency ✓
+- All existing tests pass; baseline IDENTICAL ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R80 = SHIP. **30th SSIM-tracked ship**.
+
+#### 19.55.5 Embedded-content chain (R76-R80) summary
+
+```
+R76  textbox math               (1 site,  1 type)
+R77  header/footer math         (5 sites, 1 type) + 3-arm triage
+R78  header/footer Image        (5 sites, 1 type)
+R79  Phase 2 IoU sentinel       (research, validates R74-R78 baseline-safety)
+R80  footnote math + Image      (3 sites, 2 types)
+```
+
+Total: 14 site-edits across 5 surfaces, 0 baseline impact, 5
+new code ships + 1 research ship. The chain exhausts the
+"embedded content silently dropped" theme: Math and Image are
+now wired in textbox / header / footer / footnote / body.
+
+The remaining surface that could still drop content is **Table
+inside header/footer/footnote/textbox**, which has higher scope
+(layout_table integration with cursor-aware advance). Defer
+until a fixture surfaces it.
+
+#### 19.55.6 Open follow-ups (non-blocking, narrowed)
+
+- Header / footer / footnote / textbox **Table** — bigger scope
+  than math/Image; needs layout_table cursor handling.
+- R76 §19.51.6 textbox math vertical centering with mixed
+  text+math content — still unverified.
+- R75 §19.50.5 Ruby `hps ≠ base/2` default-raise extreme cases.
+- R-12 balloon background tint discrepancy (#F1F2F1 vs #F1EDEC,
+  visually near-identical at small sizes).
+
 ### 19.54 Round 79 — Phase 2 IoU sentinel re-check after R74-R78 chain [coverage research] (29th ship; sentinel rule validated)
 
 #### 19.54.1 Pivot context
