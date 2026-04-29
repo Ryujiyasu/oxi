@@ -5782,6 +5782,107 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.66 Round 91 — e8caed +3pt offset boundary drill [coverage research] (41st ship; phase2_priority drill #2)
+
+#### 19.66.1 Pivot context
+
+R90 drilled `9a8e8ddab85b` (cumulative drift, multi-paragraph
+empty-line height calculation). R91 drills the next
+phase2_priority candidate `e8caed453f48` — qualitatively
+different pattern: 8 consecutive matched paragraphs (i=36-43)
+ALL have dy=+3.00 EXACTLY. The offset isn't cumulative; it's a
+single ~+3pt shift introduced somewhere.
+
+#### 19.66.2 Investigation
+
+IoU diff matches around the offset boundary:
+
+```
+i=34: wy=577.0  oy=575.5   dy=-1.45
+i=35: NOT MATCHED
+i=36: wy=611.5  oy=614.5   dy=+3.00
+i=37..43: dy=+3.00 EXACTLY each
+```
+
+Between matched para 34 (Oxi at 575.55) and matched para 36
+(Oxi at 614.5), Oxi advances 38.95pt across 2 paragraph
+steps (35, 36). Word advances only 34.50pt (611.5 - 577.0)
+across the same 2 steps. **Diff = +4.45pt cumulative ≈
++2.22pt per step extra in Oxi**.
+
+Per-paragraph XML inspection shows:
+
+- **Para 34 pPr**: `<w:spacing line="240" lineRule="exact"/>
+  + <w:ind leftChars="202" left="477" hangingChars="33"
+  hanging="53"/>` — indented hanging style.
+- **Para 35 pPr**: `<w:spacing line="240" lineRule="exact"/>
+  + <w:ind leftChars="201" left="424" hangingChars="1"
+  hanging="2"/>` — DIFFERENT indent transition (smaller left,
+  near-zero hanging).
+- **Para 36 pPr**: same as para 35.
+
+All three use `lineRule="exact"` with `line="240"` (= 12pt
+exact line height). Run rPr is `<w:sz val="16"/><w:szCs val="20"/>`
+= 8pt CJK content in 12pt exact box.
+
+#### 19.66.3 Root cause hypothesis
+
+Word's `lineRule="exact"` with `line="240"` should render at
+EXACTLY 12pt regardless of run font size. Para 35 (the unmatched
+one between dy=-1.45 and dy=+3.00) appears to be where Oxi
+adds ~2.22pt extra height beyond Word's 12pt exact value.
+
+Two candidates:
+
+A. **Para 35 has a multi-line wrap** that Word handles as 1 line
+   but Oxi splits to 2 (giving 24pt vs 12pt = +12pt extra,
+   contradicts +2.22pt observed → unlikely).
+
+B. **Empty / near-empty paragraph height in `lineRule="exact"`
+   mode** that Oxi over-estimates by adding sa/sb (space_after /
+   space_before) where Word doesn't. This is the "empty
+   paragraph height" cascade-wall area (R90 sister).
+
+#### 19.66.4 Decision: research-only
+
+R91 doesn't patch — same risk profile as R90 (lineRule="exact"
+empty-paragraph height affects many baseline docs sharing this
+config). Multi-day investigation needed to:
+
+- Confirm hypothesis B via instrumented run on the e8caed
+  fixture.
+- Compare Oxi's `estimate_para_height` for empty paragraph at
+  `lineRule=exact + sz=8pt` vs Word's measured 12pt exactly.
+- Identify the over-estimate component.
+
+#### 19.66.5 Phase C [coverage research] ship criterion
+
+- 2nd phase2_priority drill completed (after R90's 9a8e8) ✓
+- Different pattern from R90: constant offset vs cumulative ✓
+- Boundary precisely localised: para 34/35/36 transition ✓
+- Hypothesis ranked (B > A) for future implementation round ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R91 = SHIP (research-only). **41st SSIM-tracked ship**, 9th
+research-only round.
+
+#### 19.66.6 Two phase2_priority drills compared (R90 + R91)
+
+| Doc            | Pattern               | Boundary             | Hypothesis           |
+|----------------|----------------------|----------------------|----------------------|
+| 9a8e8 (R90)    | cumulative drift     | distributed across   | empty paragraph      |
+|                | -0.17pt × N steps    | unmatched paragraphs | line-height for      |
+|                |                      |                      | snap=0 + auto + 10pt|
+| e8caed (R91)   | constant +3pt offset | concentrated at para | empty paragraph      |
+|                | on 8 paragraphs      | 34/35/36 transition  | height for           |
+|                |                      |                      | lineRule=exact + 8pt |
+
+Both implicate **empty paragraph height calculation** as the
+shared root cause across different lineRule configs. A unified
+fix targeting `estimate_para_height` for empty paragraphs would
+likely help both — but with wide baseline impact requiring
+careful experiment.
+
 ### 19.65 Round 90 — 9a8e8 line-height drift root-cause drill [coverage research] (40th ship; phase2_priority diagnostic deep-dive)
 
 #### 19.65.1 Pivot context
