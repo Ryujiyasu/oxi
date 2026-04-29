@@ -5782,6 +5782,109 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.73 Round 98 — describe_rpr_diff outline + emboss + imprint (NEW non-R72 axes) [coverage] (48th ship; R87 §19.62.6 follow-up)
+
+#### 19.73.1 Pivot context
+
+R87 §19.62.6 (close of R72 §19.47.5 rPr-axis list) noted:
+"Future axis extensions for `describe_rpr_diff` would add new
+properties beyond the original 12 (e.g. `<w:emboss>`,
+`<w:imprint>`, `<w:outline>`) and should be added per-fixture
+as real-world rPrChange usages surface them."
+
+R98 adds all 3 of these — they're already populated on
+`RunStyle` by the parser (lines 4312-4322 of ooxml.rs handle
+`<w:outline>`, `<w:emboss>`, `<w:imprint>`).
+
+After 12 research-only ships in Session 49, R98 returns to
+code ship cadence with a low-risk additive extension.
+
+#### 19.73.2 Implementation
+
+3 new branches in `describe_rpr_diff`, mirroring R86's
+small_caps/all_caps pattern:
+
+```rust
+if prior.outline != current.outline {
+    diffs.push(if current.outline { "Outline" } else { "Not Outline" }.to_string());
+}
+if prior.emboss != current.emboss {
+    diffs.push(if current.emboss { "Emboss" } else { "Not Emboss" }.to_string());
+}
+if prior.imprint != current.imprint {
+    diffs.push(if current.imprint { "Imprint" } else { "Not Imprint" }.to_string());
+}
+```
+
+Body strings mirror Word's "Formatted:" balloon (Outline /
+Emboss / Imprint / Not X for each).
+
+#### 19.73.3 Fixture + test
+
+`fixture_23_rPrChange_outline_emboss.docx`: paragraph
+"Default. Now outlined+embossed." with second run's rPr
+declaring `<w:outline/>` + `<w:emboss/>` plus an empty prior
+`<w:rPrChange>`. Two of the 3 new axes change at once —
+exercises both branches + comma-join.
+
+`fixture_23_layout_rprchange_outline_emboss` test asserts
+exactly 1 rprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Outline"
+- contains "Emboss"
+- contains a ", " separator (multi-axis comma-join)
+
+The imprint branch is wired but not exercised by fixture_23
+(would require an additional fixture or a 3-axis fixture).
+
+#### 19.73.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R98:  47 passed; 0 failed
+  Post-R98: 48 passed; 0 failed (+1 fixture_23 R98 case)
+
+Phase 1 baseline: not re-run.
+  R98 modifies only the describe_rpr_diff helper (gated by
+  ShowRevisions::All AND show_comments=true AND rpr_change
+  presence). No baseline doc has rPrChange, so R-12 path
+  cannot regress baseline by construction. Phase 1 = R97
+  (37/55, 0.8982).
+```
+
+R96 §19.71.6 methodology refinement: pure helper / layout-
+emit-only changes gated on revision IR can skip sentinel
+re-check. R98 fits this profile exactly.
+
+#### 19.73.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches (outline + emboss + imprint) ✓
+- fixture_23 exercises 2 of the 3 + comma-join ✓
+- Baseline IDENTICAL by construction ✓
+- Closes R87 §19.62.6 follow-up (NEW rPr properties) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R98 = SHIP. **48th SSIM-tracked ship**.
+
+#### 19.73.6 describe_rpr_diff axis-coverage tally post-R98
+
+```
+R67 v1:    bold, italic, underline, strikethrough,
+            color, font_size                      (6)
+R71:       font_family                              (1)
+R86:       small_caps, all_caps, character_spacing  (3)
+R87:       font_family_east_asia, vertical_align,
+            shading                                (3)
+R98:       outline, emboss, imprint                 (3)
+                                          Total:  16
+```
+
+R98 is the first describe_rpr_diff extension PAST the original
+R72 §19.47.5 list. Word's actual rPr has 30+ properties; R98
+covers 3 more, and others (e.g. `<w:vanish>`, `<w:noProof>`,
+`<w:specVanish>`) are still uncovered. Future per-fixture
+additions can extend further.
+
 ### 19.72 Round 97 — e8caed Para 34 wrap verification: hypothesis CONFIRMED [coverage research] (47th ship; R92 follow-up)
 
 #### 19.72.1 Pivot context
