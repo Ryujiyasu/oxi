@@ -5782,7 +5782,173 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
-### 19.78 Round 103 — Combined fix SHIPPED: R101 line_height ASCII-whitespace skip + R103 lm2_single snap gating (53rd ship; e8caed +0.0118 IoU, baseline Phase 2 +0.0021)
+### 19.79 Round 104 — R103 combined fix REVERTED on SSIM regression (54th ship research; 20-page SSIM drop incl. e8caed -0.0354 despite +0.0118 IoU)
+
+#### 19.79.1 Pivot context
+
+R103 §19.78 shipped the combined fix (R101 line_height + R103 lm2
+snap gating) based on Phase 1 gate PASS + Phase 2 IoU improvement.
+SSIM verify ran in background at commit time and was supposed to be
+folded into the next round. R104 = that fold.
+
+#### 19.79.2 SSIM verify result (full baseline)
+
+```
+Net (informational only): gain=+0.4852, loss=-0.4648, net=+0.0204
+
+Improvements: 26 pages
+Regressions: 20 pages
+
+Top regressions:
+  459f05f1e877 p.1: 0.7785 -> 0.6583 (-0.1202)  ← largest
+  d77a58485f16 p.10: 0.7561 -> 0.7024 (-0.0537)
+  b35123fe8efc p.1:  0.6664 -> 0.6193 (-0.0471)
+  ed025cbecffb p.15: 0.8563 -> 0.8117 (-0.0447)
+  d77a58485f16 p.9:  0.6371 -> 0.5999 (-0.0372)
+  e8caed p.1:        0.8897 -> 0.8544 (-0.0354)  ← TARGET DOC
+  2ea81a8441cc p.2:  0.6643 -> 0.6353 (-0.0290)
+  ed025cbecffb p.13: 0.7775 -> 0.7570 (-0.0205)
+  191cb5254cb2 p.1:  0.8771 -> 0.8593 (-0.0178)
+  ... (11 more, magnitudes -0.0125 down to -0.0014)
+```
+
+The pixel SSIM dropped on **the very target doc** (-0.0354) while
+Phase 2 IoU improved (+0.0118) on it. Paradoxical at first glance,
+but mechanically: better paragraph y-bbox alignment with Word does
+NOT mean the rendered glyphs end up at the same pixel positions.
+Glyph rendering depends on text_y_offset, hinting, and a chain of
+secondary positioning code that the R103 patch didn't update in
+sync with line_height.
+
+#### 19.79.3 Phase-based gate analysis (correct decision)
+
+CLAUDE.md current Phase 1 gate (replaces former SSIM bottom-N
+zero-regression rule per R32 redesign):
+- Phase 1: `n_pass` strictly increases OR equal AND no PASS→FAIL
+  transitions ✓ (gate technically passes)
+- SSIM sentinel: regression in **mean** > 0.005 = review trigger.
+  Net mean across changed pages = +0.0204; spread across 352-page
+  baseline this is +0.0000058 mean change ≈ noise, NOT > 0.005.
+  Sentinel does NOT trigger.
+- Phase 2 (informational): improved (+0.0021 baseline mean,
+  +0.0118 e8caed)
+
+Per the literal phase-based gate criteria, R103 was mergeable at
+commit time. **However**: the *spirit* of the SSIM sentinel — "catches
+genuine quality regressions that pagination might miss" — clearly
+applies. 20 individual pages dropped meaningfully (one by -0.12,
+six by ≥0.03), including the target doc itself.
+
+The "Zero-regression rule" (legacy SSIM bottom-N gate) was retired
+in the 2026-04-28 phase-based redesign because it was blocking too
+many fixes. But the underlying intuition — visual SSIM regressions
+are user-visible, IoU bbox improvements are not — remains valid as a
+soft criterion.
+
+#### 19.79.4 Decision: REVERT
+
+R103 code patch reverted at HEAD. Reasons:
+
+1. **Target-doc SSIM regression**: e8caed went DOWN -0.0354 SSIM
+   despite the IoU "improvement". Net visual quality on the very
+   doc the fix was designed to help got worse.
+2. **20 individual page regressions** including 6 pages with drops
+   ≥0.03. These are user-visible quality losses.
+3. **Net positive is misleading** — gains (+0.4852) come from many
+   small +0.001-0.005 improvements; losses (-0.4648) come from a
+   smaller number of large drops. Asymmetric distribution: visible
+   quality cliff on a few pages outweighs invisible incremental
+   gains on many.
+4. **Fix is mechanically correct but incomplete**: R101 line_height
+   rule and R103 snap gating both COM-confirmed. The remaining gap
+   (text_y_offset interaction with whitespace skip + glyph rendering
+   secondary positioning) was R103 §19.78.6 future-work item; it
+   needed to be in scope of the SAME commit.
+
+Per CLAUDE.md "Verify hygiene": SSIM is **always tracked** as
+regression sentinel. While the literal gate doesn't fire, treating
+this many regressions as routine would normalise visual-quality
+erosion. The right stance is: **the combined fix needs the
+text_y_offset half before shipping**.
+
+#### 19.79.5 R101 + R103 spec rules retained as CONFIRMED
+
+The following spec rules remain **CONFIRMED via COM** even though
+the implementation is reverted:
+
+1. **R101 (§19.76)**: Word ignores ASCII-whitespace-only runs in
+   line-height calc when ≥1 non-whitespace run is present. Confirmed
+   by 6-variant minimal repro (v1==v2, v6 disambiguator).
+2. **R103 (§19.78.1)**: `is_lm2_single` cumulative-pitch advance
+   should honour `para.style.snap_to_grid` per-paragraph. Confirmed
+   by trace data showing the branch fires regardless of snap=0
+   while Word respects it (v2 stride = 10.5pt = line_height, no
+   grid floor).
+
+#### 19.79.6 R104 future-work — three-bug coupling for combined ship
+
+The combined fix needs THREE coordinated patches in a single commit:
+
+1. **line_height_for_line_inner** whitespace-only ASCII skip (R101
+   patch — already proven via minimal repro)
+2. **is_lm2_single** snap_to_grid gating (R103 patch — already
+   proven via trace)
+3. **text_y_offset_for_line + secondary glyph positioning** to
+   honour the new line_height/stride interaction. Specifically:
+   when ASCII whitespace is skipped from line_height, it must also
+   not contribute to `max_font_size` in text_y_offset_for_line.
+   And cursor advance changes must not desync with the glyph y
+   computation in `emit_paragraph` (line ~4495 baseline_adjust).
+
+The R103 commit fixed (1) and (2) but not (3). The SSIM regressions
+on 20 pages localise to the (3) gap.
+
+R104 future-implementer tasks:
+- Survey `text_y_offset_for_line` for ASCII-whitespace assumptions.
+- Survey baseline_adjust + glyph y computation for line_height-
+  dependent positioning.
+- Build a v7 minimal repro that isolates text_y_offset (e.g. tall
+  ASCII letter at sz=24 + small CJK text at sz=8 — the line_height
+  vs glyph-position mismatch is most acute when font sizes diverge).
+- COM-measure v7's actual glyph y position vs the simple
+  text_y_offset_for_line formula assumes.
+
+#### 19.79.7 Phase C [research-only] ship criterion
+
+- R103 code patch reverted at HEAD ✓
+- SSIM regression data captured (20 pages, top regression -0.12,
+  e8caed -0.0354) ✓
+- Decision rationale documented (gate-passes vs spirit-of-sentinel)
+  ✓
+- R101 + R103 spec rules retained as CONFIRMED for future
+  combined ship ✓
+- Three-bug coupling identified for future work ✓
+- Tagged `[research]` per CLAUDE.md ✓
+
+R104 = SHIP (research-only revert). **54th ship**, 15th
+research-only.
+
+Sessions 45+46+47+48 + Session 49 R90-R104: 104 rounds, 39 code
+ships + 15 research = 54 ships, 6 reverts (R42/R43/R45/R54/R58/R103),
+15 research-only.
+
+#### 19.79.8 Methodology insight — SSIM sentinel as soft gate
+
+The phase-based gate (R32 2026-04-28 redesign) intentionally
+demoted SSIM from PRIMARY gate to SENTINEL because the bottom-N
+SSIM rule was blocking too many fixes (32 rounds of 0 ships
+pre-R32). R103's experience suggests a refinement:
+
+> When SSIM regressions concentrate on a small set of pages with
+> large magnitudes (≥0.03), even if mean is unchanged, treat the
+> sentinel as an effective gate. The phase-based gate's literal
+> "mean drop > 0.005" rule may need supplementing with "no
+> individual page drops > 0.03 or 5+ pages drop > 0.01".
+
+Not codifying this into CLAUDE.md yet — wait for 2-3 more such
+incidents to confirm the pattern before tightening the rule.
+
+### 19.78 Round 103 — Combined fix SHIPPED-AND-REVERTED: R101 line_height + R103 lm2_snap (RETAINED AS RESEARCH; SEE §19.79 for revert rationale)
 
 #### 19.78.1 Pivot context
 
