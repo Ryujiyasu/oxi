@@ -5782,6 +5782,97 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.61 Round 86 — describe_rpr_diff small_caps + all_caps + character_spacing [coverage] (36th ship; R71 follow-up extension)
+
+#### 19.61.1 Pivot context
+
+R85 closed Ruby V13 grid for the explicit-hpsRaise case. R86
+returns to the `describe_rpr_diff` axis-extension pattern from
+R71 (font_family branch). R72 §19.47.5 listed several rPr axes
+not yet covered: `font_family_east_asia`, `character_spacing`,
+`vertical_align`, `small_caps`, `all_caps`, `shading`. R86
+picks the three that are most commonly toggled in real-world
+documents — `small_caps`, `all_caps`, `character_spacing` —
+and ships all three in one round, paired with a single fixture
+that exercises both `all_caps` and `character_spacing` to also
+test the helper's comma-join across the new branches.
+
+#### 19.61.2 Implementation
+
+Three additional branches in `describe_rpr_diff`:
+
+```rust
+if prior.small_caps != current.small_caps {
+    diffs.push(if current.small_caps { "Small Caps" } else { "Not Small Caps" }.to_string());
+}
+if prior.all_caps != current.all_caps {
+    diffs.push(if current.all_caps { "All Caps" } else { "Not All Caps" }.to_string());
+}
+if prior.character_spacing != current.character_spacing {
+    match current.character_spacing {
+        Some(v) => diffs.push(format!("Character Spacing: {}pt", v)),
+        None => {
+            if prior.character_spacing.is_some() {
+                diffs.push("Character Spacing: Default".to_string());
+            }
+        }
+    }
+}
+```
+
+Body strings mirror Word's "Formatted:" balloon strings:
+"All Caps" / "Small Caps" / "Character Spacing: 1pt".
+
+#### 19.61.3 Fixture + test
+
+`fixture_16_rPrChange_caps_spacing.docx`: paragraph "Default. Now
+caps + spaced." where the second run has rPr `<w:caps/>` +
+`<w:spacing w:val="20"/>` (= 1pt character spacing) plus an empty
+prior `<w:rPrChange>`. Two axes change at once, exercising the
+multi-axis comma-join.
+
+`fixture_16_layout_rprchange_caps_and_spacing` test asserts
+exactly 1 rprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "All Caps"
+- contains "Character Spacing"
+- contains a ", " separator (multi-axis comma-join)
+
+#### 19.61.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R86:  40 passed; 0 failed
+  Post-R86: 41 passed; 0 failed (+1 fixture_16 R86 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R86:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R86: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision baseline docs use ins/del only — no rPrChange / pPrChange —
+so R-12 description changes cannot regress baseline by construction.
+
+#### 19.61.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches added in lockstep ✓
+- Multi-axis fixture exercises 2 of the 3 new branches + comma-join ✓
+- Baseline IDENTICAL ✓
+- Closes R72 §19.47.5 follow-up "describe_rpr_diff axes uncovered" for
+  small_caps / all_caps / character_spacing ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R86 = SHIP. **36th SSIM-tracked ship**.
+
+#### 19.61.6 describe_rpr_diff axis-coverage tally
+
+After R86 the helper covers 9 axes: bold, italic, underline,
+strikethrough, color, font_size (R67), font_family (R71),
+small_caps, all_caps, character_spacing (R86 — 3 added in one
+round). Remaining R72 §19.47.5 follow-ups: `font_family_east_asia`,
+`vertical_align`, `shading`. Same pattern can extend per-fixture
+when each surfaces.
+
 ### 19.60 Round 85 — Ruby default_hps_raise hps=base extreme [coverage] (35th ship; closes R75 §19.50.5 follow-up)
 
 #### 19.60.1 Pivot context
