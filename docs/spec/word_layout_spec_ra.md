@@ -4631,6 +4631,107 @@ to ship despite (a) X formula incomplete for non-default fonts,
 would have rejected R57. Phase-based gate + Phase C independent
 graduation correctly authorizes feature-completeness work.
 
+### 19.33 Round 58 — gridCol-vs-tcW priority fix REVERTED (cb8be715 score halved by downstream cell-wrap interaction)
+
+#### 19.33.1 Hypothesis
+
+R57's X formula bug for VW_V1_msmincho_14pt traced to a deeper issue:
+the fixture has tcW=1100 overriding gridCol=900 in tblGrid. Word uses
+tcW (cell_w=55pt), Oxi uses gridCol (cell_w=45pt) → cell width wrong
+by 10pt → R57 X formula computes column_x with wrong cell_w → -10pt
+off vs Word.
+
+Per ECMA-376 §17.4.61, tcW per-cell overrides gridCol distribution.
+Cross-doc scan: 6 baseline docs have gridCol vs tcW mismatch:
+3a4f9, b35123, cb8be715, d77a58, e3c545, ed025. Of these, 2 have
+matching sums (b35123, cb8be715) — distribution differs but total
+table width same.
+
+R58 narrow fix at `mod.rs:6700+`: when gridCol sum matches tcW sum
+within 0.25pt AND any per-column distribution differs, prefer tcW
+distribution. Affects only sum-matching docs (b35123, cb8be715,
+VW_V1_14pt) — the safer subset.
+
+#### 19.33.2 Verify result — cb8be715 cascade
+
+Phase 1:
+```
+pre-R58 (= R57 state):  pass_rate 67.27% (37/55), mean 0.8982
+post-R58:               pass_rate 67.27% (37/55), mean 0.8900 (-0.0082)
+```
+
+Per-doc changes:
+- VW_V1_14pt fixture: x -9.95pt → +0.05pt (Word match)
+- 459f05f1e877: 0.4000 → 0.9000 (kept from R57)
+- 2ea81a8441cc: 0.9500 → 0.8571 (kept from R57)
+- **cb8be715d839: 0.9091 → 0.4545 (-0.4546, score halved)**
+- ed025: small change (0.6263 → 0.6300)
+- b35123, d77a58: unchanged (PASS)
+
+#### 19.33.3 cb8be715 cascade analysis
+
+cb8be715 has gridCol [2260, 2261, 2261, 2954] vs tcW [2448, 2448,
+2448, 2392]. R58 switched to tcW values. Column 4 width: 2954tw
+(147.7pt) → 2392tw (119.6pt) = -28.1pt narrower.
+
+Hypothesis: column 4 contained content (probably wider table cells)
+that needed gridCol's 147.7pt width. Shrinking to 119.6pt forces
+content to wrap, increases row heights, cascades to additional page
+shifts. score 0.91 → 0.45 means many more paragraphs landed on
+wrong pages.
+
+This contradicts R55's drill conclusion (cb8be715 has +4pt cumulative
+table drift). The +4pt drift was NOT caused by gridCol-vs-tcW —
+fixing this distribution made things much WORSE, not better.
+
+The +4pt drift in cb8be715 must come from elsewhere (cell border,
+text wrap rule, paragraph spacing). The cell_w bug is real but its
+fix doesn't help — Oxi's downstream layout (wrap, drift) is too
+sensitive to handle the corrected widths.
+
+#### 19.33.4 Decision: REVERT
+
+Per phase-based gate, n_pass equal AND no PASS→FAIL is technically
+mergable. But cb8be715 score halving (-50%) is the same magnitude/
+type as R43 SSIM destruction — a "technically mergable but
+unambiguously bad" outcome. Methodology pattern from R43: REVERT
+despite gate pass, because the failure mode is structural not noise.
+
+`git checkout -- crates/oxidocs-core/src/layout/mod.rs` + GDI rebuild
++ cache clear + re-measure → mean restored to 0.8982 (post-R57 state).
+
+R58 = REVERT, no code change persisted. Spec §19.33 (~80 lines).
+ra_manual +0.
+
+#### 19.33.5 Methodology lesson
+
+R58 is the **5th revert** (after R42/R43/R45/R54). Pattern: layout
+distribution changes (snap, gridCol, etc.) have unpredictable
+downstream interactions in Oxi's wrap/drift code. Each layout
+change ought to be PRECEDED by:
+
+1. Per-doc COM measurement of the SPECIFIC change's impact
+   (not just the spec correctness)
+2. Cell-by-cell render comparison on a baseline subset BEFORE
+   shipping to full baseline
+3. Sentinel for any single-doc Phase 1 score drop > 0.20
+
+For R59+, gridCol-vs-tcW priority fix is correct per ECMA-376 but
+needs Oxi's wrap/drift code to be made tolerant of corrected
+widths first. Multi-week refactor (similar to R28-R30 cell-row
+cumulative drift wall).
+
+R57 limitation carried forward: X formula bug for non-default
+font/size remains. Acceptable per Phase C ship criterion (basic
+case works, R57 already shipped). 14pt fixture failure traceable
+to cell_w bug, not formula. cb8be715 cascade unchanged from R57
+state.
+
+Sessions 45+46+47+48 cumulative: 58 rounds, 8 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57), 5 reverts (R42/R43/R45/R54/
+R58), 2 research-only (R55+R56). R58 = 1st no-ship round of new
+window after R57 ship.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
