@@ -5782,6 +5782,95 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.50 Round 75 — Ruby V13 default-raise scaling (hps=base/2 case) [coverage] (25th ship; option (c) per §18.9)
+
+#### 19.50.1 Pivot context
+
+R74 wired V13's generalised line-box ascent (`base × 9/10.5`) into
+`ruby_expansion_pt`. R75 closes the second R74 follow-up flagged in
+§19.49.5: default `hpsRaise` (when `<w:hpsRaise>` is omitted) at
+non-10.5pt base. Pre-R75 used `DEFAULT_HPS_RAISE_PT = 9.0` regardless
+of base, calibrated for 10.5pt MS Mincho only — V13 (round 9,
+2026-04-27) derived per-(base, hps) defaults that diverge by up to
++4.25pt at 14pt base.
+
+R75 implements spec §18.9 (c): for the typical "hps = base/2" ruby
+case, `default_raise = base − 1pt` (within ±0.5pt vs Word's measured
+defaults). The 10.5pt anchor is preserved with a special-case branch
+to keep the round-7-era calibration (V6 measured exactly 9pt there).
+
+#### 19.50.2 Implementation
+
+Two edits in `layout/ruby.rs`:
+
+1. **New private helper** `default_hps_raise_pt(base_pt, hps_pt)`:
+   - When `base_pt = 10.5pt` (within 0.01): return `DEFAULT_HPS_RAISE_PT`
+     (= 9.0pt, V6-calibrated invariant). The V13 derived "base − 1pt"
+     rule gives 9.5pt at 10.5pt base which is 0.5pt off Word.
+     Special-case keeps round-7-era ship green.
+   - When `hps_pt ≈ base_pt/2` (within 0.5pt): return `(base_pt − 1).max(0)`
+     per §18.9 (c).
+   - Else: fall back to `DEFAULT_HPS_RAISE_PT` (the `hps ≈ base`
+     extreme has a different empirical pattern, deferred until a
+     fixture surfaces it).
+
+2. **`ruby_expansion_pt`**: `unwrap_or(DEFAULT_HPS_RAISE_PT)` →
+   `unwrap_or_else(|| default_hps_raise_pt(base_pt, hps_pt))`.
+
+V13 grid back-derivation:
+
+| base_pt | hps_pt | V13 measured default | base − 1 | Δ |
+|--------:|-------:|---------------------:|---------:|----:|
+| 9.0     | 4.5    | 8.34                 | 8.0      | −0.34 |
+| 11.0    | 5.5    | 9.55                 | 10.0     | +0.45 |
+| 12.0    | 6.0    | 10.79                | 11.0     | +0.21 |
+| 14.0    | 7.0    | 13.25                | 13.0     | −0.25 |
+
+All 4 cells within ±0.5pt = §18.9 (c)'s acknowledged tolerance.
+
+#### 19.50.3 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::ruby::
+  Pre-R75:  13 passed; 0 failed
+  Post-R75: 14 passed; 0 failed (+1 R75 V13 default-raise grid test)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  Pre-R75:  40 passed; 0 failed
+  Post-R75: 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R75:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R75: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per spec §18.7 ("0/177 baseline docs use `<w:ruby>`"), default-raise
+changes cannot regress baseline by construction.
+
+#### 19.50.4 Phase C [coverage] ship criterion
+
+- COM-confirmed (V13 grid back-derived defaults, 4 cells, ±0.5pt) ✓
+- Implementation matches §18.9 (c) — accepted tolerance ✓
+- 14/14 ruby tests pass; 10.5pt invariant preserved via special case ✓
+- Baseline IDENTICAL ✓
+- Closes §18.9 implementation choice (c) for hps=base/2 ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R75 = SHIP. **25th SSIM-tracked ship**.
+
+#### 19.50.5 Open follow-ups (Ruby track, narrowed)
+
+- Default hpsRaise for `hps ≠ base/2` cases (e.g. `hps = base` extreme):
+  V13 derived `default_raise ≈ base + 0.5pt` for hps=base. Currently
+  falls back to 9.0pt; +0.5–4.5pt error at non-10.5pt base. Implement
+  when a fixture surfaces it.
+- **Non-MS-Mincho fonts** (V14/V15 round 11/12 measurements): font-
+  intrinsic ascent ratio via TTF `OS/2.usWinAscent / head.unitsPerEm`.
+  Tiered formula in §18.7.1; multi-week scope.
+- **`ruby_w > base_w` precise per-Run atomic wrap**: R8 round 7.7
+  paragraph-wide-sum is conservative; defer until a fixture surfaces
+  a real-world cost.
+
 ### 19.49 Round 74 — Ruby V13 generalised line-box ascent [coverage] (24th ship; closes §18.7 explicit-hpsRaise generalisation)
 
 #### 19.49.1 Pivot context
