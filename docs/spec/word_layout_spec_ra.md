@@ -4732,6 +4732,97 @@ Sessions 45+46+47+48 cumulative: 58 rounds, 8 SSIM-tracked ships
 R58), 2 research-only (R55+R56). R58 = 1st no-ship round of new
 window after R57 ship.
 
+### 19.34 Round 59 — vertical writing multi-column wrap [coverage] (9th ship; infrastructure for cell content overflow)
+
+#### 19.34.1 Implementation
+
+Extended R57's tbRlV branch at `mod.rs:5705+` (~30-line add) to handle
+multi-column wrap:
+
+```rust
+let chars_per_col = ((avail_h / font_size).floor() as usize).max(1);
+let needs_multi = chars.len() > chars_per_col;
+let column_pitch = font_size;  // R59 conservative; Word uses ~font_size×4/3
+let col0_x = cell_x + cell_w - pad_r - font_size;
+
+if needs_multi {
+    // Multi-column: top-aligned each column, RTL progression
+    for (i, ch) in chars.iter().enumerate() {
+        let col_idx = i / chars_per_col;
+        let char_in_col = i % chars_per_col;
+        let column_x = col0_x - col_idx * column_pitch;
+        let y_rel = char_in_col * font_size;
+        // emit char
+    }
+} else {
+    // Single column (R57 logic, jc=center vertical centering)
+}
+```
+
+#### 19.34.2 Fixture verification (VW_V1_two_cols)
+
+Word target (15-char "現在登録されている連絡担当窓口情報の更新の有無について確認"):
+- Column 0 (rightmost, x=133.0, 14 chars): 現在登録さ...連絡担当窓
+- Column 1 (x=119.0, 14 chars): 口情報の更新...について確
+- Column 2 (x=104.5, 1 char "認", y=142.5 vertically centered)
+
+Oxi R59:
+- Column 0 (x=101.55, 14 chars at y=73-209.5): correct chars
+- Column 1 (x=91.05, 14 chars at y=73-209.5): correct chars
+- Column 2 (x=80.55, 1 char "認", y=73 top-aligned): correct char
+
+Structure ✓ (3 columns, 14/14/1 chars distribution matches Word).
+X position: -31.45pt off (cell_w bug from R58 carried — cell_w=45 not 75 because gridCol 900 used not tcW 1500).
+Inter-column gap: 10.5pt (Oxi font_size) vs 14pt (Word font_size×4/3) = -3.5pt per column.
+Last-column vertical centering: not implemented.
+
+#### 19.34.3 Phase 1 verify on baseline
+
+```
+pre-R59 (= R57 state):  pass_rate 67.27% (37/55), mean 0.8982
+post-R59:               pass_rate 67.27% (37/55), mean 0.8982 (identical)
+```
+
+Per-doc changes: zero (R59 multi-column path activates ONLY when
+chars overflow chars_per_col). Baseline tbRlV cells:
+- 2ea81a uses sz=16 (8pt) for 15-char "予納する理由..." cell. With
+  cell_h~113pt and font_size 8pt, chars_per_col = 14 → 15-char content
+  fits 14 + 1 wrap. But 2ea81a renders SINGLE column (15×8=120pt vs
+  cell_h≈113 = 7pt overflow tolerated). Verified: chars at x=78.95
+  consistent column, dy=8pt strict.
+- 459f05f, 7ead52, 3a4f9: short tbRlV labels (≤6 chars) fit single
+  column.
+
+Multi-column infrastructure exists but doesn't activate on any
+baseline doc → SSIM identical to R57.
+
+#### 19.34.4 Phase C ship criterion
+
+- Minimal repro VW_V1_two_cols structurally correct (3 cols, char
+  distribution matches Word) ✓
+- Baseline impact: zero regression, zero gain (multi-column not
+  triggered) ✓
+- Tagged `[coverage]` per CLAUDE.md Phase C ✓
+
+R59 = SHIP. Multi-column wrap infrastructure ready for future docs
+or fixtures with overflowing tbRlV content.
+
+#### 19.34.5 Limitations carried to R60+
+
+1. **X position off** when cell_w mismatches gridCol vs tcW (R58
+   territory; needs Oxi wrap/drift code refactor before tcW priority
+   fix is safe)
+2. **Inter-column gap = font_size** (R59) vs Word's ~font_size×4/3.
+   Visible 3.5pt off per column for non-default cell_w.
+3. **Last-column vertical centering** not implemented (Word centers
+   incomplete final column when multi-column; Oxi top-aligns).
+4. **Latin 90° CW rotation** still pending (R57 limitation).
+
+Sessions 45+46+47+48 cumulative: 59 rounds, **9 SSIM-tracked ships**
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59), 5 reverts (R42/R43/R45/R54/
+R58), 2 research-only (R55+R56). R59 is the 2nd Phase C ship in
+session 48 (after R57).
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
