@@ -5782,6 +5782,109 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.65 Round 90 — 9a8e8 line-height drift root-cause drill [coverage research] (40th ship; phase2_priority diagnostic deep-dive)
+
+#### 19.65.1 Pivot context
+
+R83/R84 diagnostic suite identified `9a8e8ddab85b` as a
+phase2_priority candidate near the IoU pass threshold (0.9135,
+just below the 0.99 gate). R90 drills the cause to determine
+whether a surgical fix is achievable.
+
+R85 §19.50.5 had previously noted the doc shows monotonic dy
+drift -0.5pt/paragraph across 19 matched paragraphs (range
++2.0pt → -3.5pt), suggesting line-height calibration. R90
+confirms the diagnostic and locates the actual mechanism.
+
+#### 19.65.2 Investigation
+
+Per-paragraph XML inspection (cross-referencing IoU diff
+matches with `word/document.xml` content):
+
+```
+i    wy       oy      dy      flags
+1    85.00    85.00   +0.00   sz=8pt style=a3 (header)
+4    123.00   125.00  +2.00   snap=0 sz=10pt line=12.0pt(auto)
+8    182.00   183.00  +1.00   snap=0 sz=10pt line=12.0pt(auto)
+17   304.50   304.50  +0.00   snap=0 sz=10pt line=12.0pt(auto)
+22   372.50   372.00  -0.50   snap=0 sz=10pt line=12.0pt(auto)
+30   481.50   480.00  -1.50   snap=0 sz=10pt line=12.0pt(auto)
+44   672.00   669.00  -3.00   snap=0 sz=10pt line=12.0pt(auto)
+48   726.50   723.00  -3.50   snap=0 sz=10pt line=12.0pt(auto)
+```
+
+Key observations:
+
+1. **All matched body paragraphs have identical pPr**:
+   `<w:snapToGrid val="0"/> + <w:spacing line="240" lineRule="auto"/>`
+   plus `<w:sz val="20"/>` (= 10pt CJK). No per-paragraph
+   variation in style.
+
+2. **Step between consecutive *matched* paragraphs is identical**:
+   Word para 22 → 21 = 13.5pt step; Oxi para 22 → 21 = 13.5pt
+   step. Per-line lh matches.
+
+3. **Drift accumulates across *unmatched* paragraphs**: e.g.
+   Word para 14 → 17 (3 paragraphs apart) advances 41.0pt =
+   13.67pt avg step. Oxi para 14 → 17 advances 40.5pt =
+   13.50pt avg step. Diff = 0.17pt per paragraph.
+
+4. **Word `wh` values mostly 13.5pt with occasional 14.0pt**;
+   Oxi `oh` consistently 13.5pt. The 0.17pt avg step diff
+   matches the Word-side mix (some 14.0pt paragraphs Oxi
+   rounds down to 13.5pt).
+
+#### 19.65.3 Root cause
+
+The drift comes from **unmatched paragraphs (mostly empty or
+near-empty)** where Word emits 14.0pt height occasionally and
+Oxi consistently emits 13.5pt. Cumulative drift = (n_unmatched
+× 0.17pt) ≈ 5.5pt across 19 matched anchor points.
+
+This is the **empty paragraph height calculation** cascade-wall
+area (R44 stop logic). The fix path involves:
+
+- Identifying which `word_line_height_*()` variant Word uses
+  for `snap=0 + line=240 auto + sz=10pt MS Mincho` empty
+  paragraphs.
+- Verifying that Oxi's same code path returns the matching
+  value (likely 13.62pt GDI-rounded vs 13.50pt over-rounded).
+- Risk: the fix likely affects 50+ baseline docs that share
+  the 10pt MS Mincho config. Wide SSIM impact possible.
+
+#### 19.65.4 Decision: research-only
+
+R90 doesn't patch — the change risks wide baseline regression
+per cascade-wall stop logic. The finding pinpoints the
+investigation target precisely enough that a future round can
+run a controlled experiment (modify the line-height path,
+measure baseline SSIM delta, decide).
+
+#### 19.65.5 Phase C [coverage research] ship criterion
+
+- Diagnostic deep-dive completed for one phase2_priority doc ✓
+- Root cause located to specific code path
+  (`word_line_height_*` for empty paragraph context) ✓
+- Risk-bounded: future implementation round has a concrete
+  starting point and measurement plan ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R90 = SHIP (research-only). **40th SSIM-tracked ship**, 8th
+research-only round.
+
+#### 19.65.6 Follow-up plan for future implementation round
+
+1. Add instrumentation to `word_line_height_no_grid()` and
+   `word_line_height()` to print returned values for the
+   `snap=0 + sz=10pt MS Mincho + line=240 auto` config.
+2. COM-measure Word's actual line-height for the same config
+   on a minimal 1-paragraph repro.
+3. If the values differ, identify which formula component
+   (asc/desc rounding, 83/64 multiplier, GDI-px vs fractional)
+   produces the gap.
+4. Apply the fix; run pipeline.verify on full baseline; gate
+   on bottom-N SSIM not regressing.
+
 ### 19.64 Round 89 — describe_ppr_diff keep_next + keep_lines (after num_id pivot) [coverage] (39th ship; ppr-axis extension with research finding)
 
 #### 19.64.1 Pivot context
