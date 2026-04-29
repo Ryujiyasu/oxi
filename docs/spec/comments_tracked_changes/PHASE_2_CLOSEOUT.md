@@ -48,7 +48,7 @@ Already merged at session start (commit 022855a):
 | R-08 | LANDED | Replies fold into parent `Balloon.replies: Vec<BalloonReply>` via `parent_para_id` join (not as standalone balloons) |
 | R-09 | LANDED | Both halves: in-line range tint switches to `COMMENT_HIGHLIGHT_RESOLVED_PALETTE` (slot 0 #F1EDEC) when `Comment.resolved=true`; balloon side uses `comment_balloon_fill(idx, resolved)` for the same palette and the narrower 190.1pt resolved width |
 | R-10 | LANDED | Per-line margin change bar (`BoxRect`, 1.5pt × line height, fill `#424242`) emitted in `layout_paragraph` when ANY of the 4 IR revision pointers is set on the line: `Run.tracked_change`, `Run.rpr_change`, `Paragraph.ppr_change`, `Paragraph.paragraph_mark_revision` |
-| R-11 | PARTIAL | Move runs render in fixed green (#2B6033) regardless of author. v1 ships single-line strike/underline; Word's default double-styling is the follow-up |
+| R-11 | LANDED | Move runs render in fixed green (#2B6033) regardless of author. v2 (R66, 2026-04-29) ships **double** strikethrough on moveFrom and **double** underline on moveTo. Pixel-confirmed against fixture_08: two full-width green lines at y=164/167 (strike) and y=220/222 (underline), 1pt apart. |
 | R-12 | MINIMAL | `<w:rPrChange>` runs render with the new properties (P-06 stores prior_run_style without merging). Margin balloon for the formatting-change annotation depends on R-05 infrastructure and is the next refinement |
 | R-13 | DEFERRED | Other PrChange visualizations — per attack-matrix |
 | S-01 | LANDED | `LayoutEngine::with_show_comments(bool)` builder |
@@ -122,7 +122,7 @@ S-03 (`revisions::accept_all` etc.) is a separate IR-mutation API; bypasses Layo
 2. **Balloon body height estimate**: char-count × avg-glyph-width, not GDI-measured wrap. Long comment bodies in narrow (resolved 190pt) balloons may still under-allocate; pixel-tune per case.
 3. **Connector start point**: uses `commentRangeStart` line top, not glyph baseline — visually a few pt above the actual text. Acceptable for v1.
 4. **Connector color**: uniform grey #808080 in renderer (overrides the layout-supplied per-author hex). Word's actual behavior unconfirmed; pixel-tune later.
-5. **R-11 move visualization**: single-line strike/underline. Word's default is double-strike/double-underline; the renderer needs an `underline_style="double"` primitive before the layout-side can request it.
+5. ~~**R-11 move visualization**~~ — LANDED 2026-04-29 (R66). moveFrom now sets `double_strikethrough=true`, moveTo sets `underline_style="double"`. The GDI renderer extends its existing single-line strikethrough emission to draw two parallel lines when `double_strikethrough` is set, matching Word's pixel pattern (1pt gap, line above + line below the single-strike Y).
 6. **R-12 margin balloon**: minimal renders the new properties only. Margin formatting-change balloon needs R-05 balloon infrastructure (currently only fires for `Comment.scope`-anchored balloons); architectural tweak required.
 7. **R-13 other PrChange**: deferred per attack-matrix.
 8. **S-04 UI affordances**: out of scope per attack-matrix; future Canvas editor sprint.
@@ -153,7 +153,7 @@ In rough priority order, none blocking:
 3. ~~**CJK-body revision fixture**~~ — LANDED 2026-04-29 (R63). `fixture_11_cjk_revisions.docx` covers MS Mincho 24pt with one ins + one del. Two integration tests pin the parser-side text + tracked-change roundtrip and the layout-side R-01/R-03 styling on per-glyph CJK fragments. Strikethrough Y at the actual GDI render layer is not asserted in cargo (renderer pixel-Y belongs to a future round); the fixture instead pins the prerequisite that the IR + layout pre-pass treat CJK identically to Latin.
 4. **3+ author fixture** — Oxi-side LANDED 2026-04-29 (R64). `fixture_12_three_reviewers.docx` has Alice ins / Bob del / Carol ins, with people.xml seeding all three. Two integration tests pin the palette assignment (Alice→0, Bob→1, Carol→2) and the layout coloring (Alice `#D03337`, Bob `#5B2C90`, Carol `#2B6033`). The Word-side ground-truth pixel sample for slot 2 (`#2B6033`) is the remaining half — the fixture exists now to be sampled in a future Word render pass.
 5. **R-12 margin balloon** — extend balloon infrastructure to anchor on rPrChange runs (not just `Comment.scope`).
-6. **R-11 double-styling** — add `underline_style="double"` and `strikethrough_style` primitives at the renderer.
+6. ~~**R-11 double-styling**~~ — LANDED 2026-04-29 (R66). See ship row above; covered by `LayoutContent::Text.double_strikethrough` plumbed through layout, GDI renderer's existing `underline_style == "double"` branch + new strikethrough double branch.
 7. **Parser-side legacy cleanup** — remove the redundant `style.underline=true` + `FF0000` pre-applied on ins/del runs at parse time. Now duplicated by R-01 pre-pass; helpers in `filter_runs_for_show_revisions` and `strip_parser_revision_styling` exist purely to clean up after this legacy shape.
 
 Phase 2 functional work is complete. Future sessions should treat this branch as ready for review / merge.

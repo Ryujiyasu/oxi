@@ -5407,6 +5407,139 @@ Sessions 45+46+47+48 cumulative: 65 rounds, 15 SSIM-tracked ships
 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
 48 alone: 8 ships + 1 revert = 89% ship rate, 8 of 9 attempts.
 
+### 19.41 Round 66 — R-11 double-styling for move runs [coverage] (16th ship; closes PHASE_2_CLOSEOUT.md item #6 and limitation #5)
+
+#### 19.41.1 Pivot context
+
+R65 surfaced a second pixel-pass-driven correction (slot-2 RGB). R66
+extends the same methodology to the *line-style* dimension: Word
+renders `<w:moveFrom>` as **double** strikethrough and `<w:moveTo>`
+as **double** underline (PHASE_2_CLOSEOUT.md known-limitation #5),
+but the v1 R-11 ship settled for single lines because the renderer
+lacked the primitive.
+
+#### 19.41.2 Measurement
+
+**COM Range.Font properties are insufficient**: Word stores the
+move runs' Font.Underline = 0, StrikeThrough = 0, DoubleStrikeThrough =
+0 — the visual styling is applied by Word's revision-display layer
+at render time, not at the underlying Font level. So the COM probe
+returns false even though the rendered output shows double styling.
+
+**Pixel sampling proved the rendering**: scanning fixture_08's PDF →
+PNG output (already produced by R65's
+`measure_comments_tracked_changes_pixels.py`) per-row inside a 50pt-
+wide window over the "moved clause" run gave a green-coverage profile:
+
+```
+moveFrom (y_pt=72.0, run width 104px):
+  y=164: 100% green   ← strikethrough line 1
+  y=165: 100% green
+  y=166:  39% green   (gap)
+  y=167: 100% green   ← strikethrough line 2
+  y=168: 100% green
+
+moveTo (y_pt=94.5, run width 104px):
+  y=220: 100% green   ← underline line 1
+  y=221:   0% green   (gap)
+  y=222: 100% green   ← underline line 2
+```
+
+Two distinct full-width green bands with a 1-px gap = double-line
+styling. Word's COM Font.* fields lie about this.
+
+#### 19.41.3 Implementation
+
+Five edits land the feature:
+
+1. **IR**: `Run.style.double_strikethrough: bool` already existed (parser
+   reads `<w:dstrike>`); reused as the layout signal.
+
+2. **LayoutContent::Text** (`mod.rs:790`): added
+   `double_strikethrough: bool` field next to `strikethrough`. Plumbed
+   through 7 emission sites (marker, frag, ruby base, empty-line,
+   vertical-multi-col, vertical-single-col, math). The cell-path 13-
+   tuple line buffer was *not* extended — its emissions hard-code
+   `double_strikethrough: false`. Cell-host move runs are an edge
+   case; defer until a fixture surfaces one.
+
+3. **R-11** (`apply_revision_styling_to_run`): moveFrom now sets
+   `strikethrough = true` AND `double_strikethrough = true`. moveTo now
+   sets `underline = true` AND `underline_style = Some("double")` —
+   routes through the existing GDI double-underline path
+   (`tools/oxi-gdi-renderer/src/main.rs:235-247`).
+
+4. **GDI renderer** (`main.rs:253-274`): strikethrough branch now
+   checks `double_strikethrough`; when true, draws two PS_SOLID lines
+   at `st_y - 1` and `st_y + 2`, mirroring fixture_08's measured
+   1-px gap pattern. Single-line behavior unchanged when false.
+
+5. **fixture_08 layout test**: replaced the v1 single-style
+   assertions with v2's stricter version — moveFrom must satisfy
+   `strikethrough && double_strikethrough && !underline`, moveTo must
+   satisfy `underline && underline_style == "double" && !strikethrough`.
+
+#### 19.41.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R66:  36 passed; 0 failed
+  Post-R66: 36 passed; 0 failed (fixture_08 expectations strengthened
+            in lockstep with the IR/renderer changes)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision docs):
+  Pre-R66:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R66: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs each have a single CJK author
+with `<w:ins>`/`<w:del>` only — none use `<w:moveFrom>` or
+`<w:moveTo>`. R-11 is exercised by fixtures, not by baseline. Phase
+1 cannot regress by construction.
+
+#### 19.41.5 Phase C [coverage] ship criterion
+
+- Word rendering measured (pixel sampling — COM was insufficient) ✓
+- Renderer extended with the missing primitive (double-strike), test
+  + IR + layout + renderer in lockstep ✓
+- Baseline IDENTICAL (no move runs in baseline) ✓
+- Closes PHASE_2_CLOSEOUT.md follow-up #6 + known-limitation #5 ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R66 = SHIP. **16th SSIM-tracked ship**.
+
+#### 19.41.6 Methodology lesson: COM lies about render-time styling
+
+R-11 was deferred from v1 because there was no primitive AND no
+ground-truth measurement. R66's COM probe initially returned all-
+zero Font properties for move runs, which would have suggested
+"Word doesn't actually double-style moves." The pixel pass showed
+the opposite. Word applies double styling at the *revision-display*
+layer, downstream of the run's Font.* properties. The COM API is
+authoritative for *stored* state but not for *rendered* state — the
+two diverge for any feature Word's UI applies dynamically (revision
+markup, comment balloons, field shading).
+
+This is a generalisation of the R65 lesson (documented values aren't
+measurements): now also "stored values aren't measurements." Pixel
+sampling remains the ground truth for visual concerns.
+
+#### 19.41.7 PHASE_2_CLOSEOUT.md follow-ups remaining (3)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✓ #2 R65 (Word ground-truth pixel diff — revisions half: slot 2)
+- ✓ #6 R66 (R-11 double-styling)
+- ✗ #1 header/footer/footnote balloon emission
+- ✗ #2 (comments-balloon half remaining)
+- ✗ #5 R-12 margin balloon
+
+Sessions 45+46+47+48 cumulative: 66 rounds, 16 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62/R63/R64/R65/R66),
+5 reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
+48 alone: 9 ships + 1 revert = 90% ship rate, 9 of 10 attempts.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
