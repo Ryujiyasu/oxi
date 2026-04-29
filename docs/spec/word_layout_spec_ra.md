@@ -5782,6 +5782,103 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.63 Round 88 — describe_ppr_diff paragraph shading [coverage] (38th ship; R69 axis extension)
+
+#### 19.63.1 Pivot context
+
+R87 closed `describe_rpr_diff`'s R72 §19.47.5 follow-up list (12
+axes total). R88 starts the parallel work for `describe_ppr_diff`
+— the paragraph-level helper from R69. Open ppr axes from R72:
+`tab_stops`, `list/numPr`, paragraph borders, paragraph shading.
+Of these, **paragraph shading** is the simplest (`Option<String>`
+field, mirrors RunStyle.shading from R87). The struct/vec axes
+(borders, list, tab_stops) are deferred to later rounds.
+
+#### 19.63.2 Implementation
+
+Single new branch in `describe_ppr_diff`:
+
+```rust
+if prior.shading != current.shading {
+    match current.shading.as_deref() {
+        Some(hex) => diffs.push(format!("Paragraph Shading: {}", hex)),
+        None => {
+            if prior.shading.is_some() {
+                diffs.push("Paragraph Shading: Default".to_string());
+            }
+        }
+    }
+}
+```
+
+The body label is `"Paragraph Shading"` (not just `"Shading"`)
+to disambiguate from the run-level `"Shading"` branch in
+`describe_rpr_diff` (R87). When both Run and Paragraph shading
+toggle simultaneously, the comma-joined balloon body reads
+`"Formatted: Shading: AABBCC, Paragraph Shading: DDEEFF"` and
+the user can tell which scope changed.
+
+#### 19.63.3 Fixture + test
+
+`fixture_18_pPrChange_shading.docx`: single paragraph "Now
+highlighted (was plain)." with current pPr declaring
+`<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>` (yellow
+background) and a `<w:pPrChange>` whose prior pPr is empty.
+
+`fixture_18_layout_pprchange_paragraph_shading` test asserts
+exactly 1 pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Paragraph Shading:"
+- contains "FFFF00" (the new shading hex)
+
+#### 19.63.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R88:  42 passed; 0 failed
+  Post-R88: 43 passed; 0 failed (+1 fixture_18 R88 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R88:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R88: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision baseline docs use ins/del only — no rPrChange /
+pPrChange — so R-12 description changes cannot regress baseline
+by construction.
+
+#### 19.63.5 Phase C [coverage] ship criterion
+
+- 1 new axis branch (paragraph shading) ✓
+- Disambiguating label "Paragraph Shading" vs run-level "Shading" ✓
+- Baseline IDENTICAL ✓
+- Closes 1 of the 4 R72 §19.47.5 ppr-axis follow-ups (shading;
+  remaining: tab_stops, list/numPr, paragraph borders) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R88 = SHIP. **38th SSIM-tracked ship**.
+
+#### 19.63.6 describe_ppr_diff axis-coverage tally post-R88
+
+```
+R69 v1:                  indent_left, indent_right,
+                          indent_first_line, line_spacing,
+                          space_before, space_after            (6)
+R72 (alignment):         alignment                              (1)
+R88 extension:           paragraph shading                      (1)
+                                                       Total:    8
+```
+
+Remaining R72 §19.47.5 ppr-axis follow-ups:
+- `tab_stops` — Vec<TabStop>, complex (each TabStop has type/pos/leader)
+- `list / numPr` — struct field with id + level
+- paragraph borders — struct field with 4 sides each having
+  type/color/width/space
+
+These are non-trivial axis additions because each compares struct
+content rather than scalar fields. Per-fixture as real-world
+pPrChange usages surface them.
+
 ### 19.62 Round 87 — describe_rpr_diff vertical_align + shading + font_family_east_asia [coverage] (37th ship; R72 §19.47.5 cleanup)
 
 #### 19.62.1 Pivot context
