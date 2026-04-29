@@ -5782,6 +5782,92 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.71 Round 96 — Phase 2 IoU sentinel re-check after R74-R95 [coverage research] (46th ship; 2nd dual-axis validation cycle)
+
+#### 19.71.1 Pivot context
+
+R79 §19.54 validated the dual-axis sentinel rule (Phase 1 SSIM
++ Phase 2 IoU, both within 0.005) across R74-R78 (5 code ships).
+R96 is the 2nd validation cycle — re-runs the IoU diff after
+R74-R95 (16 cumulative code ships, including R95's parser
+change to outer paragraph path).
+
+R95 specifically warranted re-check because the parser patch
+(`style.num_id` mirror from inline numPr) touches the outer
+paragraph path for ALL baseline docs that use inline numPr,
+not just pPrChange-bearing fixtures. Phase 1 was IDENTICAL
+post-R95, but Phase 2 IoU could detect more subtle drift.
+
+#### 19.71.2 Measurement
+
+```
+Pre  baseline (R79):    mean_iou=0.7444, pass(>=0.99)=17/55
+Post baseline (R74-R95): mean_iou=0.7444, pass(>=0.99)=17/55
+Net delta:              +0.0000, pass count 0
+Per-doc movers (|Δ|≥0.001): NONE
+Sentinel threshold (drop > 0.005): within
+```
+
+Identical to R79 result: **perfect zero drift across 16 code
+ships**. Every doc's mean IoU unchanged from the R70 baseline.
+
+#### 19.71.3 Findings
+
+1. **R95 parser change baseline-safe as predicted**. The
+   `style.num_id` mirror is read only by gated downstream code
+   (pStyle inheritance gate fires when None; num_pr_ref
+   reconstruction gate fires when None). Both gates reject
+   the new write, leaving layout behaviour unchanged. R95's
+   commit-time prediction holds empirically.
+
+2. **Construction-based no-regression scales**. R79 validated
+   the claim across 5 ships; R96 across 16 (cumulative R74-R95
+   = R74/R75/R76/R77/R78/R80/R81/R82/R85/R86/R87/R88/R89/R93/
+   R94/R95 = 16 code ships). The methodology produces
+   bit-for-bit baseline preservation when ships are gated
+   correctly.
+
+3. **Dual-axis sentinel rule sustains**. Phase 1 IDENTICAL +
+   Phase 2 IDENTICAL across the entire window. The 0.005
+   threshold (R70 calibration) remains correctly tuned —
+   never breached, never false-positive.
+
+#### 19.71.4 Decision: research-only, methodology validated
+
+R96 doesn't patch — establishes the 2nd validated cycle of
+the dual-axis sentinel template. Future ship cycles can use
+this same pattern: ship N rounds, then run sentinel re-check
+to validate the by-construction safety claims empirically.
+
+#### 19.71.5 Phase C [coverage research] ship criterion
+
+- Sentinel re-check completed across 16 code ships ✓
+- Zero per-doc drift confirms construction-based no-regression
+  including the R95 parser change (most invasive of the 16) ✓
+- Sentinel rule (drop > 0.005 alert) sustains for the 2nd cycle ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R96 = SHIP (research-only). **46th SSIM-tracked ship**, 11th
+research-only round.
+
+#### 19.71.6 Methodology insight: sentinel re-check cadence
+
+R79 (after 5 ships) and R96 (after 16 ships) both ran the
+re-check. Question: how often should the re-check fire?
+
+Empirical observation: **after a parser change**. R74-R94 only
+modified layout/helper code which is gated on
+`show_revisions=All` + revision-bearing IR shape — provably
+no-impact for baseline. R95 was the FIRST ship in the 16 to
+modify the parser, which touches every doc. R96 specifically
+exercised the sentinel for that scenario.
+
+Refined rule for future cycles: **sentinel re-check is
+cheap (< 30 sec) and worth running after any parser, IR, or
+font-metric change**. Pure helper / layout-emit-only changes
+gated on revision IR can skip re-check (already proven safe
+across 16 examples).
+
 ### 19.70 Round 95 — describe_ppr_diff list/numPr (parser asymmetry resolved) [coverage] (45th ship; R72 §19.47.5 ppr-axis FULL closure)
 
 #### 19.70.1 Pivot context
