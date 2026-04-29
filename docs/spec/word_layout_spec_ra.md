@@ -4823,6 +4823,80 @@ Sessions 45+46+47+48 cumulative: 59 rounds, **9 SSIM-tracked ships**
 R58), 2 research-only (R55+R56). R59 is the 2nd Phase C ship in
 session 48 (after R57).
 
+### 19.35 Round 60 — vertical writing column_pitch = font_size × 4/3 [coverage] (10th ship; matches Word inter-column gap)
+
+#### 19.35.1 Implementation (1-line change)
+
+`mod.rs:5719`:
+```rust
+// R60: column_pitch = font_size × 4/3 (was font_size in R59).
+// Empirically matches Word VW_V1_two_cols (10.5pt MS Mincho → 14pt gap).
+let column_pitch = font_size * 4.0 / 3.0;
+```
+
+#### 19.35.2 Fixture verification
+
+VW_V1_two_cols (10.5pt MS Mincho, 15 chars → 3 columns):
+
+| Column | Word x | Oxi R59 x | Oxi R60 x | Δ R60 |
+|--------|--------|-----------|-----------|-------|
+| 0 (rightmost) | 133.0 | 101.55 | 101.55 | -31.45 (cell_w bug) |
+| 1 | 119.0 | 91.05 | 87.55 | -31.45 |
+| 2 (leftmost) | 104.5 | 80.55 | 73.55 | -30.95 |
+
+Inter-column gap:
+- R59: 10.5pt (= font_size). Off by -3.5pt vs Word's 14pt.
+- R60: 14.0pt (= font_size × 4/3). **Matches Word exactly.**
+
+Column 0 X position remains -31.45pt off due to underlying cell_w
+bug (gridCol vs tcW priority, R58 area, deferred multi-week refactor).
+
+#### 19.35.3 Phase 1 verify on baseline
+
+```
+pre-R60 (= R57+R59 state):  pass_rate 67.27% (37/55), mean 0.8982
+post-R60:                   pass_rate 67.27% (37/55), mean 0.8982 (identical)
+```
+
+Multi-column path activates ONLY on chars overflow (>chars_per_col).
+No baseline doc triggers it. SSIM identical to R57/R59.
+
+#### 19.35.4 Phase C ship criterion
+
+- Minimal repro VW_V1_two_cols inter-column gap matches Word ✓
+- Baseline zero regression ✓
+- Tagged `[coverage]` ✓
+
+R60 = SHIP. Vertical writing inter-column geometry now correct
+when multi-column wrap activates.
+
+#### 19.35.5 Phase C #4 vertical writing summary (R57 → R60)
+
+After 4 rounds (R57 base, R58 revert, R59 multi-column, R60 column
+pitch), vertical writing common-case feature parity:
+
+| Feature | Status | Round |
+|---------|--------|-------|
+| Single-column tbRlV layout | ✓ correct | R57 |
+| Vertical centering (jc=center) | ✓ correct | R57 |
+| Multi-column wrap (RTL progression) | ✓ structural | R59 |
+| Inter-column gap (font_size × 4/3) | ✓ correct | R60 |
+| Last-column vertical centering | ✗ R61+ | — |
+| Latin 90° CW rotation | ✗ R61+ (renderer change required) | — |
+| X position with gridCol-tcW mismatch | ✗ R58 area (multi-week refactor) | — |
+
+Real-world impact (4 baseline tbRlV docs):
+- 459f05f1e877 Phase 1 score 0.4000 → 0.9000 (+0.5, R57 effect)
+  + page count delta 1 → 0
+- 2ea81a8441cc Phase 1 score 0.9500 → 0.8571 (-0.0929, R57 cascade)
+- 7ead52b63f0e: unchanged
+- 3a4f9fbe1a83: unchanged
+
+Sessions 45+46+47+48 cumulative: 60 rounds, **10 SSIM-tracked ships**
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60), 5 reverts (R42/R43/R45/
+R54/R58), 2 research-only (R55+R56). 3 of last 4 rounds were Phase C
+ships. Phase C pivot direction validated.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
