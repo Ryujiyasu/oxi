@@ -5782,6 +5782,112 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.57 Round 82 — Workspace test compile fixes (dump_docx + oxipdf-core) [coverage] (32nd ship; cross-crate cleanup)
+
+#### 19.57.1 Pivot context
+
+R81 cleaned `cargo test --lib -p oxidocs-core` (0 failures).
+Running `cargo test --workspace --no-fail-fast` after R81 surfaced
+**5 cross-crate compile errors** that the lib-only check missed:
+
+```
+crates/oxidocs-core/examples/dump_docx.rs
+  error[E0004]: non-exhaustive patterns: `&Block::Math(_)` not covered
+
+crates/oxipdf-core/src/extract.rs (3 sites)
+  error[E0063]: missing field `character_spacing` in TextSpan initialiser
+
+crates/oxipdf-core/src/writer.rs (1 site)
+  error[E0063]: missing fields `pixel_height` and `pixel_width` in ImageData
+```
+
+Each error is the same "stale callsite vs. evolved struct" pattern:
+- `dump_docx`: didn't acknowledge the `Block::Math` variant added by
+  OMML Phase 2 (Session 43). Compile broke once Math landed.
+- `oxipdf-core`: lagged behind `oxidocs-core::ir::types::TextSpan`
+  gaining `character_spacing` and `ImageData` gaining
+  `pixel_width`/`pixel_height`. The tests construct these structs
+  with positional fields and now miss the new fields.
+
+This is the same "test ≠ implementation" gap pattern as R81's
+kinsoku stale assertion, now applied across crate boundaries.
+R82 closes it.
+
+#### 19.57.2 Implementation
+
+Three small edits:
+
+1. **dump_docx example** (~10 lines): added `ir::Block::Math(math_block)`
+   arm to the outer block match. Prints a concise summary
+   (`Math inline (3 top-level expressions)`). Recursion into
+   nested `MathExpr` is out of scope for a structural dump.
+
+2. **oxipdf-core extract.rs** (3 sites, 3 lines each): added
+   `character_spacing: 0.0` to each test fixture's `TextSpan`
+   initialiser. The default (no extra char-spacing) preserves
+   the existing test semantics — these tests never exercised
+   character-spacing behaviour.
+
+3. **oxipdf-core writer.rs** (1 site, 2 lines): added
+   `pixel_width: 200, pixel_height: 200` to the test fixture's
+   `ImageData` initialiser. Matches the surrounding
+   `width/height: 200.0` pt values; the test only verifies that
+   the PDF output contains expected XObject markers, not pixel
+   dimensions.
+
+#### 19.57.3 Verify
+
+```
+Pre-R82:  cargo build --example dump_docx → fails
+          cargo test --package oxipdf-core --no-run → 4 errors
+          cargo test --workspace → build failed
+
+Post-R82: cargo build --example dump_docx → ok
+          cargo test --package oxipdf-core → 55/0 + 0/0 (clean)
+          cargo test --workspace → all crates clean:
+            oxidocs-core lib:       129/0 (R81 baseline)
+            oxidocs-core integration tests: 40/0 (comments_fixtures) + 5/0 (omml) etc.
+            oxipdf-core lib:        55/0
+            other crates:           clean
+```
+
+No layout/rendering code touched. Phase 1 baseline = R81 (37/55, 0.8982)
+by construction.
+
+#### 19.57.4 Phase C [coverage] ship criterion
+
+- 5 cross-crate compile errors fixed ✓
+- Workspace test suite now compiles cleanly across all crates ✓
+- Default-value initialisations preserve existing test semantics ✓
+- No layout / rendering code touched; Phase 1 IDENTICAL ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R82 = SHIP. **32nd SSIM-tracked ship**. The workspace test suite
+is now fully clean — `cargo test --workspace` runs end-to-end
+with 0 compile errors and 0 test failures.
+
+#### 19.57.5 Methodology insight: cross-crate "stale callsite" gap
+
+R81 fixed a "test ≠ implementation" gap *within* `oxidocs-core`.
+R82 generalises: **the same pattern can lurk in sibling crates
+or examples** that depend on `oxidocs-core` IR types. Future IR
+struct extensions need a workspace-wide compile check
+(`cargo build --workspace`) to surface stale callsites
+immediately.
+
+The simplest hygiene rule: any IR struct field addition (e.g. R72's
+`prior_alignment` on `PropertyChange`, the OMML-era `Block::Math`
+variant) must be paired with a `cargo build --workspace` smoke
+check. Lib-only `cargo test -p oxidocs-core` doesn't catch
+sibling-crate breakage.
+
+#### 19.57.6 Open follow-ups (unchanged from R80)
+
+- Header / footer / footnote / textbox **Table** — bigger scope.
+- R76 §19.51.6 textbox math vertical centering verification.
+- R75 §19.50.5 Ruby `hps ≠ base/2` default-raise extreme cases.
+- R-12 balloon background tint discrepancy.
+
 ### 19.56 Round 81 — kinsoku::test_line_start_prohibited fix [coverage] (31st ship; pre-existing test failure resolution)
 
 #### 19.56.1 Pivot context
