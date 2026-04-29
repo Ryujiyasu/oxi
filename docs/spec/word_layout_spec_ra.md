@@ -5885,6 +5885,127 @@ covers 3 more, and others (e.g. `<w:vanish>`, `<w:noProof>`,
 `<w:specVanish>`) are still uncovered. Future per-fixture
 additions can extend further.
 
+### 19.74 Round 99 — describe_rpr_diff shadow + vanish + double_strikethrough (3 more NEW non-R72 axes) [coverage] (49th ship; R98 §19.73.6 follow-up)
+
+#### 19.74.1 Pivot context
+
+R98 §19.73.6 closed with: "Word's actual rPr has 30+ properties; R98
+covers 3 more, and others (e.g. `<w:vanish>`, `<w:noProof>`,
+`<w:specVanish>`) are still uncovered. Future per-fixture additions
+can extend further."
+
+R99 advances that line by adding 3 more bool axes following the same
+R98 pattern: `<w:shadow>`, `<w:vanish>`, `<w:dstrike>`.
+
+- `shadow` is the missing 4th text-effect (outline / shadow / emboss
+  / imprint family on `RunStyle`), peer to the 3 R98 added.
+- `vanish` is hidden-text toggle (Word UI label "Hidden"), commonly
+  surfaces when reviewers strike text out by hiding rather than
+  deleting.
+- `double_strikethrough` mirrors single strikethrough; the IR field
+  was added in R66 (`crates/oxidocs-core/src/ir/types.rs:248-249`)
+  for moveFrom rendering, but `describe_rpr_diff` was never wired to
+  surface a toggle as a balloon.
+
+All three are direct bools on `RunStyle` already populated by the
+parser — no IR or parser change needed, only describe_rpr_diff helper
+extension. Same risk profile as R98.
+
+#### 19.74.2 Implementation
+
+3 new branches in `describe_rpr_diff`, mirroring R98's pattern:
+
+```rust
+if prior.shadow != current.shadow {
+    diffs.push(if current.shadow { "Shadow" } else { "Not Shadow" }.to_string());
+}
+if prior.vanish != current.vanish {
+    diffs.push(if current.vanish { "Hidden" } else { "Not Hidden" }.to_string());
+}
+if prior.double_strikethrough != current.double_strikethrough {
+    diffs.push(
+        if current.double_strikethrough { "Double Strikethrough" } else { "Not Double Strikethrough" }
+            .to_string(),
+    );
+}
+```
+
+UI labels chosen to match Word's "Formatted:" balloon: Shadow / Hidden
+/ Double Strikethrough. "Hidden" (not "Vanish") matches the Home tab's
+Font dialog terminology.
+
+#### 19.74.3 Fixture + test
+
+`fixture_24_rPrChange_shadow_vanish_dstrike.docx`: paragraph "Default.
+Now shadowed+hidden+dstrike." with second run's rPr declaring
+`<w:shadow/>` + `<w:vanish/>` + `<w:dstrike/>` plus an empty prior
+`<w:rPrChange>`. All 3 new axes change at once — exercises every R99
+branch + comma-join across them.
+
+`fixture_24_layout_rprchange_shadow_vanish_dstrike` test asserts
+exactly 1 rprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Shadow"
+- contains "Hidden" (vanish UI label)
+- contains "Double Strikethrough"
+- contains a ", " separator (multi-axis comma-join across 3 NEW axes)
+
+#### 19.74.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R99:  48 passed; 0 failed
+  Post-R99: 49 passed; 0 failed (+1 fixture_24 R99 case)
+
+Phase 1 baseline: not re-run.
+  R99 modifies only describe_rpr_diff (gated by ShowRevisions::All
+  AND show_comments=true AND rpr_change presence). Same baseline-
+  unaffectable construction as R98 / R96 §19.71.6 methodology.
+  Phase 1 = R97 (37/55, 0.8982).
+```
+
+#### 19.74.5 Phase C [coverage] ship criterion
+
+- 3 new axis branches (shadow + vanish + double_strikethrough) ✓
+- fixture_24 exercises all 3 + comma-join ✓ (R98 fixture only
+  exercised 2 of 3 R98 axes — R99 fixture is more exhaustive)
+- Baseline IDENTICAL by construction ✓
+- Continues R98 §19.73.6 follow-up (NEW rPr properties) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R99 = SHIP. **49th SSIM-tracked ship**.
+
+#### 19.74.6 describe_rpr_diff axis-coverage tally post-R99
+
+```
+R67 v1:    bold, italic, underline, strikethrough,
+            color, font_size                      (6)
+R71:       font_family                              (1)
+R86:       small_caps, all_caps, character_spacing  (3)
+R87:       font_family_east_asia, vertical_align,
+            shading                                (3)
+R98:       outline, emboss, imprint                 (3)
+R99:       shadow, vanish, double_strikethrough     (3)
+                                          Total:  19
+```
+
+R99 = 2nd extension PAST R72 §19.47.5 list. Continuing axis count
+from 16 (R98) to 19 (R99) — incremental marginal coverage.
+
+Remaining uncovered RunStyle bool/Option axes: `rtl`,
+`character_spacing` (already R86), `kern`, `position`, `text_scale`,
+`combine`, `vert_in_horz`, `emphasis_mark`, `font_size_cs`,
+`bold_cs`, `italic_cs`, `fit_text`, `highlight`, `has_explicit_east_asia`,
+`underline_style`. Of these, `position` / `kern` / `emphasis_mark` /
+`highlight` are user-visible Word properties that real-world docs
+might toggle; the rest are either CJK-specific (combine / vert_in_horz
+/ font_size_cs / bold_cs / italic_cs) or theme/inheritance metadata
+not surfaced via Word UI.
+
+Sessions 45+46+47+48+49 cumulative: 99 rounds, 38 SSIM-tracked code
+ships + 11 research ships = 49 ships, 5 reverts (R42/R43/R45/R54/R58),
+12 research-only.
+
 ### 19.72 Round 97 — e8caed Para 34 wrap verification: hypothesis CONFIRMED [coverage research] (47th ship; R92 follow-up)
 
 #### 19.72.1 Pivot context
