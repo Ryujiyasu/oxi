@@ -5091,6 +5091,103 @@ Phase C pivot direction continues to be productive. R63+ candidates
 remain: header/footer/footnote balloon emission, CJK revision
 fixture, R-12 margin balloon, R-11 double-styling, Latin rotation.
 
+### 19.38 Round 63 — CJK revision fixture [coverage] (13th ship; PHASE_2_CLOSEOUT.md follow-up #3)
+
+#### 19.38.1 Pivot context
+
+R62 closed PHASE_2_CLOSEOUT.md follow-up #7 (parser-side legacy
+cleanup). Six follow-ups remained. Of those, item #3 ("CJK-body
+revision fixture") was the lowest-risk continuation:
+
+> Current fixture set is Latin-only; build an 11th fixture exercising
+> MS Mincho / MS Gothic ins/del to verify strikethrough Y on CJK
+> glyphs.
+
+R63 ships `fixture_11_cjk_revisions.docx` + 2 integration tests. No
+Rust source change; pure additive coverage. Strikethrough Y at the
+GDI render layer is a renderer concern (TextOutW + GDI font metrics)
+out of scope for cargo tests; the fixture instead pins the IR + layout
+pre-pass prerequisite that CJK and Latin runs are styled identically.
+
+#### 19.38.2 Fixture content
+
+Single MS Mincho 24pt paragraph (`<w:sz val="48"/>`):
+
+```
+前段落。 [ins:挿入された文字]、[del:削除された文字]、終わり。
+```
+
+All five runs share `<w:rPr><w:rFonts ascii="Calibri" eastAsia="MS Mincho" hAnsi="Calibri"/><w:sz val="48"/><w:szCs val="48"/></w:rPr>`.
+The ins / del wrappers are by Alice Reviewer (palette slot 0,
+`#D03337`). 24pt was chosen to make strikethrough Y visually large
+enough that a future GDI pixel-level verification can spot per-glyph
+metrics drift on CJK fonts.
+
+#### 19.38.3 Tests
+
+`crates/oxidocs-core/tests/comments_fixtures.rs` adds two cases:
+
+1. `fixture_11_cjk_ins_del_parse_roundtrip` — P-03/P-04 on CJK:
+   the ins run surfaces with text "挿入された文字" and the del run
+   with "削除された文字"; both carry `tracked_change.author` =
+   "Alice Reviewer".
+
+2. `fixture_11_cjk_layout_ins_underline_and_del_strikethrough` —
+   R-01/R-03 on CJK: every CJK glyph from the ins run is
+   underlined+`#D03337`; every CJK glyph from the del run is
+   struck+`#D03337`; adjacent normal CJK glyphs (前/段/落) carry
+   neither style and no author tint.
+
+Diagnostic finding: the body layout splits CJK into per-glyph
+`LayoutContent::Text` fragments (one element per character; needed
+for per-glyph TextOutW emission in the GDI renderer). The Latin
+fixtures (e.g. fixture_05) emit one fragment per word. Tests
+match on individual CJK characters rather than multi-char
+substrings; this is a layout-side property, not a revision-side
+one — Latin tests work as before.
+
+#### 19.38.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R63:  32 passed; 0 failed
+  Post-R63: 34 passed; 0 failed (+2 fixture_11)
+
+Phase 1 baseline: not re-run.
+  R63 has zero Rust source change (`git diff --stat` shows only
+  tests, MANIFEST.json, build_comments_samples.py, and the new
+  fixture .docx). fixture_11 is not in the Phase 1 baseline doc set.
+  Result must be identical to R62 (pass_rate 67.27%, mean 0.8982).
+```
+
+#### 19.38.5 Phase C [coverage] ship criterion
+
+- Minimal repro authored ✓ (single-paragraph CJK ins+del)
+- Behavioral coverage proven ✓ (2 integration tests, 1 parser-side +
+  1 layout-side, both pass)
+- Baseline zero impact ✓ (no Rust source touched)
+- Closes PHASE_2_CLOSEOUT.md item #3 ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R63 = SHIP. **13th SSIM-tracked ship**.
+
+#### 19.38.6 PHASE_2_CLOSEOUT.md follow-ups remaining (5)
+
+After R63 closes #3:
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✗ #1 header/footer/footnote balloon emission
+- ✗ #2 Word-rendered ground-truth pixel diff
+- ✗ #4 3+ author fixture
+- ✗ #5 R-12 margin balloon
+- ✗ #6 R-11 double-styling
+
+Sessions 45+46+47+48 cumulative: 63 rounds, 13 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62/R63), 5 reverts
+(R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session 48 alone:
+6 ships + 1 revert = 86% ship rate, 6 of 7 attempts.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root

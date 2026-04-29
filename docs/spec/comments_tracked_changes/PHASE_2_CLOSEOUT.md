@@ -150,7 +150,7 @@ In rough priority order, none blocking:
 
 1. **Header/footer/footnote balloon emission** — extend `emit_balloons_for_layout_page` to walk those regions. Requires per-region body-width tracking.
 2. **Word-rendered ground truth comparison** — render fixture_01-04 in actual Word and pixel-diff against Oxi's GDI output. May surface tuning targets for connector color, balloon padding, header chip size.
-3. **CJK-body revision fixture** — current fixture set is Latin-only; build an 11th fixture exercising MS Mincho / MS Gothic ins/del to verify strikethrough Y on CJK glyphs.
+3. ~~**CJK-body revision fixture**~~ — LANDED 2026-04-29 (R63). `fixture_11_cjk_revisions.docx` covers MS Mincho 24pt with one ins + one del. Two integration tests pin the parser-side text + tracked-change roundtrip and the layout-side R-01/R-03 styling on per-glyph CJK fragments. Strikethrough Y at the actual GDI render layer is not asserted in cargo (renderer pixel-Y belongs to a future round); the fixture instead pins the prerequisite that the IR + layout pre-pass treat CJK identically to Latin.
 4. **3+ author fixture** — confirm palette slots 2 / 3 / etc. from real Word output.
 5. **R-12 margin balloon** — extend balloon infrastructure to anchor on rPrChange runs (not just `Comment.scope`).
 6. **R-11 double-styling** — add `underline_style="double"` and `strikethrough_style` primitives at the renderer.
