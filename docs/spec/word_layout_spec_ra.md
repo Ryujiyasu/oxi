@@ -5782,6 +5782,148 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.70 Round 95 — describe_ppr_diff list/numPr (parser asymmetry resolved) [coverage] (45th ship; R72 §19.47.5 ppr-axis FULL closure)
+
+#### 19.70.1 Pivot context
+
+R94 closed 3 of 4 R72 §19.47.5 ppr-axis follow-ups via the
+summary-pattern. The last one (list/numPr) was deferred per
+R89's parser-asymmetry finding: parse_paragraph_properties
+returned `numPr` as a 4th tuple element without writing it onto
+`ParagraphStyle.num_id` for inline `<w:numPr>` cases. R89 noted
+this required an "R72-style 3-layer extension."
+
+R95 takes a simpler path: instead of adding a new
+`prior_num_pr` IR field, **patch the parser to mirror inline
+numPr onto `style.num_id` / `style.num_ilvl`** at parse time.
+This makes prior/current comparison work uniformly with the
+already-attempted R89 helper branches.
+
+#### 19.70.2 Implementation
+
+Two edits:
+
+1. **parser/ooxml.rs (~10 lines)** at the `numPr` arm of
+   `parse_paragraph_properties` (line ~1737): after parsing
+   `<w:numPr>`, mirror the result onto `style.num_id` /
+   `style.num_ilvl` so downstream code (describe_ppr_diff)
+   reads the inline numbering correctly:
+
+   ```rust
+   "numPr" if depth == 0 => {
+       let npr = parse_num_pr(reader)?;
+       if !npr.num_id.is_empty() {
+           style.num_id = Some(npr.num_id.clone());
+           style.num_ilvl = npr.ilvl;
+       }
+       num_pr = Some(npr);
+   }
+   ```
+
+   Layout-side reads via `num_pr_ref` directly (line ~1540 only
+   reconstructs from `style.num_id` when num_pr_ref is None;
+   never the reverse), so this is read-only from layout's
+   perspective. **No baseline impact** — Phase 1 IDENTICAL post-patch.
+
+2. **describe_ppr_diff (mod.rs)** — re-add the R89 num_id +
+   num_ilvl branches that parser asymmetry had blocked:
+
+   ```rust
+   if prior.num_id != current.num_id { ... "Numbering: list X" / "None" ... }
+   if prior.num_ilvl != current.num_ilvl { ... "List Level: N" ... }
+   ```
+
+#### 19.70.3 Fixture + test
+
+`fixture_22_pPrChange_numPr.docx`: paragraph with current pPr
+`<w:numPr><w:numId val="1"/><w:ilvl val="0"/></w:numPr>` +
+pPrChange whose prior pPr is empty (no list).
+
+`fixture_22_layout_pprchange_inline_numPr_attach` test asserts
+exactly 1 pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Numbering: list 1"
+
+The num_ilvl branch is wired but not exercised by fixture_22
+(both prior and current are 0 = default). A future fixture
+exercising ilvl ≥ 1 would test the level-toggle branch.
+
+#### 19.70.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R95:  46 passed; 0 failed
+  Post-R95: 47 passed; 0 failed (+1 fixture_22 R95 case)
+
+cargo test --lib -p oxidocs-core
+  Pre-R95:  130 passed; 0 failed; 6 ignored
+  Post-R95: 130 passed; 0 failed; 6 ignored (no regressions)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R95:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R95: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Critical: parser change touches outer paragraph code path
+(potentially affects all baseline docs that have inline numPr),
+but Phase 1 measurement confirms no regression. The reads of
+style.num_id are restricted to (a) pStyle inheritance gate
+(only fires when None — no change) and (b) num_pr_ref
+reconstruction gate (only fires when num_pr_ref is None — no
+change). New write is harmless to layout.
+
+#### 19.70.5 Phase C [coverage] ship criterion
+
+- 1 IR-adjacent parser change + 2 new helper branches ✓
+- Closes the LAST R72 §19.47.5 ppr-axis follow-up ✓
+- Avoids R72-style 3-layer scope by patching parser symmetry ✓
+- Baseline IDENTICAL (parser change is non-load-bearing for layout) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R95 = SHIP. **45th SSIM-tracked ship**.
+
+#### 19.70.6 describe_ppr_diff axis-coverage tally FINAL
+
+```
+R69 v1: indent_left/right/first_line, line_spacing,
+        space_before/after            (6)
+R72:    alignment                      (1)
+R88:    paragraph shading              (1)
+R89:    keep_next, keep_lines          (2)
+R93:    paragraph borders (sides)      (1)
+R94:    tab_stops (positions)          (1)
+R95:    num_id, num_ilvl               (2)
+                          Total:      14
+```
+
+R72 §19.47.5 ppr-axis follow-up list FULLY CLOSED:
+✓ shading ✓ borders ✓ tab_stops ✓ list/numPr.
+
+Combined with describe_rpr_diff's 12 axes (R87-completed),
+**R-12 description coverage now spans 26 axes total** across
+both run and paragraph property changes. Future axis additions
+(e.g. emboss/imprint/outline on rPr; widow_control on pPr) are
+NEW properties not in R72's original list.
+
+#### 19.70.7 Methodology insight: parser-symmetry patch alternative
+
+R89 §19.64.7 documented the parser asymmetry as a "future R72-
+style 3-layer extension." R95 bypasses that scope by patching
+the parser to ELIMINATE the asymmetry at its source — write
+inline numPr onto style at parse time. The fix is 10 lines vs
+~50 lines for a 3-layer IR change.
+
+The pattern applies wherever a parser stores the same data in
+two places (a struct field AND a tuple element) and only one
+place is read by downstream code. Rather than adding a new
+field for the consuming code, write to the existing field at
+the original parse site.
+
+This is a **methodology refinement** for future R72-style
+extension candidates: check first whether the data CAN be
+mirrored to existing fields cheaply before designing an IR
+extension.
+
 ### 19.69 Round 94 — describe_ppr_diff tab_stops Vec axis [coverage] (44th ship; R72 §19.47.5 ppr-axis closure continued)
 
 #### 19.69.1 Pivot context
