@@ -5188,6 +5188,110 @@ Sessions 45+46+47+48 cumulative: 63 rounds, 13 SSIM-tracked ships
 (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session 48 alone:
 6 ships + 1 revert = 86% ship rate, 6 of 7 attempts.
 
+### 19.39 Round 64 — three-reviewer fixture_12 [coverage] (14th ship; PHASE_2_CLOSEOUT.md follow-up #4)
+
+#### 19.39.1 Pivot context
+
+R63 closed PHASE_2_CLOSEOUT.md follow-up #3 (CJK revision fixture).
+Five follow-ups remained. Item #4 ("3+ author fixture") was the next
+lowest-risk pick — same additive pattern as R63 (fixture + tests, no
+Rust source change) and complements PHASE_2_CLOSEOUT.md known-
+limitation #9 (slot 2-7 ground truth is missing).
+
+#### 19.39.2 Fixture content
+
+Single Latin paragraph by three distinct authors:
+
+```
+Start. [ins:ALICE INS ] middle1 [del:BOB DEL ] middle2 [ins:CAROL INS]. End.
+```
+
+`people.xml` seeds all three authors so the palette assignment is
+stable in `[Alice, Bob, Carol]` order:
+
+```xml
+<w15:people>
+  <w15:person w15:author="Alice Reviewer">…</w15:person>
+  <w15:person w15:author="Bob Reviewer">…</w15:person>
+  <w15:person w15:author="Carol Reviewer">…</w15:person>
+</w15:people>
+```
+
+Carol's `<w:ins>` thus lands on palette slot 2 — `#2B6033` per
+`REVISION_AUTHOR_PALETTE` (sourced from Microsoft's documented Office
+reviewing palette, not yet COM-confirmed against real Word output).
+
+#### 19.39.3 Tests
+
+`crates/oxidocs-core/tests/comments_fixtures.rs` adds two cases:
+
+1. `fixture_12_three_reviewers_palette_assigns_slots_0_1_2` — parser
+   side: `doc.people` carries all three reviewers, and
+   `doc.authors[2].color_index == 2` confirms the third slot is
+   wired.
+
+2. `fixture_12_layout_third_author_uses_palette_slot_2` — layout
+   side: Alice's "ALICE" text is underlined `#D03337`, Bob's "BOB"
+   is struck `#5B2C90`, and Carol's "CAROL" is underlined `#2B6033`.
+
+The third assertion pins Oxi's slot-2 color to the constant in
+`REVISION_AUTHOR_PALETTE`. If a future Word pixel-pass sampling
+finds a different RGB, replacing the constant will flip both the
+test expectation and the renderer in lockstep.
+
+#### 19.39.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R64:  34 passed; 0 failed
+  Post-R64: 36 passed; 0 failed (+2 fixture_12)
+
+Phase 1 baseline: not re-run.
+  R64 has zero Rust source change. fixture_12 is not in the Phase 1
+  baseline doc set. Result must be identical to R63 (pass_rate
+  67.27%, mean 0.8982).
+```
+
+#### 19.39.5 Phase C [coverage] ship criterion
+
+- Minimal repro authored ✓ (single Latin paragraph, three authors)
+- Behavioral coverage proven ✓ (parser + layout test; slot 2 wired)
+- Baseline zero impact ✓ (no Rust source touched)
+- Closes PHASE_2_CLOSEOUT.md item #4 (Oxi-side half) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R64 = SHIP. **14th SSIM-tracked ship**.
+
+#### 19.39.6 Open follow-up: Word ground-truth pixel pass
+
+R64 surfaces slot 2 on the Oxi side; the matching Word ground-truth
+remains. The path is:
+
+1. Open `fixture_12_three_reviewers.docx` in Word.
+2. CopyAsPicture each revision run; PlayEnhMetaFile to a bitmap.
+3. Sample the per-glyph ink color for ALICE / BOB / CAROL.
+4. Compare against `#D03337` / `#5B2C90` / `#2B6033`.
+
+If Carol's measured RGB ≠ `#2B6033`, replace
+`REVISION_AUTHOR_PALETTE[2]` and re-run the suite. Carol's slot-2
+test will flip in lockstep, so no manual test maintenance is
+required.
+
+#### 19.39.7 PHASE_2_CLOSEOUT.md follow-ups remaining (4)
+
+- ✓ #7 R62 (parser-side legacy cleanup)
+- ✓ #3 R63 (CJK revision fixture)
+- ✓ #4 R64 (3+ author fixture, Oxi side)
+- ✗ #1 header/footer/footnote balloon emission
+- ✗ #2 Word-rendered ground-truth pixel diff (R64 §19.39.6 piggy-backs here)
+- ✗ #5 R-12 margin balloon
+- ✗ #6 R-11 double-styling
+
+Sessions 45+46+47+48 cumulative: 64 rounds, 14 SSIM-tracked ships
+(R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62/R63/R64), 5
+reverts (R42/R43/R45/R54/R58), 2 research-only (R55/R56). Session
+48 alone: 7 ships + 1 revert = 87.5% ship rate, 7 of 8 attempts.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root

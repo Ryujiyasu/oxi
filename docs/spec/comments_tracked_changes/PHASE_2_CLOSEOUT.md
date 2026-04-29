@@ -126,7 +126,7 @@ S-03 (`revisions::accept_all` etc.) is a separate IR-mutation API; bypasses Layo
 6. **R-12 margin balloon**: minimal renders the new properties only. Margin formatting-change balloon needs R-05 balloon infrastructure (currently only fires for `Comment.scope`-anchored balloons); architectural tweak required.
 7. **R-13 other PrChange**: deferred per attack-matrix.
 8. **S-04 UI affordances**: out of scope per attack-matrix; future Canvas editor sprint.
-9. **Pixel-pass ground truth slots 2-7**: COM-confirmed only for slots 0 + 1 (Alice / Bob). Slots 2-7 use Word's documented rotation as placeholders; verify when a 3+ author fixture surfaces.
+9. **Pixel-pass ground truth slots 2-7**: COM-confirmed only for slots 0 + 1 (Alice / Bob). Slots 2-7 use Word's documented rotation as placeholders. The 3+ author fixture is now in place (fixture_12, R64), so a future Word render pass can sample the third author's ink color and either confirm `#2B6033` or pin a corrected slot-2 RGB.
 10. **Headers/footers/footnotes/textbox balloon emission**: pre-passes (apply_revision_styling, apply_comment_range_highlighting, etc.) walk those locations now via `for_each_block_tree`, but the balloon emit-loop (`emit_balloons_for_layout_page`) is body-only. Comments anchored in those regions don't yet get balloons.
 
 ## Files changed in this session
@@ -151,7 +151,7 @@ In rough priority order, none blocking:
 1. **Header/footer/footnote balloon emission** — extend `emit_balloons_for_layout_page` to walk those regions. Requires per-region body-width tracking.
 2. **Word-rendered ground truth comparison** — render fixture_01-04 in actual Word and pixel-diff against Oxi's GDI output. May surface tuning targets for connector color, balloon padding, header chip size.
 3. ~~**CJK-body revision fixture**~~ — LANDED 2026-04-29 (R63). `fixture_11_cjk_revisions.docx` covers MS Mincho 24pt with one ins + one del. Two integration tests pin the parser-side text + tracked-change roundtrip and the layout-side R-01/R-03 styling on per-glyph CJK fragments. Strikethrough Y at the actual GDI render layer is not asserted in cargo (renderer pixel-Y belongs to a future round); the fixture instead pins the prerequisite that the IR + layout pre-pass treat CJK identically to Latin.
-4. **3+ author fixture** — confirm palette slots 2 / 3 / etc. from real Word output.
+4. **3+ author fixture** — Oxi-side LANDED 2026-04-29 (R64). `fixture_12_three_reviewers.docx` has Alice ins / Bob del / Carol ins, with people.xml seeding all three. Two integration tests pin the palette assignment (Alice→0, Bob→1, Carol→2) and the layout coloring (Alice `#D03337`, Bob `#5B2C90`, Carol `#2B6033`). The Word-side ground-truth pixel sample for slot 2 (`#2B6033`) is the remaining half — the fixture exists now to be sampled in a future Word render pass.
 5. **R-12 margin balloon** — extend balloon infrastructure to anchor on rPrChange runs (not just `Comment.scope`).
 6. **R-11 double-styling** — add `underline_style="double"` and `strikethrough_style` primitives at the renderer.
 7. **Parser-side legacy cleanup** — remove the redundant `style.underline=true` + `FF0000` pre-applied on ins/del runs at parse time. Now duplicated by R-01 pre-pass; helpers in `filter_runs_for_show_revisions` and `strip_parser_revision_styling` exist purely to clean up after this legacy shape.
