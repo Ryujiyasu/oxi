@@ -4987,6 +4987,110 @@ R45/R54/R58), 2 research-only (R55+R56). **4 of last 5 rounds Phase C
 ships** (R57/R59/R60/R61). Phase C pivot direction strongly validated;
 session 48 ships outpace cascade-work session 45-46 productivity.
 
+### 19.37 Round 62 — comments/tracked-changes parser legacy cleanup [coverage] (12th ship; technical debt removal)
+
+#### 19.37.1 Pivot context
+
+Phase C #4 vertical writing feature-complete (R57+R59+R60+R61).
+User authorized direction (B) Phase C 別 feature 探索. Investigation
+of `feat/comments-tracked-changes` branch found Phase 2 already
+merged into HEAD (commit 40c6b7e), with PHASE_2_CLOSEOUT.md listing
+7 follow-up items.
+
+R62 picks item #7 "Parser-side legacy cleanup" — lowest-risk,
+well-scoped technical debt:
+
+> Remove the redundant `style.underline=true` + `FF0000` pre-applied
+> on ins/del runs at parse time. Now duplicated by R-01 pre-pass;
+> helpers in `filter_runs_for_show_revisions` and
+> `strip_parser_revision_styling` exist purely to clean up after this
+> legacy shape.
+
+#### 19.37.2 Implementation
+
+3 changes in 2 files:
+
+1. `parser/ooxml.rs:5856-5866` — removed parser-time style mutation:
+   ```rust
+   // Removed:
+   if tc.change_type == "delete" { run.style.strikethrough = true; ... }
+   else if tc.change_type == "insert" { run.style.underline = true; ... }
+   ```
+   Parser now stores `tracked_change` only; visual styling deferred
+   to R-01 `apply_revision_styling_to_run` (uses author palette).
+
+2. `mod.rs:631-666` — deleted `strip_parser_revision_styling()`
+   function (~36 lines); no longer needed since parser doesn't
+   pre-apply styling.
+
+3. `mod.rs:680-728` — simplified `filter_runs_for_show_revisions`:
+   removed strip-styling block (~25 lines) inside the `else` branch
+   of the surviving-run case; kept the essential `tracked_change = None`
+   clear.
+
+4. `mod.rs:1084` — removed `strip_parser_revision_styling()` call in
+   `ShowRevisions::Simple` arm; replaced with comment explaining
+   parser cleanup.
+
+Total diff: ~70 lines removed, ~10 lines comments added.
+
+#### 19.37.3 Behavioral analysis
+
+R62 is **behaviorally identical** to pre-cleanup state across all
+4 ShowRevisions modes:
+
+| Mode | Pre-R62 path | Post-R62 path | Result |
+|------|--------------|---------------|--------|
+| All | parser FF0000 → R-01 overrides → palette color | R-01 sets palette color directly | IDENTICAL |
+| Simple | parser FF0000 → strip clears → plain | parser plain (no strip needed) | IDENTICAL |
+| Original | parser FF0000 → filter strips → plain (kept del) | parser plain → filter clears tracked_change | IDENTICAL |
+| Final | parser FF0000 → filter strips → plain (kept ins) | parser plain → filter clears tracked_change | IDENTICAL |
+
+#### 19.37.4 Verify
+
+```
+Tests: cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R62:  32 passed; 0 failed
+  Post-R62: 32 passed; 0 failed (IDENTICAL)
+
+Phase 1 baseline:
+  Pre-R62:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R62: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+5 baseline docs have revisions (15f9755cbccc, 338c92d6e393,
+8efcd416dfb8, d6fd9a516382, d94cb2a61ef4) — all unchanged because
+R-01 was already overriding the parser FF0000 with palette color
+in pre-R62 state.
+
+#### 19.37.5 Phase C [coverage] ship criterion
+
+- Behavioral identity proven via 32-test suite ✓
+- Baseline zero impact (Phase 1 mean identical) ✓
+- Code reduction: 70 lines removed (technical debt) ✓
+- Parser cleaner / single-source-of-truth for revision styling ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R62 = SHIP. **12th SSIM-tracked ship**.
+
+#### 19.37.6 Sessions 45-48 cumulative summary
+
+```
+60+ rounds across 4 sessions:
+  12 ships (R8 + R37/R38/R39/R40/R41/R47/R57/R59/R60/R61/R62)
+  5 reverts (R42/R43/R45/R54/R58)
+  2 research-only (R55/R56)
+  
+Session 48 alone (5 ship attempts): 5 ships + 1 revert = 80% rate
+Direct Phase 1 metric movers: R37/R38/R39/R40/R41/R47 (+R57 459f05f win)
+Phase C feature ships: R57/R59/R60/R61 (vertical writing complete)
+Cleanup ship: R62 (technical debt)
+```
+
+Phase C pivot direction continues to be productive. R63+ candidates
+remain: header/footer/footnote balloon emission, CJK revision
+fixture, R-12 margin balloon, R-11 double-styling, Latin rotation.
+
 ### 19.10 Round 32 correction — szCs hypothesis was wrong; real bug is wrap decision
 
 **MAJOR**: §19.8 above (Round 31) misidentified the b837808 outlier root
