@@ -5782,6 +5782,93 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.47 Round 72 — R-12 v3.5 pPrChange alignment-toggle [coverage] (22nd ship; closes R69 §19.44.5 limitation)
+
+#### 19.47.1 Pivot context
+
+R69 §19.44.5 documented an open limitation: `pPrChange.prior_paragraph_style`
+cannot represent an alignment toggle because `Paragraph.alignment`
+is a top-level IR field, not part of `ParagraphStyle`. Fixing it
+required a parallel `prior_alignment: Option<Alignment>` on
+`PropertyChange` plus a parser hook plus a helper extension. R72
+ships all three.
+
+R71 used the "extend describe_rpr_diff per axis" pattern (font_family
+branch). R72 uses a different surface — extending the IR, not just
+the helper — which unblocks a class of pPrChange that no v1/v2 fixture
+could exercise.
+
+#### 19.47.2 Implementation
+
+Five edits across three layers:
+
+1. **IR (`ir/types.rs:698+`)**: `PropertyChange` gains
+   `prior_alignment: Option<Alignment>`. Doc-comment explains why
+   alignment can't ride on `prior_paragraph_style`.
+
+2. **Parser (`parser/ooxml.rs:1817+`)**: when pPrChange's inner
+   `<w:pPr>` is a Start event, capture the second tuple element
+   (`prior_explicit_align`) from `parse_paragraph_properties` and
+   store it on `pc.prior_alignment`. Only set when the inner pPr
+   declares `<w:jc>` explicitly — a missing jc means "inherit",
+   not "Left".
+
+3. **describe_ppr_diff (`mod.rs:805+`)**: signature gains two new
+   params (`prior_alignment: Option<Alignment>`, `current_alignment:
+   Alignment`). New leading branch in the diff loop emits
+   `"Alignment: <label>"` (Left / Centered / Right / Justified /
+   Distributed) when both are present and differ.
+
+4. **Call site (`mod.rs:604+`)**: caller passes
+   `pc.prior_alignment` and `p.alignment` to
+   `describe_ppr_diff`. Cell-host paragraphs (which can also have
+   pPrChange) flow through the same emission path.
+
+5. **fixture_15_pPrChange_alignment.docx + test**: paragraph with
+   `<w:jc w:val="center"/>` current and `<w:jc w:val="left"/>`
+   prior, single `<w:pPrChange>`. Test asserts the parser
+   captures `prior_alignment = Some(Alignment::Left)` AND the
+   layout balloon body contains `"Alignment: Centered"`.
+
+#### 19.47.3 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R72:  39 passed; 0 failed
+  Post-R72: 40 passed; 0 failed (+1 fixture_15 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared caches for 5 revision docs):
+  Pre-R72:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R72: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision-bearing baseline docs have neither rPrChange nor
+pPrChange; R-12 path can't fire on them, so baseline is unchanged
+by construction.
+
+#### 19.47.4 Phase C [coverage] ship criterion
+
+- IR field added; parser captures it; helper consumes it; balloon
+  surfaces it ✓
+- Existing 39 tests still pass (test struct-init line updated for
+  the new field; one-line ripple) ✓
+- Baseline IDENTICAL ✓
+- Closes R69 §19.44.5 alignment limitation ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R72 = SHIP. **22nd SSIM-tracked ship**.
+
+#### 19.47.5 Open follow-ups (still non-blocking, narrowed)
+
+- describe_rpr_diff axes uncovered: font_family_east_asia,
+  character_spacing, vertical_align, small_caps, all_caps,
+  shading. Extend per fixture as new properties surface.
+- describe_ppr_diff axes uncovered post-R72: tab_stops, list /
+  numPr changes, paragraph borders / shading. Same pattern as
+  rPr extension; fixture-additive.
+- R-12 balloon background tint discrepancy (#F1F2F1 vs #F1EDEC):
+  visually near-identical at small sizes; not blocking.
+
 ### 19.46 Round 71 — describe_rpr_diff font_family extension + multi-property fixture [coverage] (21st ship; R67 §19.42.6 follow-up)
 
 #### 19.46.1 Pivot context
