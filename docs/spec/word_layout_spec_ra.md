@@ -5782,6 +5782,101 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.68 Round 93 — describe_ppr_diff paragraph borders [coverage] (43rd ship; R72 §19.47.5 ppr-axis closure)
+
+#### 19.68.1 Pivot context
+
+R88/R89 added scalar/bool ppr axes (shading, keep_next, keep_lines).
+R93 closes the next R72 §19.47.5 follow-up: paragraph borders. Like
+R88's shading, borders is direct-only on pPr (parser populates
+`ParagraphStyle.borders` from `<w:pBdr>` for both outer pPr and
+inner pPrChange pPr — no R89-style asymmetry).
+
+After 3 consecutive research-only ships (R90/R91/R92), R93 returns to
+code ship cadence.
+
+#### 19.68.2 Implementation
+
+`ParagraphBorders` is a 5-side struct (top/bottom/left/right/between)
+without `PartialEq` derive. To avoid scope-creep into IR derive
+changes, R93 uses a **side-presence summary** comparison:
+
+```rust
+fn borders_summary(b: &ParagraphBorders) -> String {
+    let mut active = Vec::new();
+    if b.top.is_some()    { active.push("top"); }
+    if b.bottom.is_some() { active.push("bottom"); }
+    if b.left.is_some()   { active.push("left"); }
+    if b.right.is_some()  { active.push("right"); }
+    if active.is_empty() { "none".into() } else { active.join("/") }
+}
+```
+
+Three diff cases:
+- `prior=None, current=Some` → `"Borders Added"`
+- `prior=Some, current=None` → `"Borders Removed"`
+- both Some, different sides → `"Borders: prior_summary → current_summary"`
+
+Per-side style/width/color comparison is deferred to a later round
+that can derive `PartialEq` on `BorderDef`.
+
+#### 19.68.3 Fixture + test
+
+`fixture_20_pPrChange_borders.docx`: paragraph "Now has a bottom
+border (was plain)." with current pPr declaring
+`<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="000000"/></w:pBdr>`
+plus `<w:pPrChange>` whose prior pPr is empty (no border).
+
+`fixture_20_layout_pprchange_borders_added` test asserts exactly
+1 pprchange-prefixed balloon whose body:
+- starts with "Formatted:"
+- contains "Borders Added"
+
+#### 19.68.4 Verify
+
+```
+cargo test -p oxidocs-core --test comments_fixtures
+  Pre-R93:  44 passed; 0 failed
+  Post-R93: 45 passed; 0 failed (+1 fixture_20 R93 case)
+
+Phase 1 baseline (post-GDI-rebuild + cleared revision-doc caches):
+  Pre-R93:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R93: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+The 5 revision baseline docs use ins/del only — no rPrChange /
+pPrChange — so R-12 description changes cannot regress baseline
+by construction.
+
+#### 19.68.5 Phase C [coverage] ship criterion
+
+- 1 new struct axis (paragraph borders) with side-presence summary ✓
+- Three diff cases (Added/Removed/Changed) covered ✓
+- Baseline IDENTICAL ✓
+- Closes 2 of 4 R72 §19.47.5 ppr-axis follow-ups (shading R88,
+  borders R93; remaining: list/numPr [R89 noted parser asymmetry],
+  tab_stops) ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R93 = SHIP. **43rd SSIM-tracked ship**.
+
+#### 19.68.6 describe_ppr_diff axis-coverage tally post-R93
+
+```
+R69 v1:                  indent_left, indent_right,
+                          indent_first_line, line_spacing,
+                          space_before, space_after            (6)
+R72 (alignment):         alignment                              (1)
+R88:                     paragraph shading                      (1)
+R89:                     keep_next, keep_lines                   (2)
+R93:                     paragraph borders (side-summary)        (1)
+                                                       Total:   11
+```
+
+R72 §19.47.5 ppr-axis follow-ups status: ✓ shading ✓ borders;
+✗ list/numPr (R89 parser asymmetry, deferred to R72-style 3-layer
+extension), ✗ tab_stops (Vec<TabStop>, requires equality summary).
+
 ### 19.67 Round 92 — Minimal empty-paragraph repro built; R91 hypothesis B FALSIFIED [coverage research] (42nd ship)
 
 #### 19.67.1 Pivot context
