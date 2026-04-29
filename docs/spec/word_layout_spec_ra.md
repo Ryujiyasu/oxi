@@ -5782,6 +5782,79 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.53 Round 78 — Header/footer-embedded Image (5-site wiring) [coverage] (28th ship; R77 sibling fix)
+
+#### 19.53.1 Pivot context
+
+R77 §19.52.6 listed sibling header/footer Image / Table as silently
+dropped at the same 4 sites. Baseline survey (50 sample docs) shows
+**0 docs** have Image or Table in headers/footers — the change is
+pure additive Phase C [coverage] work, baseline-unaffectable by
+construction.
+
+R78 picks Image (smallest of the two — single LayoutElement push,
+no nested table rendering). Table can follow as a separate round
+when a fixture surfaces it.
+
+#### 19.53.2 Implementation
+
+Five edits, mirroring R77's math wiring:
+
+| Site | Lines | Purpose |
+|------|-------|---------|
+| mod.rs:1744 | header band height estimation | + `img.height` per `Block::Image` |
+| mod.rs:1854 | footer reservation estimation | + `img.height` per `Block::Image` |
+| mod.rs:2587 | header rendering loop | emit `LayoutContent::Image` at hdr_x/cy |
+| mod.rs:2614 | footer pre-render footer_h | + `img.height` per `Block::Image` |
+| mod.rs:2638 | footer rendering loop | emit `LayoutContent::Image` at hdr_x/cy |
+
+Image arms use `img.width.min(hdr_width)` for width clamping and
+emit a `LayoutContent::Image` with the same `data` / `content_type`
+clone as the textbox arm (mod.rs:3232+). Cursor advances by
+`img.height` (no font-size leeway since images don't have
+typographic descent).
+
+#### 19.53.3 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::tests::r76
+  → 1 passed (helper invariant preserved)
+
+cargo test --test omml_integration -p oxidocs-core
+  → 5 passed; 0 failed (existing OMML body arm tests)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  → 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R78:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R78: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per the baseline survey (50 docs, 0 with header/footer Image),
+the wiring cannot regress baseline by construction.
+
+#### 19.53.4 Phase C [coverage] ship criterion
+
+- Closes R77 §19.52.6 follow-up "Header / footer Image is
+  silently dropped" ✓
+- Mirror R77 call shape across all 5 sites for consistency ✓
+- All existing tests pass; baseline IDENTICAL ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R78 = SHIP. **28th SSIM-tracked ship**.
+
+#### 19.53.5 Open follow-ups (non-blocking)
+
+- **Header / footer Table**: same 5 sites pattern but layout_table
+  is more complex (cursor-aware advance, may paginate).
+  Architecture closer to body table arm at mod.rs:2400+ than
+  to image. Defer until a fixture exercises it.
+- **Footnote-embedded math / Image**: footnotes have a separate
+  render path (mod.rs:2649+). Same triage applies.
+- R76 §19.51.6 textbox math vertical centering with mixed text+math
+  remains unverified.
+
 ### 19.52 Round 77 — Header/footer-embedded OMML math (4-site wiring) [coverage] (27th ship; R76 sibling fix)
 
 #### 19.52.1 Pivot context
