@@ -5782,6 +5782,100 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.49 Round 74 — Ruby V13 generalised line-box ascent [coverage] (24th ship; closes §18.7 explicit-hpsRaise generalisation)
+
+#### 19.49.1 Pivot context
+
+R73 closed R62's mirror cleanup in `revisions.rs`. R-12 series is
+feature-complete across all layers. R74 picks a genuine pivot:
+the Ruby implementation in `crates/oxidocs-core/src/layout/ruby.rs`
+calibrated `LINE_BOX_ASCENT_PT_AT_10_5 = 9.0` for 10.5pt MS Mincho
+base only — V13 (round 9, 2026-04-27) confirmed the formula
+generalises to `base_pt × 9/10.5` across base ∈ {9, 10.5, 11, 12,
+14}pt (spec §18.7), but Oxi was still using the constant. R74
+wires V13's generalisation into `ruby_expansion_pt`.
+
+R74's actual implementation work was small (~5 lines + 2 tests),
+but the alignment with §18.7 closes a long-standing gap: pre-R74
+Oxi would mis-compute ruby line-height for any base ≠ 10.5pt,
+which is rare but real (V13 fixtures exercise 9, 11, 12, 14pt).
+
+#### 19.49.2 Implementation
+
+Two edits in `layout/ruby.rs`:
+
+1. **New private helper** `line_box_ascent_pt(base_pt) → base_pt × 9/10.5`
+   that scales the V3-derived 10.5pt anchor linearly. Returns 9.0
+   exactly when base = 10.5pt (preserves all pre-R74 tests).
+
+2. **`ruby_expansion_pt` body**: replace the
+   `LINE_BOX_ASCENT_PT_AT_10_5` constant subtraction with
+   `line_box_ascent_pt(base_pt)`. The doc-comment is updated to
+   reference V13.
+
+Two new tests:
+
+- `ruby_expansion_v13_grid_matches_predicted_and_measured`: walks
+  all 8 cells from §18.7 V13 grid (base ∈ {9, 11, 12, 14}, raise ∈
+  {6, 12}pt) and asserts `ruby_expansion_pt` reproduces the
+  formula's predicted value exactly (within 0.01pt) AND matches
+  Word's measured value within 0.5pt rounding tolerance.
+- `ruby_expansion_10pt5_base_unchanged_by_v13_generalisation`:
+  guards that the round-7-era ship case (base=10.5, hps=11,
+  raise=18 → 4.125pt) still produces 4.125pt exactly. The
+  generalisation collapses to the legacy formula at base = 10.5pt
+  by construction; this test pins the invariant.
+
+#### 19.49.3 Verify
+
+```
+cargo test --lib -p oxidocs-core layout::ruby::
+  Pre-R74:  11 passed; 0 failed
+  Post-R74: 13 passed; 0 failed (+2 R74 cases)
+
+cargo test --test comments_fixtures -p oxidocs-core
+  Pre-R74:  40 passed; 0 failed
+  Post-R74: 40 passed; 0 failed (R-12 paths untouched)
+
+Phase 1 baseline (post-GDI-rebuild + cleared all caches):
+  Pre-R74:  pass_rate 67.27% (37/55), mean 0.8982
+  Post-R74: pass_rate 67.27% (37/55), mean 0.8982 (IDENTICAL)
+```
+
+Per spec §18.7 ("Baseline coverage: 0 of 177 baseline docs contain
+`<w:ruby>`"), the Ruby formula change cannot regress baseline by
+construction — no baseline doc invokes the formula.
+
+#### 19.49.4 Phase C [coverage] ship criterion
+
+- COM-confirmed (V13 grid, 8 cells across 4 base sizes, ±0.5pt
+  rounding) ✓
+- Implementation aligns with §18.7 explicit-hpsRaise formula ✓
+- 13/13 ruby tests pass (11 pre-R74 + 2 R74) — 10.5pt invariant
+  preserved ✓
+- Baseline IDENTICAL (zero baseline ruby docs) ✓
+- Closes §18.7 implementation gap ✓
+- Tagged `[coverage]` per CLAUDE.md ✓
+
+R74 = SHIP. **24th SSIM-tracked ship**.
+
+#### 19.49.5 Open follow-ups (Ruby track)
+
+- **Default hpsRaise (omitted) at non-10.5pt base** — §18.7 derived
+  values lack a clean closed-form. Implementation choice (a)
+  (restrict to 10.5pt) is currently in effect via
+  `DEFAULT_HPS_RAISE_PT = 9.0`. Choice (b) (per (base, hps) lookup
+  table from §18.7) would close the gap; needs fixture for each
+  unobserved (base, hps) cell.
+- **Non-MS-Mincho fonts** (V14/V15 round 11/12 measurements):
+  ascent ratio is font-intrinsic via TTF `OS/2.usWinAscent /
+  head.unitsPerEm`. Tiered formula in §18.7.1; implementation
+  pending (multi-week — needs TTF probe path or per-font lookup).
+- **`ruby_w > base_w` atomic wrap precise per-Run accounting**:
+  R8 round 7.7 ship is conservative (paragraph-wide overhang sum).
+  Per-Run threading through `break_into_lines` is invasive; defer
+  until a fixture surfaces a real-world cost.
+
 ### 19.48 Round 73 — revisions.rs survivor-strip dead-code cleanup [coverage] (23rd ship; R62 follow-up)
 
 #### 19.48.1 Pivot context
