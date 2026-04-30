@@ -5782,6 +5782,137 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.84 Round 109 — a5ccbe Phase 2 close-to-pass diagnostic: `text_y_offset` grid-cell centering uses font_size instead of natural line height [coverage research] (59th ship; non-e8caed cascade-wall sample)
+
+#### 19.84.1 Pivot context
+
+After 7+ rounds focused on e8caed (R85/R91/R92/R97/R101-R106) plus
+two lightweight describe_*_diff additive rounds (R107/R108), R109
+pivots to surveying the WIDER baseline for shippable bugs OTHER
+than e8caed. Phase 2 mean_iou=0.7444 baseline; 17/55 pass; 38 fail.
+
+Top close-to-pass fail = **a5ccbe425525_kyodokenkyuyoushiki05** at
+mean_iou=0.9877. Just +0.0023 needed to cross the 0.99 threshold.
+Worth a single-round investigation.
+
+#### 19.84.2 a5ccbe per-paragraph diagnostic
+
+```
+wp 1   wy=  30.5  oy=  32.0  dy=+1.50  iou=0.9474
+wp 4   wy=  83.5  oy=  85.5  dy=+2.00  iou=0.9744
+wp 7   wy= 137.5  oy= 139.5  dy=+2.00  iou=1.0000
+wp11   wy= 209.5  oy= 211.5  dy=+2.00  iou=1.0000
+wp12   wy= 227.5  oy= 229.5  dy=+2.00  iou=1.0000
+wp13   wy= 245.5  oy= 247.5  dy=+2.00  iou=0.9744
+wp16   wy= 299.5  oy= 301.5  dy=+2.00  iou=0.9744
+wp35   wy= 730.5  oy= 733.0  dy=+2.50  iou=0.9091
+wp36   wy= 741.0  oy= 743.5  dy=+2.50  iou=0.9310
+```
+
+**Pattern: ALL matched paragraphs are +1.5pt to +2.5pt below Word.**
+Uniform offset cascade — single root cause, not per-paragraph.
+
+#### 19.84.3 Section setup
+
+```
+sectPr:
+  pgMar w:top="568" (= 28.4pt)
+  docGrid w:type="lines" w:linePitch="360" (= 18pt cells)
+
+Word page_setup margin_top = 28.4pt
+Word wp1 y = 30.5  → text top is 30.5 - 28.4 = 2.1pt below margin
+Oxi  wp1 y = 32.0  → text top is 32.0 - 28.4 = 3.6pt below margin
+                                                ─────────
+                                       diff = 1.5pt extra in Oxi
+```
+
+#### 19.84.4 Root-cause hypothesis: text_y_offset formula divergence
+
+Looking at `text_y_offset_for_line` line ~6011 (grid-snapped centering
+branch):
+
+```rust
+let font_size = if !line.fragments.is_empty() {
+    line.fragments.iter()
+        .map(|f| f.style.font_size.unwrap_or(para_font_size))
+        .fold(0.0_f32, f32::max)
+} else { para_font_size };
+let raw = (line_height - font_size).max(0.0) / 2.0;
+//        ─────────────────────────
+//        Oxi subtracts font_size, not natural line height
+```
+
+For wp1 (font_size=11pt MS Mincho, in 18pt grid cell):
+- Oxi: `raw = (18 - 11) / 2 = 3.5pt`
+- Word: 2.1pt
+
+**Hypothesised correct formula**: subtract the **natural line height**
+(font's CJK 83/64-adjusted line height), not the font_size:
+
+For MS Mincho 11pt:
+- natural line height = 11 × 83/64 ≈ 14.27pt → ceil-to-10tw → 14.5pt? Or 13.5pt?
+- (18 - 13.5) / 2 = 2.25pt ✓ (matches Word's 2.1pt within rounding)
+- (18 - 14.5) / 2 = 1.75pt — doesn't match
+- So natural ≈ 13.5pt fits
+
+**Confirmation needed**: COM-measure MS Mincho 11pt natural line
+height in grid context vs no-grid. Different docs use different
+font/size combinations; need to verify rule generalises.
+
+#### 19.84.5 Same risk profile as R103/R105 — defer to future combined fix
+
+The `text_y_offset_for_line` formula is touched by R105 already
+(R105 added whitespace-skip filter at the same site). Changing the
+divisor from `font_size` to `natural_line_height` would propagate
+through all grid-snapped paragraphs across the baseline — same
+broad-impact risk as R103/R105 cascade-wall.
+
+R109 = research-only finding. Documents the divergence for a future
+combined-fix round that would coordinate:
+1. R101 line_height ASCII whitespace skip
+2. R103 is_lm2_single snap_to_grid gating
+3. R105 text_y_offset whitespace skip (4 spots)
+4. **R109 (new)**: text_y_offset uses natural line height, not
+   font_size, when centering within grid cell
+5. R106-identified cursor_y arrival drift (if also applies to
+   a5ccbe — needs checking)
+
+#### 19.84.6 Other close-to-pass candidates (a5ccbe-style diagnostics)
+
+```
+a5ccbe425525  iou=0.9877  uniform +2pt offset (this round)
+4a36b62555f2  iou=0.9805  3 matched (small doc — likely similar)
+0e7af1ae8f21  iou=0.9782  106 matched (large doc — broad impact)
+gen2          iou=0.9740  21 matched (generated test)
+683ffcab86e2  iou=0.9673  10 matched
+gen           iou=0.9636  4 matched
+e8caed453f48  iou=0.9630  10 matched (R97-R106 cascade)
+b35123fe8efc  iou=0.9520  5 matched
+4a36b62555f2  iou=0.9392  reads as same as above? Maybe page-1 vs total
+c7b923e5c616  iou=0.9347  18 matched
+9a8e8ddab85b  iou=0.9135  19 matched (R83/R84 phase2_priority)
+```
+
+If the natural-line-height fix (R109 hypothesis) holds across
+multiple of these, a single coordinated patch could move many docs
+in one ship.
+
+#### 19.84.7 Phase C [coverage research] ship criterion
+
+- Phase 2 baseline scan completed (close-to-pass list captured) ✓
+- a5ccbe systematic +2pt offset documented ✓
+- Root-cause hypothesis: `text_y_offset` formula divergence
+  (font_size vs natural line height) ✓
+- Risk profile noted (broad-impact like R103/R105) ✓
+- Future combined-fix scope expanded to include R109 axis ✓
+- Tagged `[coverage research]` per CLAUDE.md ✓
+
+R109 = SHIP (research-only). **59th ship**, 17th research.
+
+Sessions 45+46+47+48 + Session 49 R90-R109: 109 rounds, 43 code-ship
+commits (41 in HEAD + R103/R105 reverted) + 17 research = 60
+ship-events total, **41 effective code in HEAD**.
+
 ### 19.83 Round 108 — describe_ppr_diff bidi + page_break_after + text_alignment [coverage] (58th ship; R107 follow-up — second describe_ppr_diff PAST-R72 extension round)
 
 #### 19.83.1 Pivot context
