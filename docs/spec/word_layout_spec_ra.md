@@ -5782,6 +5782,149 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.86 Round 111 — Floating-table wrap-around implementation attempt: REVERTED (height estimation broken — nested-table row count compounds + 459f real bug is internal table layout, not wrap-around) [research] (61st ship)
+
+#### 19.86.1 Pivot context
+
+R110 §19.85 identified 459f05f1e877 floating-table wrap-around as
+higher-impact independent fix. R111 attempted implementation:
+pre-pass collects floating-table y-ranges (estimated via row.height
+or fallback 18pt × row count), main loop pushes body paragraphs past
+intersected regions.
+
+Implementation was straightforward (~30 lines added before main block
+loop):
+
+```rust
+struct FloatingTableRegion { top: f32, bottom: f32 }
+let floating_regions: Vec<FloatingTableRegion> = page.blocks.iter()
+    .filter_map(|block| {
+        if let Block::Table(t) = block {
+            if let Some(ref pos) = t.style.position {
+                let v_anchor = pos.v_anchor.as_deref();
+                if v_anchor == Some("page") || v_anchor == Some("margin") {
+                    let top_y = if v_anchor == Some("page") { pos.y } else { start_y + pos.y };
+                    let est_height: f32 = t.rows.iter()
+                        .map(|r| r.height.unwrap_or(18.0))
+                        .sum();
+                    let top = (top_y - pos.top_from_text).max(0.0);
+                    let bottom = top_y + est_height + pos.bottom_from_text;
+                    return Some(FloatingTableRegion { top, bottom });
+                }
+            }
+        }
+        None
+    }).collect();
+
+// In main loop (before block emit):
+if !block_is_floating_table && !floating_regions.is_empty() {
+    while moved {
+        for region in &floating_regions {
+            if cursor_y >= region.top && cursor_y < region.bottom {
+                cursor_y = region.bottom;
+                moved = true;
+            }
+        }
+    }
+}
+```
+
+#### 19.86.2 R111 fired correctly but produced over-aggressive push
+
+Trace showed regions correctly computed and main loop intersection
+detection firing. BUT the est_height was vastly overestimated:
+
+```
+[trace] floating table: rows=11 pos.y=149.1 v_anchor="page" est_height=255.65 region [149.1, 404.75]
+[trace] floating table: rows=31 pos.y=98 v_anchor="page" est_height=588.65 region [98, 686.65]
+```
+
+Actual table heights from rendering:
+- Table A (149.1pt anchor): real extent ~149-450pt = 301pt (R111 estimated 255 — close)
+- Table B (98pt anchor): real extent ~98-147pt = 49pt (R111 estimated 588 — **12× too large**)
+
+#### 19.86.3 Root cause of estimation error
+
+`t.rows.iter().count()` returns OUTER table row count from IR, but
+the regex-based row count I cross-checked (31) included **nested
+table rows inside cells**. The actual outer row count of Table B is
+~4-7 rows (visible from BORDER y values: 98.5, 105, 131, 147.5).
+
+Mystery: trace shows rows=31 for Table B, but outer rows should be
+~4-7. Either:
+1. The IR's `Table.rows.len()` itself includes flattened nested rows
+   (parser bug or unusual structure)
+2. Table B's outer structure has many rows but cells overlap visually
+3. The 18pt fallback per row × actual outer row count happens to give
+   inflated value
+
+Result: Table B's region [98, 686] covers more than half the page.
+Body paragraphs at y ≥ 98 get pushed to 686, off-page. Page count
+went 3 → 4 (overflow), Phase 2 IoU dropped.
+
+Even with accurate row count, fallback 18pt per row is too large for
+short-content rows. Real implementation needs **actual layout** to
+get accurate heights (chicken-and-egg with current main-loop
+structure).
+
+#### 19.86.4 Bigger issue: 459f05f1e877's actual visual bug is internal
+
+Visual inspection of post-R111 page 1 showed **same overlap as
+pre-R111**. Closer look reveals the overlap is INSIDE the floating
+table's cells — text in nested table rows overflows or overlaps with
+text in adjacent cells.
+
+The R110 hypothesis "body paragraphs flow through floating table"
+was partially correct but missed the bigger contributor: **the
+floating table's own internal layout has cell-content positioning
+bugs that R111 wrap-around doesn't address**.
+
+Verifying via Phase 2 metrics:
+```
+Pre-R111 baseline:  Phase 1=37/55, Phase 2=0.7444
+Post-R111 (broken): Phase 1=37/55, Phase 2=**0.7361** (-0.0083)
+```
+
+R111 over-push hurts more docs than it helps.
+
+#### 19.86.5 Decision: REVERT R111
+
+`git checkout HEAD -- layout/mod.rs` applied. R111 patches removed.
+
+#### 19.86.6 Future-implementer brief (combined-fix scope)
+
+To actually fix 459f05f1e877:
+
+1. **Floating-table wrap-around** (R111 hypothesis): use ACCURATE
+   table heights (option: lay floating tables first in pre-pass,
+   capture results, then body uses captured y-ranges). Avoid
+   row-count × fallback estimation.
+
+2. **Internal floating-table cell-content layout** (newly identified):
+   investigate why nested table cells overflow. May be related to
+   `layout_table` recursion through nested table cells, or row
+   height computation when cells contain nested tables.
+
+3. Both halves needed for visual fix on 459f.
+
+#### 19.86.7 Phase C [research] ship criterion
+
+- R111 implementation attempted ~30 lines (pre-pass + main-loop
+  intersection check) ✓
+- Trace confirmed code fires correctly ✓
+- Estimation error identified (row-count × 18pt fallback too coarse,
+  nested-row counting issue) ✓
+- Revealed the bigger bug: 459f's main visual issue is internal
+  table layout, not just wrap-around ✓
+- Phase 2 IoU regressed (-0.0083), reverted ✓
+- Tagged `[research]` per CLAUDE.md ✓
+
+R111 = SHIP (research-only revert). **61st ship**, 19th research.
+
+Sessions 45+46+47+48 + Session 49 R90-R111: 111 rounds, 44 code-ship
+attempts (41 in HEAD + R103/R105/R111 reverted) + 19 research = 63
+ship-events total, **41 effective code in HEAD**.
+
 ### 19.85 Round 110 — Visual inspection reveals R101+R103+R105 patches are spec-correct but visually imperceptible; 459f05f1e877 floating-table wrap-around bug identified as much higher-impact issue [research] (60th ship)
 
 #### 19.85.1 Pivot context
