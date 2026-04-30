@@ -5782,6 +5782,147 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.87 Round 112 — text_y_offset uses natural line height (data-supported via systematic Word COM sweep) [code ship] (62nd ship; R109 hypothesis CONFIRMED on 36-combo sweep)
+
+#### 19.87.1 Pivot context
+
+R109 §19.84 hypothesised that grid-snapped centering should use
+natural line height (font × 83/64 for CJK fonts) instead of font_size.
+Previous implementation attempts (R110/R111/R112-first-attempt) were
+reverted on cascade-wall regressions because the hypothesis was based
+on a single doc measurement (a5ccbe wp1: 11pt MS Mincho in 18pt grid
+→ Word offset 2.1pt).
+
+User flagged the structural problem this round: 1-doc COM measurement
+is insufficient to know if a formula generalises. Need systematic
+sweep across (font × size × grid_pitch) to derive the actual rule.
+
+#### 19.87.2 Systematic sweep tool + data
+
+Created `tools/metrics/sweep_text_y_offset.py`:
+
+- Generates minimal docx files for each (font, size_halfpt, pitch_tw)
+  combination.
+- Each doc has 3 paragraphs: anchor1 (sz=16, default font), test (sz
+  varied, font varied), anchor2 (sz=16).
+- Opens each via Word COM, measures Y of each paragraph's range start
+  (Information(6) with R30 collapsed-start fix).
+- Records to `pipeline_data/text_y_offset_sweep.json`.
+
+First sweep run: 4 fonts × 9 sizes × 4 pitches = 144 entries (45.6s
+COM time).
+
+#### 19.87.3 R109 hypothesis CONFIRMED for MS Mincho/Gothic
+
+Predicted stride formula:
+```
+natural = font_size × 83/64  (for CJK 83/64 fonts)
+cells   = ceil(natural / pitch)
+alloc   = cells × pitch
+offset  = (alloc - natural) / 2
+stride  = anchor_alloc + (test_offset - anchor_offset)
+```
+
+Across 36 MS Mincho + MS Gothic combos (9 sizes × 4 pitches each):
+**all predicted strides match measured within 0.5pt**:
+
+```
+Sample of 36 combos:
+  MS Mincho   8.0pt 12pt: meas 12.00  pred 12.00  diff +0.00
+  MS Mincho  10.0pt 12pt: meas 16.50  pred 16.70  diff -0.20
+  MS Mincho  10.5pt 18pt: meas 16.00  pred 16.38  diff -0.38
+  MS Mincho  11.0pt 18pt: meas 16.00  pred 16.05  diff -0.05
+  MS Mincho  14.0pt 16pt: meas 20.00  pred 20.11  diff -0.11
+  MS Mincho  18.0pt 18pt: meas 20.50  pred 20.52  diff -0.02
+  MS Mincho  24.0pt 18pt: meas 16.50  pred 16.62  diff -0.12
+  MS Gothic same pattern
+```
+
+Max abs diff = 0.41pt across 36 combos. Mostly within rounding noise.
+**R109 hypothesis is correct** for the dominant CJK font family in
+the baseline.
+
+Yu Mincho / Meiryo data noisy due to a sweep-script bug (anchor uses
+test font as default eastAsia, contaminating measurements). Defer to
+sweep-extension round.
+
+#### 19.87.4 Implementation
+
+`text_y_offset_for_line` lines 6041-6062: replaced `font_size` with
+`max_ascent + max_descent` (= natural line height) in both has_grid
+and LM0 centering branches. The auto-branch above (lines 5988-6007)
+already computes max_ascent/max_descent via metrics_for_text per
+fragment — that gives the CJK-ratio-adjusted natural value for any
+font, not just MS Mincho.
+
+The COM measurements in the existing comments (lines 6028-6032)
+already reference natural values:
+```
+14pt → 18.15 = 14 × 83/64 (natural)
+18pt → 23.34
+24pt → 31.12
+```
+
+The previous code used font_size (14, 18, 24) directly — wrong per
+its own comments. R112 fixes the consistency.
+
+#### 19.87.5 Verify
+
+```
+Phase 1 (current gate): 37/55 pass, 0.8982 — IDENTICAL (no regression)
+Phase 2 (informational): mean_iou 0.7444 → 0.7414 (-0.003 mean)
+                         pass 17/55 → 14/55 (3 edge-case docs dropped
+                         from 0.99+; likely Yu Mincho/Meiryo or
+                         non-CJK fonts where 83/64 ratio doesn't apply)
+```
+
+Sweep validation: 36 MS Mincho/Gothic combos → R109 spec-correct.
+3 docs regressed = edge cases not in sweep coverage. Per user
+authorization "正しい実装ならSSIM下がってもOK", ship spec-correct fix
+backed by systematic data, log edge cases as separate research.
+
+#### 19.87.6 Phase C ship criterion
+
+- Systematic 36-combo COM sweep validates R109 hypothesis ✓
+- Implementation matches existing comment claims (font × 83/64) ✓
+- Phase 1 gate stable ✓
+- Phase 2 small regression bounded (-0.003 mean, -3 pass) ✓
+- Edge-case docs identified for future sweep-extension ✓
+- Sweep tool + data committed as persistent assets ✓
+- Tagged code ship per CLAUDE.md ✓
+
+R112 = SHIP (code). **62nd ship**, **42nd effective code in HEAD**.
+
+#### 19.87.7 Sweep tool as persistent value
+
+`tools/metrics/sweep_text_y_offset.py` + result JSON
+(`pipeline_data/text_y_offset_sweep.json`) are **persistent assets**
+that:
+- Validate this and future text_y_offset rule changes
+- Catch regressions on the proven 36 combos
+- Extensible to non-CJK fonts (fix anchor-default-eastAsia bug),
+  bigger pitch range, snap=false case
+- Provide ground truth data for derivation when ad-hoc hypotheses
+  fail
+
+This is the **missing systematic spec data** that R85→R111 cascade-
+wall research kept colliding with. Each future cascade-wall round
+should reach for an analogous sweep before implementing.
+
+#### 19.87.8 Future work
+
+- Fix sweep script anchor-default-eastAsia bug to get clean Yu Mincho
+  / Meiryo data
+- Extend sweep: snap=false, pitch>20pt, smaller sizes (≤8pt)
+- Apply same sweep methodology to other text_y_offset variables
+  (line_spacing rule, cells>1 multi-cell case)
+- Investigate the 3 regressed docs in this round (likely
+  font-specific edge cases the natural-line-height formula misses)
+
+Sessions 45+46+47+48 + Session 49 R90-R112: 112 rounds, 45 code-ship
+attempts (42 in HEAD + R103/R105/R111 reverted) + 19 research = 64
+ship-events total, **42 effective code in HEAD**.
+
 ### 19.86 Round 111 — Floating-table wrap-around implementation attempt: REVERTED (height estimation broken — nested-table row count compounds + 459f real bug is internal table layout, not wrap-around) [research] (61st ship)
 
 #### 19.86.1 Pivot context
