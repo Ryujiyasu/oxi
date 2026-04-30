@@ -5782,6 +5782,212 @@ R54/R58), 3 research-only (R55/R56/R68). Session 48 alone: 11
 ships (10 code + 1 research) + 1 revert = 92% ship rate, 11 of 12
 attempts.
 
+### 19.85 Round 110 — Visual inspection reveals R101+R103+R105 patches are spec-correct but visually imperceptible; 459f05f1e877 floating-table wrap-around bug identified as much higher-impact issue [research] (60th ship)
+
+#### 19.85.1 Pivot context
+
+User explicitly authorized shipping spec-correct R101+R103+R105 even
+with SSIM regression ("正しい実装であれば一時的に SSIM が下がってもいい
+— SSIM=1 is the long-term Phase 3 goal, not a per-commit gate").
+R110 set out to re-apply the 3-patch combined fix and update the
+SSIM baseline.
+
+R110 plan:
+1. Re-apply R101+R103+R105 patches
+2. Verify minimal repro 6/6 EXACT, Phase 1 stable, Phase 2 +0.0030
+3. Run pipeline.verify, accept SSIM regressions, update baseline
+4. Ship as code commit per user authorization
+
+Steps 1-2 succeeded. Step 3 surfaced new findings via visual
+inspection. Step 4 was REVERTED.
+
+#### 19.85.2 Visual inspection — the patches are spec-correct but visually imperceptible
+
+User requested side-by-side PNG comparison (Word ground-truth vs
+Oxi post-R110) for 3 docs:
+
+```
+Doc                              Visual difference Word vs Oxi
+459f05f1e877_kyodokenkyuyoushiki01  fatal table overlap (pre-existing)
+a5ccbe425525_kyodokenkyuyoushiki05  generally OK; 校 dangling, 所属機関名 right-edge mismatch
+e8caed453f48_kyodokenkyuyoushiki07  generally OK; 日 dangling
+```
+
+Stash + rebuild + re-render WITHOUT R110 patches showed all the
+same visual issues. **R110 patches don't visibly change rendering
+on these test docs** — they shift pixels by sub-pixel amounts,
+dropping SSIM but not improving (or worsening) visual fidelity.
+
+Conclusion: R110 patches are SPEC-CORRECT (COM-confirmed via 6
+minimal repro variants) but the visual impact is below the
+threshold of human perception on these representative docs.
+
+#### 19.85.3 SSIM verify result — surprising catastrophic failure cluster
+
+```
+Net (informational only): gain=0.4644, loss=12.2562, net=-11.7919
+
+Improvements: ~10 pages, magnitudes +0.0012 to +0.0090
+Regressions:  34 pages
+
+Catastrophic SSIM=0.0000 cluster (14 docs):
+  338c92d6e393_190097 p.1: 0.9487 -> 0.0000 (-0.9487)
+  gen2_070_Incident_Report p.1: 0.9333 -> 0.0000
+  gen2_029_営業ガイド p.1: 0.9124 -> 0.0000
+  ... 11 more
+  
+Normal regressions (20 pages, similar to R103/R105):
+  459f05f1e877 p.1: 0.7785 -> 0.6583 (-0.1202)
+  d77a58485f16 p.10: 0.7561 -> 0.7024 (-0.0537)
+  e8caed p.1: 0.8897 -> 0.8771 (-0.0126)
+  a5ccbe p.1: 0.9692 -> 0.9572 (-0.0121)
+  ...
+```
+
+The 0.0000 SSIM cluster is **NEW with R110** (R103/R105 verify did
+not show this pattern). All 14 docs ARE in Phase 1 baseline (which
+shows 37/55 stable, no pagination change for them). So pagination
+is unchanged but SSIM dropped to 0 — likely a measurement
+artifact or rendering edge case introduced by R110 that affects a
+specific class of docs.
+
+This catastrophic cluster pushed net SSIM change from R103/R105's
++0.0204 to R110's **-11.7919**. Even though individual normal
+regressions match R103/R105, the 14 0.0000s are too many to
+attribute to "compensation peeling".
+
+#### 19.85.4 Decision: REVERT R110
+
+User's "ship spec-correct fix even with SSIM drop" authorization
+was based on the assumption that the SSIM regression was *bounded*
+(per R103/R105 data: ~20 pages, magnitudes ≤0.12). R110 verify
+showed the bound is wider: 14 additional docs go to SSIM=0 = full
+visual desync, not just sub-pixel shift.
+
+Per "verify hygiene" + R104 methodology refinement:
+- 14 individual pages with -0.95+ drops = far beyond ≥0.03 trigger
+- net -11.7919 = catastrophic regression
+- SSIM=0 indicates structural issue, not pixel shift
+
+Revert. R101+R103+R105 spec rules remain CONFIRMED but ship blocked
+on the SSIM=0 cluster's root cause.
+
+#### 19.85.5 Higher-impact finding: 459f05f1e877 floating-table wrap-around bug
+
+Visual inspection of 459f05f1e877_kyodokenkyuyoushiki01 revealed
+**a much more impactful bug than R110 fixes**: body paragraphs
+flow THROUGH floating tables, causing visual overlap.
+
+OOXML structure:
+```xml
+<w:tbl>
+  <w:tblPr>
+    <w:tblpPr w:leftFromText="142" w:rightFromText="142"
+              w:vertAnchor="page" w:horzAnchor="margin"
+              w:tblpXSpec="center" w:tblpY="2982"/>
+    ...
+  </w:tblPr>
+  ...
+</w:tbl>
+```
+
+Two floating tables in this doc:
+- Table A: tblpY=2982 → y=149.1pt
+- Table B: tblpY=1960 → y=98.0pt
+
+Oxi's parser correctly extracts tblpY (parser/ooxml.rs:4890) and
+the layout positions tables at correct y (layout/mod.rs:2702-2734).
+Both tables render at correct positions per the layout dump:
+
+```
+Table B borders at y=98.5 to ~147.5 (small table, ~50pt tall)
+Table A borders at y=149.6 to ~450 (long table)
+```
+
+Tables don't geometrically overlap. **The bug is body paragraphs
+flow THROUGH the floating table region** — body text at y=106pt
+(within Table B's 98-147 range) visually overlaps Table B's cells.
+
+Oxi's layout has wrap-around code at layout/mod.rs:2317-2343:
+
+```rust
+let is_floating_table = matches!(block, Block::Table(t) if t.style.position.is_some());
+if matches!(block, Block::Table(_)) && !is_floating_table {
+    for tb in &page.text_boxes {
+        // ... wrap inline tables around text_boxes ...
+    }
+}
+```
+
+This handles **inline tables wrapping around text boxes**, but
+NOT the equally-needed reverse: **paragraphs wrapping around
+floating tables**. The `leftFromText`/`rightFromText`/`topFromText`/
+`bottomFromText` margins on tblpPr ARE parsed onto
+`TablePosition` struct but never applied as a keep-out zone for
+body paragraphs.
+
+#### 19.85.6 Future work — paragraph wrap-around-floating-table
+
+Implementation sketch for layout/mod.rs:
+
+```rust
+// Before emitting each Paragraph block, check if cursor_y (or
+// the paragraph's y-range) intersects any floating table's
+// region [pos.y - top_from_text, pos.y + table_height + bottom_from_text].
+// If yes, push cursor_y to the floating table's bottom + bottom_from_text.
+```
+
+This is a single round of focused implementation work (~1-2 days)
+with high impact: 459f05f1e877 currently shows fatal table
+overlap, fixing this would likely jump its SSIM from ~0.78 to
+much higher.
+
+The fix is independent of R101+R103+R105 cascade-wall and could
+ship as standalone improvement.
+
+#### 19.85.7 Phase C [research] ship criterion
+
+- R110 patches re-applied but reverted on catastrophic SSIM
+  regression (14 docs SSIM=0) ✓
+- Visual inspection confirmed R101+R103+R105 patches are
+  spec-correct but visually imperceptible on representative docs ✓
+- 459f05f1e877 floating-table wrap-around bug identified as
+  much higher-impact pre-existing bug ✓
+- Implementation sketch documented for future round ✓
+- R101/R103/R105 spec rules retained as CONFIRMED via COM ✓
+- Tagged `[research]` per CLAUDE.md ✓
+
+R110 = SHIP (research-only). **60th ship**, 18th research.
+
+Sessions 45+46+47+48 + Session 49 R90-R110: 110 rounds, 43 code-
+ship commits (41 in HEAD + R103/R105 reverted) + 18 research = 61
+ship-events total, **41 effective code in HEAD**.
+
+#### 19.85.8 Methodology insight — visual inspection is the missing gate
+
+R32 plateau debrief had said SSIM single-gate was wrong because
+1 page-break bug → 47 low-SSIM pages cascade. Phase-based gate
+fixed that by introducing pagination + IoU as primary gates.
+
+R110 reveals the OPPOSITE failure mode: spec-correct patches
+that don't visibly improve rendering can still pass IoU gate
+checks (R110 IoU strictly improved +0.0030) without producing
+user-visible benefit.
+
+The missing piece: **direct visual inspection** as a
+human-in-the-loop check. R110 round was the first time visual
+PNG comparison happened systematically per ship attempt
+(prior R103/R105 ship attempts skipped this step). User-led
+visual inspection caught:
+- 459f05f1e877 fatal pre-existing bug
+- a5ccbe right-edge misalignment (separate from R110 patches)
+- 校/日 dangling kinsoku issues (separate from R110 patches)
+- R110 patches are visually imperceptible on these docs
+
+None of these would have surfaced from automated metrics alone.
+Recommend integrating visual inspection step into the next
+Phase 2/3 transition criteria.
+
 ### 19.84 Round 109 — a5ccbe Phase 2 close-to-pass diagnostic: `text_y_offset` grid-cell centering uses font_size instead of natural line height [coverage research] (59th ship; non-e8caed cascade-wall sample)
 
 #### 19.84.1 Pivot context
