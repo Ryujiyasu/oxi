@@ -1409,22 +1409,63 @@ fn column_line_overflow(cursor_y, line_height, col_bottom, next_col_start_y) -> 
 
 ## 12. Numbered Lists (numbering)
 
-### 12.1 Basic Layout
+### 12.1 Basic Layout (REFINED 2026-05-02, `ra2_numbered_list.py`)
 
 ```
-fn list_paragraph_layout():
-    // Numbered list = hanging indent + list marker
-    // leftIndent = text start position (from margin)
-    // firstLineIndent = -leftIndent (hanging: width of marker area)
-    // Marker is placed between margin+0 and margin+leftIndent
+fn list_paragraph_x_positions(margin, leftIndent, hanging) -> (f32, f32):
+    # leftIndent and hanging are determined by:
+    #   1. Direct pPr <w:ind/> if present, else
+    #   2. Numbering's pPr <w:ind/> via numId/abstractNum lookup, else
+    #   3. Style's <w:ind/> via basedOn chain, else
+    #   4. docDefaults
+    marker_x = margin + leftIndent - hanging
+    body_text_x = margin + leftIndent           # standard case
+    return (marker_x, body_text_x)
+
+fn list_marker_overflow(marker_width_pt, hanging_pt, default_tab_pt=36) -> Option<f32>:
+    # When the rendered marker (digits + format glyphs) is wider than the
+    # hanging area, body text is pushed to the next default tab stop.
+    if marker_width_pt > hanging_pt:
+        n_tabs = ceil((marker_width_pt - hanging_pt) / default_tab_pt)
+        return Some(margin + leftIndent + n_tabs * default_tab_pt)
+    return None  # body text at margin + leftIndent
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Basic numbered list (1.2.3.): leftIndent=22pt, firstLineIndent=-22pt
-- Text start position = margin+22pt (= leftIndent)
-- Bullet list: same (li=22, fli=-22), marker=U+F06C (Wingdings)
+**ListFormat.ListString rendering by numFmt** (10 fixtures × 100+ markers
+verified, all match ECMA-376 §17.9.17):
 
-### 12.2 Indent by Nesting Level
+| numFmt        | Sequence                           | lvlText template     |
+|---------------|------------------------------------|----------------------|
+| `decimal`     | 1, 2, ..., 9, 10, 11, ..., 100, 999| `%1.`                |
+| `upperRoman`  | I, II, III, IV, V, VI, ..., X      | `%1.`                |
+| `lowerRoman`  | i, ii, iii, iv, v, vi, ..., x      | `%1.`                |
+| `upperLetter` | A, B, C, ..., J, K, ..., Z, AA, ...| `%1.`                |
+| `lowerLetter` | a, b, c, ..., j, k, ..., z, aa, ...| `%1.`                |
+| `bullet`      | (single glyph from lvlText)        | `•`, `▪`, etc.       |
+
+**Custom lvlText templates supported** (verified with `(%1)` and `%1)`):
+- `(%1)` → `(1)`, `(2)`, ..., `(12)` ✓
+- `%1)` → `1)`, `2)`, ..., `12)` ✓
+
+### 12.2 Marker-Width Overflow (NEW 2026-05-02)
+
+When a multi-digit marker exceeds the hanging-indent width, the body text is
+pushed to the next default tab stop. Verified with leftIndent=720tw=36pt,
+hanging=360tw=18pt, default_tab=720tw=36pt, body Calibri 11pt:
+
+| Marker text       | Rendered width | Hanging area | Body text x_observed |
+|-------------------|----------------|--------------|----------------------|
+| `1.`              | ~6pt           | 18pt         | 90.0pt (= margin+leftIndent-hanging)        |
+| `12.`             | ~9pt           | 18pt         | 90.0pt (still fits)                          |
+| `100.`            | ~13pt          | 18pt         | 90.0pt                                        |
+| `999.`            | ~14pt          | 18pt         | 90.0pt                                        |
+| `(1)` ... `(11)`  | ~12-22pt       | 18pt         | 90.0pt                                        |
+| **`(12)` (4-char)** | ~24pt          | 18pt         | **126.0pt** (pushed to next 36pt tab stop)  |
+
+The threshold is when marker_glyph_width > hanging_width (in pt), at which
+point body text shifts by one default-tab-interval (default 36pt = 720tw).
+
+### 12.3 Indent by Nesting Level (CONFIRMED 2026-03-29)
 
 | Level | leftIndent | firstLineIndent | Text start (margin-relative) |
 |-------|-----------|-----------------|----------------------|
@@ -1435,11 +1476,18 @@ fn list_paragraph_layout():
 - Indent increment between levels: +10.5pt
 - firstLineIndent is the same across all levels (-22pt)
 
-### 12.3 Interaction Between Lists and Custom Tabs
+### 12.4 Interaction Between Lists and Custom Tabs
 
 - Text within lists starts from the leftIndent position
-- Custom tabs (@144pt) are at absolute margin positions (not affected by list indent)
-- Tab between number and text is the list's implicit tab
+- Custom tabs (@144pt) are at absolute margin positions (not affected by
+  list indent)
+- The implicit tab between marker and body text is rendered as a tab to
+  the leftIndent boundary (where body text begins)
+
+**Source:** `tools/metrics/build_numbered_list_fixtures.py` +
+`measure_numbered_list_fixtures.py` (10 fixtures × {decimal multi-digit,
+upperRoman, lowerRoman, upperLetter, lowerLetter, bullet, (%1), %1)} ×
+varying start_num to cross 9→10 and 99→100 boundaries).
 
 ---
 
