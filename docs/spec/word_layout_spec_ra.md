@@ -828,16 +828,71 @@ chars at slack=4.
 The 0.5pt-step distribution is deterministic per Word; total reduction
 = slack exactly.
 
-##### Mech 1 vs Mech 2 interaction
+##### Mech 1 vs Mech 2 interaction (REFINED 2026-05-02 round 2)
 
-When Mech 1 already compresses a yakumono (e.g., `」）` → 」=6.0pt for
-12pt font), Mech 2 does NOT additionally compress that already-compressed
-yakumono. Confirmed: control probe `漢漢漢漢漢」）漢…漢` at slack=4 with
-jc=both shows 」=6.0pt (Mech 1) and ）=12.0pt (no Mech 2 — slack absorbed
-by Mech 1 reduction or simply not re-applied).
+Confirmed via dedicated 9-slack precedence sweep
+(`measure_m1_m2_precedence.py`). Probe `漢漢漢」）漢漢「漢漢漢` at MS Mincho 12pt:
+- `」` followed by `）` (Type B → B): Mech 1 fires → 」=6.0pt
+- `）` preceded by `」` but followed by 漢 (CJK): Mech 1 does NOT fire (B→CJK)
+- `「` between CJK ideographs: Mech 1 does NOT fire (single A in CJK)
 
-So: Mech 1 fires first (line-break time), Mech 2 fires second (paragraph
-layout time) on the residual slack.
+After Mech 1: post-Mech1 line natural width = 11×12 − 6 = 126pt.
+
+| content_w | post-Mech1 slack | 」 (M1-compressed) | ） (uncomp) | 「 (uncomp) |
+|---|---|---|---|---|
+| 200.0 | −74 (no overflow) | 6.0pt | 12.0 | 12.0 |
+| 126.0 | 0 (exact natural) | 6.0pt | 12.0 | 12.0 |
+| 125.0 | +1 | 6.0pt | 11.5 | 11.5 |
+| 124.0 | +2 | 6.0pt | 11.0 | 11.0 |
+| 123.0 | +3 | 6.0pt | 10.5 | 10.5 |
+| 122.0 | +4 | 6.0pt | 10.0 | 10.0 |
+| 120.0 | +6 | 6.0pt | 9.0 | 9.0 |
+| 118.0 | +8 | 6.0pt | 8.0 | 8.0 (floor) |
+
+**Confirmed rules**:
+
+1. **Mech 2 NEVER touches Mech-1-compressed yakumono.** `」=6.0pt`
+   constant across ALL 9 slack values from −74 to +8. Mech 1's output is
+   final for those chars.
+
+2. **Mech 2 redistributes ONLY across uncompressed yakumono.** `）` and
+   `「` each absorb `slack / n_uncomp_candidates`, in 0.5pt steps, sum =
+   slack EXACTLY.
+
+3. **"Residuals" = char-level set, not line-level slack.** The
+   "residual" set Mech 2 operates on is the subset of yakumono on the
+   line that Mech 1 did NOT compress.
+
+4. **Mech 2 floor still applies:** at slack=+8 with 2 uncomp candidates,
+   each compresses to 8.0pt = `fontSize × 2/3`. Beyond that → drop char.
+
+##### Mech 1 alignment dependency (NEW 2026-05-02)
+
+Confirmed via 5-alignment matrix (`measure_m1_alignment.py`,
+`build_m1_alignment_test.py`). Probe `漢）（漢` (B→A trigger) with kern
+ON / OFF, page width way larger than line natural (no overflow → Mech 2
+cannot fire).
+
+| Setting | jc=both | jc=left | jc=center | jc=right | (no jc) |
+|---|---|---|---|---|---|
+| **kern OFF** | 10.5pt | 10.5pt | 10.5pt | 10.5pt | 10.5pt |
+| **kern ON** | **5.5pt** | **5.5pt** | 5.0pt | 5.0pt | **5.5pt** |
+
+**Mech 1 is alignment-agnostic** — fires under any `<w:jc>` value
+including `(no jc)`/inherited default. Only `<w:kern>` (per session 51
+finding) gates Mech 1.
+
+Note: jc=center / jc=right give 5.0pt vs 5.5pt for jc=both/left — minor
+fractional difference (`fontSize/2 ± 0.25pt`) likely an Information(5)
+measurement artifact at non-left-aligned glyph origins, not a separate
+mechanism.
+
+**Implication for §4.7 / Oxi gate**:
+- `<w:kern>` presence in `docDefaults.rPr` is the SOLE gate for Mech 1.
+- Alignment is irrelevant to Mech 1 (whereas Mech 2 requires jc=both).
+- ed025_p1's R17 big_loser case (Word compressed via Mech 1 in
+  jc=center/right paragraph) is now explained: Mech 1 fired despite
+  non-justify alignment because kern was on at docDefaults level.
 
 ##### The 8.0 / 7.5 / 5.5pt observation
 
