@@ -2345,3 +2345,219 @@ For Ruby implementation to merge to main:
 - Test documents dynamically generated with python-docx or created directly via Word COM
 - Integrated results from Ra (automated specification analysis engine) + manual measurements
 - GDI vs GDI SSIM verification: SSIM=1.0000 (pixel-perfect match) achieved in 0-6% band (2026-03-30)
+
+---
+
+## 19. Floating Tables (`<w:tblpPr>`) — DERIVED 2026-04-25 Session 11
+
+ECMA-376 §17.4.57 (`tblpPr`) defines floating-table positioning. Empirical
+COM verification on `2ea81a8441cc_0025006-192.docx` (4 floating tables,
+all `vertAnchor="text"`, `horzAnchor="margin"`) reveals:
+
+### 19.1 Position Formula (vertAnchor="text")
+
+For a floating table with `<w:tblpPr vertAnchor="text" tblpY="N"/>`:
+```
+table_top_y = base_y + N  (in twips; both sides converted to pt)
+```
+
+Where `base_y` is the "anchor reference Y" — empirically the position
+the table would occupy with `tblpY=0`. This was confirmed by sweeping
+tblpY across {0, 100, 225/289, 500, 1000, 2000} twips for both tbl#2
+and tbl#3 in 2ea81a; all variants showed slope=1.0 with zero residual.
+
+### 19.2 base_y Components (case-by-case from 2ea81a)
+
+For 2ea81a's floating tables on p.1:
+- tbl#2 (還付金等, follows inline tbl#1 directly with NO body para
+  between): `base_y = 610.50pt` (Word measurement). Tbl#1 ends at
+  ~y=607-608 (last row at 478 + 113.15pt height). So base_y ≈
+  `inline_table_bottom + ~3pt`.
+- tbl#3 (※税務署整理欄, follows 3 empty body paras after tbl#2):
+  `base_y = 723.00pt`. Last empty body para idx=102 at y=694.50.
+  Δ = +28.50pt = exactly 2× 14.25pt = 2 line heights of 12pt MS Mincho.
+
+  **Cross-verified on tbl#6** (p.2 same structure, same tblpY=14.45pt):
+  anchor diff = +28.55pt. Stable pattern.
+
+  Hypothesis: Word's vertAnchor=text reference for tables that follow
+  body paragraphs is "the flow position 2 line heights past the last
+  body paragraph preceding the table" — essentially Word reserves 2
+  phantom line-heights for the floating table's own flow-displacement.
+
+### 19.3 Body Flow Behavior
+
+After a floating table is rendered, body paragraphs that follow continue
+flowing AT THEIR NATURAL SPACING from the previous paragraph (NOT past
+the floating table's bottom). Body content may visually overlap the
+floating table area; Word handles this implicitly.
+
+For 2ea81a tbl#2 (height ~35pt visually): body paragraphs idx=100/101/102
+at y=656.5/672.5/694.5 sit BELOW tbl#2's top (y=621.5) but the last
+empty para (idx=102 y=694.5) is BELOW tbl#2's bottom (~y=656).
+
+### 19.4 Row Height Behavior (NO grid-snap when trHeight present)
+
+COM `Tables(N).Rows(M).Height` for 2ea81a tbl#1 (inline 8×5,
+trHeight=510tw=25.5pt for rows 3-7):
+```
+row 3-7: height=25.50pt rule=atLeast (= trHeight value exactly)
+```
+
+Word does NOT grid-snap when trHeight is explicit. Even though the
+content (~24pt for 2-line cells) would round up to 32.5pt under
+linePitch=323tw=16.15pt grid, Word respects the trHeight value.
+
+**Oxi divergence**: `crates/oxidocs-core/src/layout/mod.rs:4308`
+grid-snaps row heights to `ceil(content / pitch) * pitch`, then takes
+max with trHeight. For 2ea81a this produces 32.5pt instead of 25.5pt
+per row — +7pt × 5 rows = +35pt over-pack per inline form table.
+
+### 19.5 Implementation Status
+
+**Hypothesis**, not yet confirmed via shippable fix. Single-axis
+probes (OXI_TBLPPR_FLOW, OXI_FLOAT_NO_SNAP, OXI_TRHEIGHT_NO_SNAP,
+OXI_SMART_SNAP) all FALSIFIED standalone — each fixes one aspect but
+cascades into another. Multi-component coordinated fix required:
+1. Skip grid-snap when trHeight present
+2. Correct floating-table cursor_y advance (not too aggressive,
+   not too passive — matches Word's "natural spacing past anchor")
+3. Title-spill prevention via lookahead pagination
+
+See memory `project_2ea81a_p2_drift_root_cause.md` for full session 11
+characterization (10 iterations).
+
+### 19.6 Slope=1.0 Confirmed Across PreKinds (NEW 2026-05-02 self-investigation)
+
+**Status**: hypothesis-strong (1 real-doc sweep + 25 self-authored
+minimal repros agree). Pending 3-real-doc convergence for "confirmed".
+
+`tools/metrics/ft_slope_repro/FT_*.docx` (25 variants) sweep
+`tblpY ∈ {0, 50, 600, 2000, 4000}` twips across 5 distinct preceding
+content kinds (PreKind = {1para, 3para, 1empty, inline, inline_p}).
+Result: every PreKind produced exact slope=1.0 (Δtable_top = ΔtblpY/20).
+
+| PreKind  | Y0    | Y50 (Δ) | Y600 (Δ) | Y4000 (Δ) | slope |
+|----------|-------|---------|----------|-----------|-------|
+| 1para    | 71.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| 3para    | 98.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| 1empty   | 75.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| inline   | 72.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| inline_p | 85.5  | +2.5    | +30.0    | +200.0    | 1.000 |
+
+Raw data: `pipeline_data/ft_slope_measurements.json`.
+
+§19.1 stands as written for the slope component, but the §19.2
+`base_y = 2 line_heights past last body para` claim is REFUTED in
+generality — see §19.7.
+
+### 19.7 Y0 Intercept (base_y) Formula — NEW 2026-05-02
+
+For a floating table immediately following content where `tblpY = 0`,
+Word places the table at:
+
+```
+table_top = anchor_top + line_height_of_anchor   (≈ anchor paragraph bottom)
+```
+
+Empirical anchor-relative deltas (all PreKinds, MS Mincho 10.5pt,
+docGrid linePitch=360tw):
+
+| PreKind  | anchor_top | Y0 table_top | Δ (= line_height) |
+|----------|------------|--------------|-------------------|
+| 1para    | 56.50      | 71.00        | 14.50             |
+| 3para    | 84.00      | 98.00        | 14.00             |
+| inline_p | 71.50      | 85.50        | 14.00             |
+| 1empty   | 56.50      | 75.00        | 18.50 (empty para line is taller) |
+| inline   | 57.00      | 72.00        | 15.00 (anchor inside cell, +0.5pt cell padding) |
+
+This **refines** §19.2 — Word does NOT add 2 phantom line heights
+universally. The +28.5pt observation in 2ea81a tbl#3 is its own
+issue (likely related to intervening empty paragraphs after tbl#2 +
+floating-table reserved-region behavior; needs further repro).
+
+Combined formula (§19.6 + §19.7):
+
+```
+table_top = anchor_top + line_height_of_anchor + (tblpY twips / 20)
+          = anchor_bottom + tblpY_pt
+```
+
+### 19.8 Element-Order Gate — NEW 2026-05-02 (CRITICAL undocumented quirk)
+
+**Status**: confirmed. Tested via 9 self-authored variants on TP3
+(`tools/metrics/order_test_repro/O_*.docx`) + reproduction of 6 prior
+TP1-6 measurements + 5 baseline real docs.
+
+Word's parser silently DROPS `<w:tblpPr>` if its child-element
+ordering inside `<w:tblPr>` violates ECMA-376 §17.4.79 CT_TblPrBase
+sequence. When dropped, the table renders as inline at
+`anchor_bottom` (slope=0).
+
+**Per ECMA-376 CT_TblPrBase, child sequence is**:
+
+```
+1. tblStyle      (CT_String)
+2. tblpPr        (CT_TblPPr)
+3. tblOverlap
+4. bidiVisual
+5. tblStyleRowBandSize / tblStyleColBandSize
+6. tblW
+7. jc
+8. tblCellSpacing
+9. tblInd
+... (and others)
+```
+
+`tblStyle` MUST appear BEFORE `tblpPr`. If they appear in the wrong
+order (e.g., `<w:tblpPr/>` BEFORE `<w:tblStyle/>`), Word ignores
+tblpPr entirely and lays the table out as inline.
+
+**Evidence**:
+
+| Variant                                  | XML order            | slope |
+|------------------------------------------|----------------------|-------|
+| O_baseline (= TP3 verbatim)              | tblpPr → tblStyle    | 0.000 |
+| O_swapped (only order change vs TP3)     | tblStyle → tblpPr    | 1.000 |
+| O_noStyle (tblStyle removed entirely)    | tblpPr only          | 1.000 |
+
+The single XML-order swap is sufficient to flip slope from 0 to 1.
+No other change (no tblW, useFELayout, numbering, or styles.xml
+changes) is needed. Mutation matrix: `M_baseline / M_tblWdxa /
+M_noUseFE / M_noNumbering` all keep slope=0; `M_noStyles /
+M_noTblStyle` flip to slope=1 — confirming the cause is the tblStyle
+child being ordered AFTER tblpPr (the subsequent removal of
+tblStyle, equivalently, removes the order violation).
+
+Raw data: `pipeline_data/order_test_measurements.json`,
+`pipeline_data/tp3_mutate_measurements.json`,
+`pipeline_data/tp_resweep_measurements.json`.
+
+**Reference**: ECMA-376 Part 1 §17.4.79 (CT_TblPrBase). Sequence
+ordering is normative. Word's "silent drop" on order violation is
+an undocumented parser quirk — treat as spec by COM evidence above.
+
+**Implications for Oxi**: when parsing `<w:tblPr>`, validate child
+order; if `tblpPr` precedes `tblStyle`, ignore tblpPr per Word's
+behavior, otherwise honor it. Currently Oxi accepts tblpPr regardless
+of position (a parser leniency that diverges from Word). Real-world
+impact: any source docx with malformed tblPr child order will
+render as floating in Oxi but inline in Word — likely a non-trivial
+SSIM drift on those docs.
+
+**Survey of baseline impact** (TODO, follow-up):
+
+```sh
+# Count baseline docs where any <w:tblPr> has tblpPr before tblStyle.
+# If the count is non-zero, this rule directly affects baseline SSIM.
+```
+
+### 19.9 Test Matrix Summary (2026-05-02)
+
+| Test                  | Variants | Confirms                                |
+|-----------------------|----------|-----------------------------------------|
+| FT_* (5 PreKinds × 5 tblpY) | 25  | slope=1.0, Y0 = anchor_bottom            |
+| TP_* re-sweep (1 PreKind × 6 tblpY, full Word pkg) | 6 | slope=0 reproducible (TP3 anomaly)         |
+| CT_* (compatMode hypothesis)  | 10 | compatMode 11/12/14/15/none all slope=1 → REJECTED |
+| M_* (TP3 single-mutation)     | 18 | only tblStyle removal flips slope         |
+| O_* (XML-order test)          | 9  | tblStyle → tblpPr ordering required for slope=1 |
