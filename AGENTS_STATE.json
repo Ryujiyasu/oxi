@@ -60,25 +60,38 @@
     "updated": "2026-04-25T12:00:00"
   },
   "oxi-3": {
-    "target": "d77a p.9 — CLOSED (architectural validation complete)",
-    "current_hypothesis": "FINAL: yakumono compression is a WORD LINE-WRAP HEURISTIC, not a fixed rule. Non-monotonic content-width dependency (453-455pt compress / 451-452pt no compress / 435-445pt partial) proves it is a reactive line-break pre-pass, not per-character rule. Oxi's existing Phase 2 reactive absorb (mod.rs:2977) + 50tw threshold (70841a5) is architecturally correct. No further implementation needed.",
-    "status": "architectural-validation-complete",
+    "target": "session-51 spec investigation — yakumono kern-trigger + multi-mechanism characterization",
+    "current_hypothesis": "Yakumono compression has TWO orthogonal mechanisms. Mech 1 (Type A/B/C adjacency, always-on) is gated by `<w:kern>` in styles.xml docDefaults rPr. Mech 2 (justify-time slack distribution) matches 2026-04-18 line-wrap heuristic finding. The 2026-04-18 architectural-validation conclusion stands for Mech 2; Mech 1 was MISSED in that test (Tier 2 cascade did not include w:kern as a property).",
+    "status": "research-deliver-heads-up",
     "blocked_on": null,
-    "session_outcome": {
-      "type": "architectural-validation (5th type in additive-primary protocol)",
-      "impact": "Prevented hours of misguided implementation — unconditional yakumono compression would have over-compressed where Word doesn't",
-      "risk_adjusted_value": "HIGH — 'what NOT to implement' finding saves more effort than positive implementation",
-      "methodology_contribution": "Demonstrates additive-primary bisection can validate existing implementation, not just find new rules"
+    "session_51_findings": {
+      "mech1_trigger": "<w:kern w:val=N/> (N>=1) in word/styles.xml docDefaults rPr — necessary and sufficient. 5-step bisection (clone-and-replace -> swap-files -> inverse-swap -> styles-bisect -> element-bisect).",
+      "mech2_algorithm": "slack distributed in 0.5pt steps across yakumono on line, total reduction = slack exactly; per-char cap ~2pt; beyond cap, drop a char and re-fit",
+      "emdash_font_dependency": "U+2014 Type-B for MS-branded fonts only; Type-C for Yu/Meiryo/HG (8 fonts measured)",
+      "spec_4_6_3_refuted": "CJK-adjacent space widening does NOT exist in current Word (14 measurements across rPr/multi-run/jfmb-runtime/kern-on/off variants); c45c1fc fix should be reverted",
+      "spec_8_2_grid_extension": "tall-header pushdown formula confirmed in docGrid mode (288 cases) — complements master's 2026-05-02 noGrid resolution",
+      "spec_11_2_1_refuted": "charGrid pitch-snap rule is wrong; advances are natural+autoSpaceDE only (224 datapoints)"
     },
-    "merged_commits": [
-      "70841a5 fix(layout): raise Phase 2 yakumono absorption threshold 10tw→50tw (confidence-merge)",
-      "882d46e fix(layout): gate yakumono compression on compat_mode>=15",
-      "88c0af2 tools+docs: yakumono compression trigger CONFIRMED (cSC + compat>=15)",
-      "dbe9c30 tools(metrics): COM measurement scripts for wrap + footnote + page analysis"
+    "recommended_for_main_repo": [
+      "Implement kern-based gate for Mech 1 in parser/layout (subsumes R17 dc7104c list_marker workaround)",
+      "Refactor Phase 2 reactive absorb to use 0.5pt-step slack distribution + 2pt per-char cap",
+      "Update spec docs/spec/word_layout_spec_ra.md §4.7 (replace PROVISIONAL with kern gate + Mech 1/Mech 2 split), §4.6.3 (REFUTED), §4.7 line 640 (em-dash font-dependent)",
+      "Revert c45c1fc fix (CJK-adjacent space widening) — measurement shows no widening exists"
     ],
-    "all_artifacts_preserved": "tools/metrics/additive_tier*.py + pgmar_width_sweep.py + bisect_*.py (15+ measurement scripts committed to main)",
-    "next_tick": "NONE — yakumono investigation CLOSED. Future sessions should NOT re-open this direction unless new orthogonal evidence emerges.",
-    "updated": "2026-04-18T10:15:00"
+    "memory_entries": [
+      "session_51_yakumono_kern_trigger.md",
+      "session_51_yakumono_4font_validation.md",
+      "session_51_yakumono_justify_two_mechanisms.md",
+      "session_51_mechanism2_slack_algorithm.md",
+      "session_51_emdash_font_dependency.md",
+      "session_51_easia_hint_attribute.md",
+      "session_51_chargrid_halfwidth_data.md",
+      "session_51_tall_header_pushdown.md"
+    ],
+    "scripts_added": "tools/metrics/measure_yakumono_setting_contrast.py + measure_emdash_font_sweep.py + measure_emdash_retry_failed.py + measure_chargrid_halfwidth_threshold.py + measure_tall_header_pushdown.py + measure_easia_hint_attribute.py + measure_easia_multirun.py + measure_yakumono_justify_interaction.py + measure_mechanism2_slack_distribution.py + bisect_yakumono_clone_com.py + bisect_yakumono_swap_files.py + bisect_yakumono_inverse_swap.py + bisect_yakumono_trigger_v2.py + bisect_styles_xml_trigger.py + measure_kern_other_mechanisms.py + verify_683f_yakumono_neighbors.py + verify_master_v4_yakumono.py + measure_jfmb_disk_vs_runtime.py + generate_jfmb_runtime_saved.py",
+    "data_added": "pipeline_data/ra_manual_measurements.json — 11 new keys with 2026-05-02 timestamp",
+    "compatibility_note": "These are measurement-only artifacts. NO Rust code changed. Implementation decisions are master's call. Continuing with further spec investigation while awaiting master's decision on the recommendations.",
+    "updated": "2026-05-02T07:00:00"
   },
   "oxi-4": {
     "target": "LM0 conditional implementation (deferred to dedicated session)",
