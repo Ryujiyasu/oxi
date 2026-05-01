@@ -2260,10 +2260,61 @@ fn nested_table_width(parent_cell_width, parent_padding_l, parent_padding_r) -> 
 
 - **text_x increment = parent_padding (5pt/level)**: 77 -> 82 -> 87
 
-### 16.2 Table Inside TextBox
+### 16.2 Nested Table Y Position (NEW 2026-05-02, `ra2_nested_table_y.py`)
+
+```
+fn outer_cell_content_top_y(prev_body_bottom_y, outer_cell_top_padding_pt) -> f32:
+    # COM Row.Range.Information(6) returns the cell CONTENT-AREA top,
+    # not the row's outer drawing top. The drawing top is at prev_body_bottom_y
+    # (immediately below previous body content); the content-area top is
+    # below that by the cell's topPadding.
+    return prev_body_bottom_y + outer_cell_top_padding_pt
+
+fn inner_table_top_y(outer_cell_content_top, leading_para_block_height) -> f32:
+    # If the outer cell has a leading paragraph, the inner table starts
+    # below it with normal paragraph-to-table flow.
+    if leading_para_block_height > 0:
+        return outer_cell_content_top + leading_para_block_height
+    else:
+        return outer_cell_content_top
+```
+
+**COM measurement confirmed via 8 fixtures** (P1 reference at y=72, body
+Calibri 11pt yields P1.bottom = 87.5pt; outer cell follows immediately):
+
+| Fixture                          | outer cell topPad | row1_y (= inner top) | offset from baseline |
+|----------------------------------|-------------------|-----------------------|----------------------|
+| top0_bot0_noLead                 | 0pt               | 87.5pt               | 0 (= P1.bottom)      |
+| top0_bot100_noLead               | 0pt               | 87.5pt               | 0                    |
+| top99_bot99_noLead (Word default) | 4.95pt           | 92.5pt               | +5pt                 |
+| top100_bot100_noLead             | 5pt               | 92.5pt               | +5pt                 |
+| top200_bot100_noLead             | 10pt              | 97.5pt               | +10pt                |
+| top400_bot100_noLead             | 20pt              | 107.5pt              | +20pt                |
+
+The `row1_y` reported by COM is the **cell content-area top** (=
+`prev_body_bottom + topPadding`). Inner table top equals `row1_y` when the
+inner table is the first content in the outer cell.
+
+**With a leading paragraph in the outer cell:**
+
+| Fixture                  | row1_y | OuterLead.y | InnerCell (= inner table top).y |
+|--------------------------|--------|-------------|----------------------------------|
+| top99_bot99_lead         | 92.5   | 92.5        | 117.5 (= 92.5 + 25)              |
+| top200_bot100_lead       | 97.5   | 97.5        | 122.5 (= 97.5 + 25)              |
+
+The OuterLead paragraph occupies the cell content top; the inner table
+starts 25pt below (= OuterLead's full line block including default sa for
+Calibri 11pt body). The 25pt is independent of outer cell topPadding —
+padding only shifts row1_y, not the inner-table offset within the cell.
+
+### 16.3 Table Inside TextBox
 
 - Table width = TextBox content_width = TB.width - TB.marginL - TB.marginR
 - TB w=300, marginL/R=7.2 -> content=285.6 -> table total=285.85 approx. 285.6
+
+**Source:** `tools/metrics/build_nested_table_y_fixtures.py` +
+`measure_nested_table_y_fixtures.py` (8 fixtures: outer cell topPadding ∈
+{0, 4.95, 5, 10, 20pt} × {with-leading-para, no-leading}).
 
 ---
 
