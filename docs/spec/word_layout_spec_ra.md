@@ -1258,6 +1258,58 @@ fn effective_indent(left_twips, left_chars, char_width) -> f32:
 - leftChars=200 only -> li=21.0pt (200/100 x 10.5pt)
 - left=720 + leftChars=400 -> li=**42.0pt** (leftChars takes priority, 400/100 x 10.5)
 
+#### 15.1.1 char_width Resolution Source — NEW 2026-05-02
+
+**Question**: Which font's size determines `char_width` in the leftChars
+formula?
+
+**Confirmed: `char_width = docDefaults.rPrDefault.rPr.sz / 2` (in pt).**
+NOT the paragraph's `pPr.rPr.sz`, NOT the run's `rPr.sz`, NOT the
+applied style's font size.
+
+Evidence — IC_* axis-isolation matrix (`tools/metrics/ic_docdef_repro/`,
+`tools/metrics/ic_repro/`), all using `<w:ind w:leftChars="100"/>`
+(= 1 character indent):
+
+| Variant | docDefault.sz | run.sz | Format.LeftIndent (pt) |
+|---|---|---|---|
+| IC_dd_sz20         | 20 (10pt)   | (none)     | **10.00** |
+| IC_dd_sz21         | 21 (10.5pt) | (none)     | **10.50** |
+| IC_dd_sz24         | 24 (12pt)   | (none)     | **12.00** |
+| IC_dd_sz28         | 28 (14pt)   | (none)     | **14.00** |
+| IC_dd_sz44         | 44 (22pt)   | (none)     | **22.00** |
+| IC_dd20_run44      | 20 (10pt)   | 44 (22pt)  | **10.00** ← docDefault wins |
+| IC_dd44_run21      | 44 (22pt)   | 21 (10.5pt)| **22.00** ← docDefault wins |
+| IC_runOnly_sz28    | (no styles) | 28 (14pt)  | 10.50 (Word fallback default) |
+| IC_pprOnly_sz28    | (no styles) | (none)     | 10.50 (Word fallback default) |
+| IC_pprAndRun_p21_r28| (no styles)| 28 (14pt)  | 10.50 (Word fallback default) |
+
+When `word/styles.xml` is omitted entirely (no docDefaults):
+Word falls back to a system default `~10.5pt` (Japanese-localized
+Word installation; this is implementation-specific and not part of
+spec). All 9 no-styles variants produced LeftIndent = 10.50pt
+regardless of run/pPr font.
+
+**Refined formula**:
+
+```
+char_width_pt = docDefault.rPr.sz_val / 2   (sz val is in half-points)
+                                            // fall back to system default if absent
+effective_indent_pt = leftChars / 100.0 * char_width_pt
+```
+
+This applies to all `*Chars` indent attributes (`leftChars`,
+`rightChars`, `firstLineChars`, `hangingChars`).
+
+**Implication for Oxi**: when computing chars-based indents, use
+`docDefault.rPr.sz` from `styles.xml`, NOT the paragraph or run's
+local font. Local font overrides are IGNORED for leftChars/rightChars
+purposes. This is a layout invariant — the indent unit is a
+document-wide constant, not per-paragraph.
+
+Raw data: `pipeline_data/ic_indent_chars_measurements.json`,
+`pipeline_data/ic_docdef_measurements.json` (ad-hoc).
+
 ### 15.2 Style Inheritance Chain
 
 ```
