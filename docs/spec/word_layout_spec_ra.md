@@ -2561,3 +2561,86 @@ SSIM drift on those docs.
 | CT_* (compatMode hypothesis)  | 10 | compatMode 11/12/14/15/none all slope=1 → REJECTED |
 | M_* (TP3 single-mutation)     | 18 | only tblStyle removal flips slope         |
 | O_* (XML-order test)          | 9  | tblStyle → tblpPr ordering required for slope=1 |
+
+### 19.10 Y0 Intercept Refined — Anchor pPr-rPr Font Determines Line Height (NEW 2026-05-02 round 2)
+
+**Status**: hypothesis-strong (1 real-doc cross-check + 30 FE_*
+intervening-empty repros + 7 K_* axis-isolation repros). Pending
+3-real-doc convergence.
+
+§19.2 (DERIVED) had hypothesized that 2ea81a tbl#3's `+28.55pt` Y0
+intercept was "exactly 2× 14.25pt = 2 line heights of 12pt MS Mincho",
+implying Word reserves 2 phantom line-heights past the last body
+paragraph. **§19.7 reduced this to `+1 × line_height_of_anchor`**
+based on a baseline-font assumption (10.5pt MS Mincho ⇒ 14pt). This
+section RE-REFINES the rule:
+
+```
+Y0 intercept ≈ effective_line_height(anchor's pPr+rPr font)
+            + small floating_table_top_margin (~ 0–3pt)
+```
+
+Where:
+- For body paragraphs with content runs: anchor's font = the run's font
+- For **empty paragraphs** (anchor identified by COM as `'\r'` only):
+  anchor's font = the size declared inside `<w:pPr><w:rPr><w:sz w:val="N"/></w:rPr></w:pPr>`.
+  When pPr has no rPr, defaults apply (typically MS Mincho 10.5pt).
+
+**Evidence — `K_*` axis-isolation matrix** (`tools/metrics/fe_match_repro/`,
+`pipeline_data/fe_match_measurements.json`). Each variant: 1 body
+para + 3 empty paras + floating tbl(tblpY=289tw=14.45pt). All paras
+sz=21 except the **last (anchor)** empty para tweaked per row.
+
+| Variant                       | last-anchor pPr-rPr | docGrid lp | line/Rule    | empty Δ (anchor heights, pt) | Y0 intercept |
+|-------------------------------|---------------------|------------|--------------|------|---------|
+| K_baseline                    | sz=21 (10.5pt)       | 360        | 240 / auto   | 18   | +16.55  |
+| K_only_sz28                   | **sz=28 (14pt)**     | 360        | 240 / auto   | 25   | **+27.55** |
+| K_only_atLeast296             | sz=21                | 360        | 296 / atLeast| 18   | +16.55  |
+| K_lp323                       | sz=21                | **323**    | 240 / auto   | 16   | +15.05  |
+| K_lp323_atLeast296            | sz=21                | 323        | 296 / atLeast| 16   | +15.05  |
+| K_lp323_atLeast296_sz28       | sz=28                | 323        | 296 / atLeast| 21.5 | +26.05  |
+| K_tblWauto_only               | sz=21                | 360        | 240 / auto   | 18   | +16.55  |
+
+**Reference target**: 2ea81a tbl#3 anchor empty para has pPr-rPr `sz=28`
++ line=296 atLeast + docGrid lp=323. Measured Y0 = +28.55pt. The
+closest synthetic match `K_lp323_atLeast296_sz28` reproduces +26.05pt
+(within 2.5pt), and the simpler `K_only_sz28` reproduces +27.55pt
+(within 1pt). The remaining 1–2.5pt residual is likely attributable
+to differences in floating-table topFromText margin, surrounding
+table presence, or tblStyle "aa" interaction (not isolated here).
+
+**Refutation of §19.7's universal "+1 × line_height_of_anchor"**:
+- §19.7 stated Y0 = `anchor_top + 1 line_height` for body-para
+  anchors (14.5pt for sz=21 with content). True for **paragraphs
+  with content runs**.
+- §19.7 also implied it held for empty-paragraph anchors. **FALSE
+  in general** — empty para Y0 ≠ body para Y0 because Word uses
+  the pPr-rPr font for line height resolution and empty paras
+  often carry an explicit pPr-rPr that diverges from default.
+
+**Refutation of "intervening empty paragraph count" hypothesis**:
+- 30-variant `FE_*` repro across PreKinds {para, inlinetbl,
+  floattbl225} × empty count {0, 1, 2, 3, 5} × tblpY {0, 600tw}
+  shows Y0 intercept is INVARIANT to empty-para count (always
+  ≈ +14pt for sz=21 default empty paras). Only the LAST anchor
+  empty para's pPr-rPr font matters.
+
+**Implications for Oxi parser**:
+- When computing floating-table Y position, the line height for
+  the immediate preceding (anchor) paragraph must be resolved
+  from `pPr→rPr→sz` for empty paragraphs (not just from inherited
+  defaults).
+- The "+0–3pt floor margin" residual is a separate Word floating-
+  table-top spacing constant; left as TODO.
+
+**Refined formula** (replacing §19.7):
+
+```
+table_top = anchor_top + line_height(anchor) + floating_top_margin + tblpY_pt
+          ≈ anchor_top + line_height_resolved_from(anchor.pPr.rPr.sz) + ~2pt + tblpY_pt
+```
+
+Raw data: `pipeline_data/{fe_intervening,fe_match}_measurements.json`.
+Tools: `tools/metrics/{build,measure}_fe_intervening.py`,
+`tools/metrics/{build,measure}_fe_2ea81a_match.py` /
+`tools/metrics/measure_fe_match.py`.
