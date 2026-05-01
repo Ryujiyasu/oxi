@@ -1351,17 +1351,44 @@ fn apply_tab(tab_type, tab_pos_pt, text_before_width, text_after) -> f32:
 - Right tab @432pt (8640tw): "Right"(~23pt) -> x=409pt, right approx. 432pt ✓
 - Decimal tab @216pt (4320tw): "123.45" -> decimal point at approx. 216pt ✓
 
-### 6.4 Default Tab Application
+### 6.4 Default Tab Application (CONFIRMED 2026-05-02, `ra2_default_tab.py`)
 
-When no custom tabs are defined, automatic tab positions are generated at DefaultTabStop intervals.
+When no custom tabs are defined, automatic tab positions are generated at
+`<w:defaultTabStop w:val="N"/>` intervals (settings.xml; default = 720tw =
+36pt = 0.5in).
 
 ```
-fn next_tab_position(current_x, margin_left, default_interval) -> f32:
-    // First default tab position beyond current position
+fn next_tab_position(current_x, margin_left, default_interval_pt) -> f32:
+    # First default tab position strictly beyond current x.
     offset = current_x - margin_left
-    n = floor(offset / default_interval) + 1
-    return margin_left + n * default_interval
+    n = floor(offset / default_interval_pt) + 1
+    return margin_left + n * default_interval_pt
 ```
+
+**COM measurement confirmed via 3 fixtures × 5 paragraph patterns = 15
+measurement points** (all match formula exactly):
+
+For body Calibri 11pt, leftMargin=72pt:
+
+| defaultTab | P1: ""+TAB | P2: "A"+TAB | P3: "ABCDE"+TAB | P4: "A"+TAB+TAB | P5: "X"+TAB+"Y"+TAB |
+|------------|------------|-------------|-----------------|-----------------|---------------------|
+| 360tw (18pt) | 90.0  | 90.0  | **108.0** (ABCDE > 18) | 108.0 | 108.0 |
+| 720tw (36pt) | 108.0 | 108.0 | 108.0           | 144.0           | 144.0               |
+| 1440tw (72pt)| 144.0 | 144.0 | 144.0           | 216.0           | 216.0               |
+
+P3 (ABCDE width ≈ 30pt at margin) crosses one 18pt default tab, so the tab
+lands at the **second** default position (= 72 + 2×18 = 108) rather than the
+first (90). For 36pt and 72pt defaults, ABCDE fits within the first interval,
+so the tab still lands at 72+36 or 72+72.
+
+Formula validation per case (defaultTab=360tw=18pt, P3 "ABCDE"+TAB):
+- ABCDE width ≈ 30pt → current_x ≈ 102pt
+- offset = 102 - 72 = 30pt
+- n = floor(30/18) + 1 = 1 + 1 = 2
+- next_tab = 72 + 2×18 = **108** ✓ (matches measured)
+
+**Source:** `tools/metrics/build_default_tab_fixtures.py` +
+`measure_default_tab_fixtures.py` (3 fixtures × 5 patterns = 15 records).
 
 ### 6.5 Interaction Between Tabs and Indents
 
