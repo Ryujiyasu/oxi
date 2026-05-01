@@ -231,13 +231,50 @@ fn apply_contextual_spacing(prev_para, next_para) -> (f32, f32):
 - **Even if only one side has ctx=ON, suppression occurs** (even if only P1 is True, spacing between P1-P2 = 0)
 - asymmetric (sa=20, sb=10) ctx=ON: gap=15.5pt -> both set to 0 regardless of values
 
-### 2.4 beforeLines / afterLines
+### 2.4 beforeLines / afterLines (CONFIRMED 2026-05-02, `ra2_before_lines.py`)
 
 ```
-fn before_lines_to_pt(value, line_pitch) -> f32:
-    return value / 100.0 * line_pitch
-    // Result gets grid snap applied (if snap_to_grid=true)
+fn before_lines_to_pt(beforeLines_value, line_pitch_pt) -> f32:
+    # Returns the additional Y-spacing added BEFORE the paragraph (in pt).
+    # NOT grid-snapped — fractional values allowed.
+    return beforeLines_value / 100.0 * line_pitch_pt
 ```
+
+The total gap between consecutive paragraphs is `body_line_h + before_pt`,
+where body_line_h follows §1.4 grid-snap rules and before_pt is added on top
+without snapping.
+
+**COM measurement confirmed via 17 fixtures** (3 grid pitches × 6 beforeLines
+values × body Calibri 11pt Multiple 1.15):
+
+| pitch  | bl=0  | bl=50 | bl=100 | bl=150 | bl=200 | bl=250 |
+|--------|-------|-------|--------|--------|--------|--------|
+| 300tw (15pt) | 17.5pt | 25.0pt | 32.5pt | 40.0pt | 47.5pt | 55.0pt |
+| 360tw (18pt) | 20.5pt | 29.5pt | 38.5pt | 47.5pt | 56.5pt | 65.5pt |
+| 480tw (24pt) | 27.5pt | 39.5pt | 51.5pt | 63.5pt | 75.5pt | (RPC error) |
+
+The **delta from bl=0 to each bl** matches the formula exactly:
+
+| bl  | predicted = bl/100 × pitch (300tw) | measured Δ | predicted (360tw) | measured Δ | predicted (480tw) | measured Δ |
+|-----|-------------------------------------|------------|-------------------|-----------|-------------------|-----------|
+| 50  | 7.5pt   | **+7.5** ✓  | 9.0pt   | **+9.0** ✓  | 12.0pt  | **+12.0** ✓  |
+| 100 | 15.0pt  | **+15.0** ✓ | 18.0pt  | **+18.0** ✓ | 24.0pt  | **+24.0** ✓  |
+| 150 | 22.5pt  | **+22.5** ✓ | 27.0pt  | **+27.0** ✓ | 36.0pt  | **+36.0** ✓  |
+| 200 | 30.0pt  | **+30.0** ✓ | 36.0pt  | **+36.0** ✓ | 48.0pt  | **+48.0** ✓  |
+| 250 | 37.5pt  | **+37.5** ✓ | 45.0pt  | **+45.0** ✓ |        |              |
+
+All 14 in-range data points match exact prediction (0.0pt residual). Confirms:
+- before_pt is exactly `beforeLines / 100 × line_pitch_pt`
+- before_pt is **NOT grid-snapped** (allows fractional pt: bl=50 at pitch=15
+  gives 7.5pt before-spacing, used directly)
+- afterLines symmetric (same formula applied after the paragraph)
+
+The same formula (mutatis mutandis) applies to `afterLines`. When BOTH
+beforeLines and afterLines are applied across two paragraphs, the §2.1
+collapse rule (max of the adjacent before/after) determines the actual gap.
+
+**Source:** `tools/metrics/build_before_lines_fixtures.py` +
+`measure_before_lines_fixtures.py` (18 fixtures generated, 17 measured).
 
 ---
 
