@@ -155,20 +155,75 @@ fn grid_snap(lh, pitch) -> f32:
 - CJK 83/64 is applied
 - **spacing reset: none (follows style inheritance chain, same as table cells)** (COM confirmed 2026-03-29)
 
-### 1.7 Mixed Font Run (CJK + Latin mixed line)
+### 1.7 Mixed Font Run (CJK + Latin mixed line) (REFINED 2026-05-02, `ra2_mixed_font.py`)
 
 ```
-fn mixed_line_height(runs, grid_pitch) -> f32:
-    lh = max(word_line_height(run.font_metrics, run.font_size) for run in runs)
-    if grid_pitch > 0:
-        lh = grid_snap(lh, grid_pitch)
-    return lh
+fn mixed_line_height_noGrid(runs) -> f32:
+    # noGrid: simple max rule holds across all measured combinations
+    return max(word_line_height(run.font_metrics, run.font_size) for run in runs)
+
+fn mixed_line_height_grid(runs, grid_pitch) -> f32:
+    # CAVEAT: grid + multiple-spacing + space-after interactions are NOT
+    # captured by simple max-then-snap. See per-case data below.
+    lh = max(word_line_height(run.font, run.size) for run in runs)
+    return grid_snap(lh, grid_pitch)  # APPROXIMATE — fails in 11/16 measured cases
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Latin(Calibri 10.5pt)=14.5pt, CJK(MS Gothic 10.5pt)=15.5pt -> mixed=15.5pt = max ✓
-- grid snap is applied after max (max -> snap, NOT snap each -> max)
-- +/-0.5pt fluctuation in Y positions (COM measurement precision limit, not a spec issue)
+**Phase A — noGrid (16 fixtures, 100% match max rule):**
+
+| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
+|----------------------|------------------|----------|----------|-----|-----|-------|
+| Calibri / MS Mincho   | 11/14   | 15.5  | 21.0  | 21.0 | 21.0 | ✓ |
+| Calibri / MS Mincho   | 14/11   | 19.5  | 16.5  | 19.5 | 19.5 | ✓ |
+| Calibri / Yu Mincho   | 11/14   | 15.5  | 27.0  | 27.0 | 27.0 | ✓ |
+| Calibri / Yu Mincho   | 14/11   | 19.5  | 21.5  | 21.0 | 21.5 | ✓ (-0.5) |
+| TNR / MS Gothic       | 8/8     | 10.5  | 12.0  | 12.0 | 12.0 | ✓ |
+| TNR / MS Gothic       | 14/11   | 18.5  | 16.5  | 18.5 | 18.5 | ✓ |
+| Yu Mincho / Yu Gothic | 11/14   | 21.0  | 27.0  | 27.0 | 27.0 | ✓ |
+| Yu Mincho / Yu Gothic | 18/24   | 34.5  | 46.5  | 46.0 | 46.5 | ✓ (-0.5) |
+| ... (all 16 cases match within ±0.5pt rounding) |||||| |
+
+**Phase B — grid 360tw=18pt (16 fixtures, 11 FAIL the simple max rule):**
+
+| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
+|----------------------|------------------|----------|----------|-----|-----|-------|
+| Calibri / MS Mincho   | 11/14   | 26.0  | 36.0  | **30.5** | 36.0 | FAIL (-5.5) |
+| Calibri / MS Mincho   | 14/11   | 22.0  | 19.5  | **21.0** | 22.0 | FAIL (-1.0) |
+| Calibri / Yu Mincho   | 11/14   | 23.5  | 36.0  | **33.0** | 36.0 | FAIL (-3.0) |
+| Calibri / Yu Mincho   | 14/11   | 28.0  | 35.5  | **29.5** | 35.5 | FAIL (-6.0) |
+| Calibri / MS Mincho   | 18/24   | 31.5  | 36.0  | **40.5** | 36.0 | FAIL (+4.5) |
+| Calibri / Yu Mincho   | 18/24   | 36.0  | 54.0  | 54.0     | 54.0 | ✓ |
+| Calibri / MS Mincho   |  8/ 8   | 20.0  | 21.0  | 21.0     | 21.0 | ✓ |
+| Calibri / Yu Mincho   |  8/ 8   | 18.5  | 21.0  | **22.5** | 21.0 | FAIL (+1.5) |
+| TNR / MS Gothic       | 11/14   | 25.5  | 36.0  | **31.0** | 36.0 | FAIL (-5.0) |
+| TNR / MS Gothic       | 14/11   | 21.0  | 20.0  | 21.0     | 21.0 | ✓ |
+| TNR / MS Gothic       | 18/24   | 31.0  | 36.0  | **41.0** | 36.0 | FAIL (+5.0) |
+| Yu Mincho / Yu Gothic | 11/14   | 33.5  | 36.0  | **38.5** | 36.0 | FAIL (+2.5) |
+| Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
+| Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
+
+**Conclusion (preliminary):**
+
+- **noGrid: simple max rule confirmed** across 8 font pairs × 4 size combos =
+  16 fixtures, all match within ±0.5pt rounding.
+- **Grid mode: max rule INSUFFICIENT.** 11/16 fixtures fail. The mixed line
+  height under grid does NOT equal `grid_snap(max(line_h_a, line_h_b),
+  grid_pitch)`. Possible factors (not yet pinned down):
+  - Per-run line-spacing rule (Multiple 1.15 default in python-docx fixtures)
+    interacts with grid snap differently for mixed runs.
+  - The `space_after` default in Normal style may contribute to per-paragraph
+    line gap when grid is active, but be suppressed in mixed lines.
+  - Mixed-run baseline alignment may use a different metric (max ascent +
+    max descent across runs, not just max(asc+desc)).
+
+**Status:** noGrid path **CONFIRMED**. Grid path **HYPOTHESIS-IN-FLUX**.
+Implementation should use the noGrid `max` formula and treat grid-mode
+mixed lines as a known approximation gap pending pure-COM measurement
+(not python-docx fixtures, which embed Normal style defaults).
+
+**Source:** `tools/metrics/build_mixed_font_fixtures.py` +
+`measure_mixed_font_fixtures.py` (32 fixtures: 4 font pairs × 4 size combos
+× 2 grid configs).
 
 ---
 
