@@ -1348,7 +1348,29 @@ fn row_height(height_rule, specified, content_height) -> f32:
         "atLeast": return max(content_height, specified)
 ```
 
-**ECMA-376 default for `w:hRule`** is **`"auto"`**, NOT `"atLeast"`. When `<w:trHeight w:val="..."/>` appears WITHOUT a `w:hRule` attribute, the value is a hint and Word ignores it at render time, using content height only. (Round 22, 2026-04-08, COM-confirmed.)
+**ECMA-376 default for `w:hRule` is `"atLeast"`** (CT_Height schema, default attribute value). **CORRECTION 2026-05-02**: §13.5 Round 22 (2026-04-08) incorrectly stated the default was `"auto"`. Pinning measurement (HR_missing.docx with `<w:trHeight w:val="1200"/>` no hRule, 1-line MS Mincho 10.5pt content ~14pt): Word reports `Rows(1).HeightRule = atLeast (1)` and renders the row at 60.5pt (= specified 60pt + 0.5pt border) — NOT 14pt as auto would yield. Confirmed by 4-variant axis isolation:
+
+| trHeight XML | reported rule | rendered | conclusion |
+|---|---|---|---|
+| (`<w:trHeight>` element omitted) | auto (0) | 14.0pt | content wins |
+| `<w:trHeight w:val="1200"/>` no hRule | **atLeast (1)** | **60.5pt** | specified wins ← default rule is atLeast |
+| `<w:trHeight w:val="1200" w:hRule="auto"/>` | auto (0) | 14.0pt | content wins (specified IGNORED) |
+| `<w:trHeight w:val="1200" w:hRule="atLeast"/>` | atLeast (1) | 60.5pt | specified wins |
+| `<w:trHeight w:val="1200" w:hRule="exact"/>` | exact (2) | 60.0pt | specified exact |
+
+So a missing-`hRule` row with a non-zero `val` is NOT "specified ignored as a hint" — it is `atLeast`. Round 22's conclusion held only for cases where content already exceeded specified, where `auto` and `atLeast` yield identical results. Raw data: `pipeline_data/tr_height_measurements.json` + ad-hoc HR_* repro batch (2026-05-02).
+
+**TR_* (90-variant matrix)** rendered-row-height proxy (post-table paragraph y minus table top):
+
+| rule    | content (lines) | spec_pt 10/20/25.5/40/60 | observed (lp=360) |
+|---------|-----------------|--------------------------|-------------------|
+| atLeast | 1 line          | spec_pt + ~1.5-2pt       | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
+| atLeast | 2 lines         | content wins until ≥40pt | 30.0 / 30.0 / 30.0 / 42.5 / 62.5 |
+| atLeast | 3 lines         | content wins until ≥60pt | 43.5 / 43.5 / 43.5 / 43.5 / 62.5 |
+
+Word adds approximately **+1.5-2pt per row for the bottom border + leading**.
+
+The lp=323 vs lp=360 difference is ≤1pt per line (15.5 vs 16.5 for 1L; 29 vs 30 for 2L; 42.5 vs 43.5 for 3L). Cell content line height tracks docGrid linePitch lightly but is dominated by the font's natural height (MS Mincho 10.5pt natural ≈ 13.65pt; observed 14-15pt per line including border).
 
 **COM measurement (Round 22, `verify_trheight_semantics.py`, default font):**
 
