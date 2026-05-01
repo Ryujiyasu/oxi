@@ -77,82 +77,6 @@ fn word_line_height(font_metrics, font_size_pt) -> f32:
 - MS Gothic 10.5pt grid(18pt): 18.0pt (1x grid)
 - Meiryo 10.5pt grid(18pt): 36.0pt (2x grid, natural height is large)
 
-### 1.2.1 V17 cross-font validation (round 14, 2026-04-28)
-
-V17 measured pure no-ruby line height across **6 fonts × 5 base sizes (30 data points)**
-with `tools/metrics/measure_ruby_v17.py`. Results validate §1.2 CJK 83/64 rule
-within ±0.55pt rounding noise:
-
-| Font | (usWinAsc+usWinDesc)/upem | × base × 83/64 (14pt) | measured (14pt) | Δ |
-|---|---|---|---|---|
-| MS Mincho | 1.000 | 18.16 | 18.5 | +0.34 |
-| Yu Mincho | 1.287 | 23.37 | 23.5 | +0.13 |
-| Yu Gothic R | 1.287 | 23.37 | 23.5 | +0.13 |
-| Yu Gothic UI | 1.330 | 24.15 | 24.0 | −0.15 |
-| Meiryo Regular | 1.500 | 27.23 | 27.0 | −0.23 |
-| Meiryo UI | 1.270 | 23.06 | 23.0 | −0.06 |
-
-**Key refinement**: For accurate prediction, use **fractional**
-`(usWinAsc + usWinDesc) / upem × base_pt` for the CJK base, NOT the
-GDI-rounded `(round(asc*ppem/upm) + round(desc*ppem/upm)) × 72/96`.
-
-The two formulas converge for most fonts but **diverge for Yu Mincho/Gothic
-Regular at base=14pt**:
-- Fractional: `(2038+598)/2048 × 14 × 83/64 = 23.37pt` (matches measured 23.5, Δ +0.13)
-- GDI-rounded: ppem=19 → asc_px=19, desc_px=6 → 25px=18.75pt × 83/64 = 24.32pt
-  (over-predicts by 0.82pt vs measured 23.5)
-
-The §1.1 "Table required" recommendation for Yu Gothic/Mincho Regular is
-correct for raw GDI tmHeight matching; for Word's line-height computation,
-the fractional formula is preferable. This applies to CJK whitelist fonts
-post-83/64 multiplication.
-
-**Implication for CLAUDE.md domain status**: the entry "no_ruby_LH = base × 9/7
-≈ 1.286 × base_pt (MS Mincho)" is an MS-Mincho-only simplification of the
-universal `(usWinAsc + usWinDesc) / upem × 83/64 × base` rule. For MS Mincho,
-upem-asc-desc-total = 256 = upem and 83/64 ≈ 1.297, so the rule reduces to
-`base × 1.0 × 1.297 ≈ base × 9/7` (the 9/7 is itself a near-coincidence with
-83/64). For non-MS-Mincho CJK fonts, the full formula must be used.
-
-**Baseline impact survey (round 14)**: Yu Gothic appears in 49/51 surveyed
-`pipeline_data/docx` baseline docs (likely as theme fallback); Yu Mincho in
-17/51; Meiryo in 5/51. Where these fonts are RENDERED as primary, current
-Oxi using `base × 9/7` universally under-estimates LH by ~30% (Yu) to ~50%
-(Meiryo Regular), affecting page break placement.
-
-### 1.2.2 V18/V19 sectPr scenario equivalence + LM0 lookup divergence (round 16, 2026-04-28)
-
-V18 (no `<w:docGrid>` element) and V19 (`<w:docGrid w:linePitch="360"/>`
-type-absent — exact baseline pattern in 49/51 docs) both reproduce V17
-(`<w:docGrid w:type="default" w:linePitch="312"/>`) **EXACTLY** across
-all 30 cells (6 fonts × 5 base sizes, Δ=0.00 per cell). Word treats all
-three scenarios as equivalent for line height computation, applying the
-fractional formula `base × (usWinAsc+usWinDesc)/upem × 83/64` for CJK
-whitelist fonts.
-
-**Implication for Oxi LM0 lookup table**: `font/data/lm0_lineauto.json`
-diverges from V17/V18/V19 measurements by 1.5–9pt (worst: Meiryo UI 14pt
-LM0=32.0 vs measured 23.0, Δ −9.0pt). The lookup is consumed at
-`layout/mod.rs:5095` when `is_single_lm0` (mod.rs:3294) — which requires
-`grid_pitch.is_none() AND lineRule auto/single`. Since the parser
-(`parser/ooxml.rs:5532-5538`) routes type-absent and type='default' docGrid
-both to `grid_line_pitch=None`, baseline docs hit this LM0 path for any
-paragraph with `lineRule=auto + w:line=240` (1.0×).
-
-**Why baseline SSIM 0.85 doesn't crater despite the divergence**: Most
-baseline body text uses `w:line=276` (1.15× Word default for "Normal" style)
-which routes to the multiple-spacing branch (formula path). Only single-
-spacing paragraphs (headers, table cells, empty paras) hit LM0. Limited
-fraction of total paragraph area → bounded SSIM impact, but non-zero.
-
-**Proposed Path A fix** (1-line change at `layout/mod.rs:5095`): replace
-`self.registry.lm0_lineauto_base(family, font_size).unwrap_or(fallback)`
-with just `fallback` (the formula value from `word_line_height_no_grid()`).
-The formula path is COM-validated by V13 (round 9) + V14 (round 11) + V17
-(round 14) + V18/V19 (round 16) across 60+ data points. Risk: low (formula
-proven). Mitigation: gate via `pipeline.verify` to confirm bottom-5 floor
-(currently 3.2645) does not regress.
-
 ### 1.3 By lineSpacingRule
 
 ```
@@ -371,18 +295,69 @@ Where `lm0_lh` is the per-(font, size) LM=0 natural line height (§1.1).
 | Yu Mincho | 24 | 40.0 | 3 | 54 | 7.0 | 7.0 ✓ |
 | Meiryo | 18 | 35.0 | 2 | 36 | 0.5 | 0.5 ✓ |
 
-**0.25pt residual rounding (Round 26 finding, 2026-04-08):** When `(P0_h - lm0_lh)/2` produces a quarter-pt value (e.g., 7.75, 4.25, 6.25), Word quantizes to the nearest 0.5pt step. Round 24 originally hypothesized a clean Latin-floor / CJK-ceil split based on a 5-font-per-class sample. Round 26 (`verify_lm2_quarter_round_extended.py`, +5 Latin / +4 CJK fonts) **refuted** that hypothesis:
+**0.25pt residual rounding — RESOLVED 2026-05-02 (`ra2_quarterpt_residual_origin.py`):**
 
-- **Times (Latin):** mixed both directions (16pt → +0.25 ceil; 17/18/24pt → -0.25 floor)
-- **Garamond (Latin):** mostly +0.25 ceil (11/12/18/19/20pt) but 13pt → -0.25 floor; 10.5pt has anomalous -0.5
-- **HGS明朝E / HGP明朝E / HGSｺﾞｼｯｸM (CJK, NOT in 83/64 whitelist):** 11/18pt → ceil, 12/19/22pt → floor
-- **SimSun (zh-CN):** same pattern as HG-series
+When `(P0_h - lm0_lh) / 2` is a quarter-pt value, COM `Information(6)` always
+**floors to the 0.5pt grid** (round-half-down). The previously-claimed
+"font-class ceil vs floor split" (Round 24/26) is fully refuted: the residual
+is purely a function of the absolute Y's fractional part, not the font.
 
-The ±0.25 residuals appear to be **Word's pixel-snap of the absolute Y coordinate** (`topMargin + raw_offset` rounded to a sub-pt grid), not a font-class-specific rule on the offset itself. This matches the [com-info6-caveat](../../C:/Users/ryuji/.claude/projects/c--Users-ryuji-oxi-1/memory/com_information6_caveat.md) — COM `Information(6)` returns coordinates already quantized at 0.5pt. The closed-form formula above is accurate to ±0.25pt across all fonts measured (10 Latin + 9 CJK × 12-18 sizes ≈ 250 samples), which is within COM measurement precision.
+**Formula:**
 
-**Implementation guidance:** The formula `P0_y = topMargin + (P0_h - lm0_lh) / 2` is sufficient for layout. The 0.25pt residual is below SSIM-relevant thresholds (≈ 1/3 px at 96dpi). Source data: `tools/metrics/verify_lm2_quarter_round.py`, `verify_lm2_quarter_round_extended.py`.
+```
+fn p0_y_com_observed(top_margin, raw_offset) -> f32:
+    abs_y = top_margin + raw_offset
+    return floor(abs_y * 2) / 2     # 0.5pt-grid floor
+```
 
-**Round 27 (2026-04-08) follow-up:** The Round 26 "Garamond 10.5pt -0.5pt anomaly" was retracted after 5-trial repeat measurement (`verify_garamond_anomaly.py`). Garamond 10.5pt actually measures cleanly: LM0_h=12.0, LM2 P0_y=75.0, P0_h=18.0, offset=3.0, delta=0.00. The original -0.5 was a one-shot COM/RPC noise event. Sub-pt sweep (9, 9.5, 10, 10.25, 10.5, 10.75, 11, 11.5, 12 pt) shows the offset moves in 0.5pt plateaus tied to LM0_lh increments, with residual deltas confined to ±0.25pt as expected.
+**Phase 1 — TNR 18pt grid 18pt** (expected raw offset = 7.75pt), topMargin
+swept in 0.25pt steps from 72.00 to 75.00:
+
+| topMargin | abs_y_expected | P1_y measured | residual | M1 (no snap) | M2 (round-half-up) | M3 (banker's) |
+|-----------|----------------|---------------|----------|--------------|--------------------|---------------|
+| 72.00     | 79.75          | **79.50**     | -0.25    | 79.75        | 80.00              | 80.00         |
+| 72.25     | 80.00          | **80.00**     | 0        | 80.00        | 80.00              | 80.00         |
+| 72.50     | 80.25          | **80.00**     | -0.25    | 80.25        | 80.00              | 80.00         |
+| 72.75     | 80.50          | **80.50**     | 0        | 80.50        | 80.50              | 80.50         |
+| 73.00     | 80.75          | **80.50**     | -0.25    | 80.75        | 81.00              | 81.00         |
+| 73.25     | 81.00          | **81.00**     | 0        | 81.00        | 81.00              | 81.00         |
+| ...       | ...            | ...           | ...      | ...          | ...                | ...           |
+| 75.00     | 82.75          | **82.50**     | -0.25    | 82.75        | 83.00              | 83.00         |
+
+13/13 measured rows match **floor** (M2/M3 fail every quarter-pt case).
+
+**Phase 2 — TNR 24pt grid 18pt** (expected raw offset 4.25pt): identical
+pattern over the same 13-row sweep.
+
+**Phase 3 — cross-font confirmation at tm=72.00:**
+
+| Font / size           | abs_y_expected | P1_y measured | residual |
+|-----------------------|----------------|---------------|----------|
+| TNR 18pt              | 79.75          | 79.50         | -0.25    |
+| TNR 24pt              | 76.25          | 76.00         | -0.25    |
+| Yu Mincho 14pt        | 78.25 (est.)   | 78.00         | -0.25    |
+| MS Mincho 14pt        | 81.00 (exact)  | 81.00         | 0        |
+
+The "Times 16pt → +0.25 ceil", "Garamond → ceil" claims (Round 26) were
+artifacts of using GDI tmHeight table values that diverged 0.25-0.5pt from
+the true `lm0_lh` for those (font, size) combinations. With a true `lm0_lh`,
+the residual collapses to {-0.25, 0} — never positive — for every font tested.
+
+**Implementation guidance:** Use the analytic formula
+`P0_y_layout = topMargin + (P0_h - lm0_lh) / 2` for actual layout. For
+verifying against COM `Information(6)`, apply 0.5pt-grid floor. The 0.25pt
+residual is below SSIM thresholds (~1/3 px at 96dpi) and never affects
+rendering, only the `Information(6)` reporting precision.
+
+**Source:** `tools/metrics/ra2_quarterpt_residual_origin.py` (33 records:
+13 × TNR 18pt topMargin sweep + 13 × TNR 24pt topMargin sweep + 7
+cross-font cases).
+
+**Round 27 (2026-04-08) follow-up:** The Round 26 "Garamond 10.5pt -0.5pt
+anomaly" was retracted after 5-trial repeat measurement
+(`verify_garamond_anomaly.py`). Garamond 10.5pt actually measures cleanly
+(LM0_h=12.0, LM2 P0_y=75.0, P0_h=18.0, offset=3.0, delta=0.00) — the original
+-0.5 was one-shot COM/RPC noise.
 
 **Application scope by lineRule (Round 28, 2026-04-08, COM-confirmed):**
 
@@ -1487,14 +1462,102 @@ All 35 in-regime data points fit `delta = (pitch - ceil(nat_lh)) / 2` exactly (0
 the natural line height, Word snaps the line to **2× pitch** (or higher multiple) and
 the first-line offset behaves correspondingly. Out of scope for §8.2; covered by §1.4.
 
-**Tall-header pushdown (still TBD):** When header content overflows headerDistance and
-crosses topMargin, body Y is pushed down. Earlier note ("3-line 14pt header → body_y=90pt
-when topMargin=72") was measured for noGrid; the formula has not been re-verified under
-the corrected spec and remains a candidate for follow-up Ra2 measurement.
+**Tall-header pushdown (CONFIRMED 2026-05-02, ra2_tall_header_pushdown.py + ra2_tall_header_edge_cases.py):**
+
+When header content's vertical extent exceeds `topMargin - headerDistance`, the body
+first-line Y is pushed down. Closed form (noGrid):
+
+```
+fn body_first_line_y_with_header(top_margin, header_dist, header_paragraphs) -> f32:
+    block_h = sum(per_line_height(p) for p in header_paragraphs)
+    return max(top_margin, header_dist + block_h)
+```
+
+Where `per_line_height(p)` follows §1 by paragraph's lineSpacingRule:
+- `single` / `auto`: GDI natural line height (with CJK 83/64 multiplier per §1.2)
+- `exact V`: exactly `V` (no rounding, no CJK multiplier)
+- `multiple X`: `single_LH × X`
+- `atLeast V`: `max(single_LH, V)`
+
+**Phase A — line-count threshold (Calibri 11pt, hd=36, tm=72, noGrid):**
+
+| N | hdr_pN_y | body_y | hd + N×nat_lh predicted | observed |
+|---|----------|--------|--------------------------|----------|
+| 1 | 36.0     | 72.0   | 49.5 (capped at tm=72)   | 72.0 ✓   |
+| 2 | 49.5     | 72.0   | 63.0 (capped)            | 72.0 ✓   |
+| 3 | 63.0     | 76.5   | 76.5                     | 76.5 ✓   |
+| 4 | 76.5     | 89.5   | 90.0                     | 89.5 (-0.5) |
+| 5 | 89.5     | 103.0  | 103.5                    | 103.0 (-0.5) |
+| 6 | 103.0    | 116.5  | 117.0                    | 116.5 (-0.5) |
+| 7 | 116.5    | 130.0  | 130.5                    | 130.0 (-0.5) |
+
+**Phase C — `body_y - hd` is invariant under hd-shift** (3-line Calibri 14pt, tm=72, noGrid):
+all of hd ∈ {36, 54, 72, 90} produce **block_h = 51.5pt** (= body_y - hd) exactly.
+This empirically confirms `body_y = hd + block_h` whenever hd + block_h > tm.
+
+**Phase F — heterogeneous-line header** (3 lines mixed sizes, hd=36, tm=72, noGrid):
+
+| Line sizes | gaps | last_extent | block_obs = body_y - hd | Σ per-line nat_lh predicted |
+|------------|------|-------------|-------------------------|-----------------------------|
+| 14/14/14   | 17/17 | 17.5       | 51.5                    | 51.5 ✓                      |
+| 8/14/8     | 10/17 |  9.5       | 36.5                    | ≈ 10+17+10 = 37 (-0.5)      |
+| 14/8/14    | 17/10 | 17.0       | 44.0                    | ≈ 17+10+17 = 44 ✓           |
+| 11/24/11   | 13.5/29 | 13.5     | 56.0                    | ≈ 13.5+29+13.5 = 56 ✓       |
+
+**block_h = Σ over each header paragraph of its own per-line height** is the correct
+generalization (NOT `N × first-line-height`).
+
+**Phase G — CJK fonts** (3-line, hd=36, tm=72, noGrid): MS Gothic / MS Mincho / Yu Mincho
+at 11pt and 14pt all match block_h = sum of per-line CJK-multiplied nat_lh, e.g.:
+- MS Gothic 14pt: gaps[18, 18.5] last 18 → 54.5 ✓
+- Yu Mincho 14pt: gaps[23.5, 23.5] last 23.5 → 70.5 ✓
+
+**Quantization noise:** ±0.5pt due to Word's 0.5pt sub-pt grid snap on cumulative Y.
+With `lineSpacingRule=exact`, noise is **0** (Phase E4): exact 12/18/24/36pt × 3 lines
+all yield block_h = 3·V to 0.0pt precision.
+
+**Empty header (Phase E1):** body_y = topMargin **exactly**, regardless of headerDistance.
+
+**First-page-different header (Phase E3):** Pushdown applies per-page based on that
+page's *active* header story: a 1-line short Headers(wdHeaderFooterFirstPage) on page 1
+keeps body_y=72; the same doc's tall Headers(wdHeaderFooterPrimary) on page 2 produces
+body_y=87.5 (matching Phase C hd=36). Headers are independent per `evenPage` /
+`firstPage` flag.
+
+**Footer mirror (Phase E2):** Footer extends upward from `pageHeight - footerDist`,
+inversely symmetric to header. Body's bottom-edge constraint becomes:
+
+```
+fn body_area_bottom_y(page_height, bottom_margin, footer_dist, footer_paragraphs) -> f32:
+    block_h_ftr = sum(per_line_height(p) for p in footer_paragraphs)
+    footer_top_y = page_height - footer_dist - block_h_ftr
+    return min(page_height - bottom_margin, footer_top_y)
+```
+
+Verified at N=1..5 for 14pt Calibri footer (hd=36, fd=36, tm=72, bm=72, page_h=841.9):
+
+| N | ftr_p1_y | ftr_pN_y | predicted footer_top_y | last_body_y_p1 | body_max predicted |
+|---|----------|----------|-------------------------|----------------|---------------------|
+| 1 | 789.00   | 789.00   | 805.9 - 17 = 788.9      | 743.5          | 769.9 (bm)          |
+| 2 | 771.50   | 789.00   | 805.9 - 34 = 771.9      | 743.5          | 769.9 (bm; ftr<tm)  |
+| 3 | 754.50   | 789.00   | 805.9 - 51 = 754.9      | 730.0          | 754.5 (ftr_top)     |
+| 4 | 737.50   | 789.00   | 805.9 - 68 = 737.9      | 716.5          | 737.5 (ftr_top)     |
+| 5 | 720.50   | 789.00   | 805.9 - 85 = 720.9      | 703.0          | 720.5 (ftr_top)     |
+
+**Grid interaction (Phase E, partial):** With LayoutMode=LineGrid and pitch=360tw (18pt),
+overflow yields `body_y = (max(tm, hd + block_h)) + grid_offset_§8.2` where grid_offset
+follows §8.2's `(pitch - ceil(body_nat_lh)) / 2` formula. Confirmed at pitch=360tw
+(grid_offset=2pt → body=89.5 = 87.5+2 ✓). At pitch=480tw observed +5.5pt vs predicted
++5.0pt — single-data-point ±0.5pt residual, additional pitches not yet swept.
 
 **Old "+~2.5pt" offset claim is RETRACTED.** It was either misread or specific to a
 single document with grid/font combo accidentally producing ~2.5pt; sweep above shows
 delta varies smoothly from 0 to >5 with grid pitch and is **0 in noGrid**.
+
+**Source:** `tools/metrics/ra2_tall_header_pushdown.py` (36 records: 7 line-counts ×
+6 sizes × 6 hdrDists × 4 topMargins × 2 grid pitches × 5 heterogeneous patterns × 6
+CJK fonts/sizes); `tools/metrics/ra2_tall_header_edge_cases.py` (E1 empty, E2 footer
+mirror N=1..5, E3 first-page-different, E4 exact-line-spacing pt=12/18/24/36).
 
 ### 8.3 Footer Position
 
@@ -1520,35 +1583,126 @@ fn footer_y(page_height, footer_distance) -> f32:
 - LineSpacing: 12pt (Single)
 - SpaceBefore/After: 0pt
 
-### 9.2 Footnote Position
+### 9.2 Footnote Position (REFINED 2026-05-02, `ra2_footnote_separator_formula.py`)
+
+The footnote area extends **upward** from `pageHeight - bottomMargin`. Each
+footnote occupies a fixed-height "block" anchored at the bottom of the page
+content area:
 
 ```
 fn footnote_area(page_height, bottom_margin, footnotes) -> (f32, f32):
-    // Footnotes are placed at the bottom of the page body area
-    // body_area_bottom = page_height - bottom_margin
-    // footnote_area extends upward from body_area_bottom
-    area_height = separator_height + sum(fn.line_height for fn in footnotes)
-    footnote_start_y = body_area_bottom - area_height
-    return (footnote_start_y, body_area_bottom)
+    # block height per footnote depends on font size + visual line count
+    block_h = sum(fn_block_height(fn) for fn in footnotes)
+    footnote_area_bottom = page_height - bottom_margin
+    footnote_area_top    = footnote_area_bottom - block_h
+    return (footnote_area_top, footnote_area_bottom)
+
+fn fn_y(i, n_footnotes, page_height, bottom_margin, block_heights) -> f32:
+    # Information(6) value (line-box top) for footnote i (1-indexed)
+    fnN_y = page_height - bottom_margin - block_heights[n_footnotes - 1]
+    return fnN_y - sum(block_heights[i:n_footnotes - 1])
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Single footnote: y=752.5pt (body bottom=769.9 -> 17.4pt above)
-- Multiple footnotes (3): y=717.0, 735.0, 752.5 (interval approx. 17-18pt)
-- Footnotes compress the body area (body line count decreases)
+**Phase A — single-line default (Calibri 10.5pt) footnotes, page_h=841.9, bm=72:**
+
+| N | fn1.y  | fn2.y  | fn3.y  | fn4.y  | fn5.y  | block / fn |
+|---|--------|--------|--------|--------|--------|------------|
+| 1 | 752.50 |        |        |        |        | 17.5pt     |
+| 2 | 735.00 | 752.50 |        |        |        | 17.5pt     |
+| 3 | 717.00 | 735.00 | 752.50 |        |        | 17.5pt     |
+| 5 | 682.00 | 699.50 | 717.00 | 735.00 | 752.50 | 17.5pt     |
+
+`fn(N).y = 752.5 = (page_h - bm) - 17.5 = 769.9 - 17.5` (with ±0.4pt rounding,
+since `pageHeight - bm = 769.9` and the footnote-area-bottom snaps to a
+half-pt grid). Each preceding footnote stacks one block height upward.
+
+**Phase B — long text forcing 2 visual lines per footnote (default Calibri 10.5pt):**
+
+| N | fn1.y  | fn2.y  | fn3.y  | block / fn (2-line) |
+|---|--------|--------|--------|----------------------|
+| 1 | 726.50 |        |        | 43.0pt               |
+| 2 | 683.50 | 726.50 |        | 43.0pt               |
+| 3 | 640.50 | 683.50 | 726.50 | 43.0pt               |
+
+A 2-visual-line footnote occupies **43pt** of vertical space, more than 2× a
+1-line footnote's 17.5pt. Breakdown TBD:
+- `2 × Calibri 10.5pt nat_lh (~13.5pt) + 16pt extra ≈ 43pt`
+- Could be space-after-footnote-paragraph applied per-footnote when fn has
+  multiple visual lines, or a different explicit lineSpacingRule on Word's
+  "Footnote Text" style. Open for future investigation.
+
+**Phase C — single footnote, varying fn font size (page_h=841.9, bm=72):**
+
+| fn font_size | fn1.y  | implied block_h = (page_h - bm) - fn1.y |
+|--------------|--------|------------------------------------------|
+| 8pt          | 752.50 | 17.4pt (clamps to default minimum)       |
+| 10.5pt       | 752.50 | 17.4pt (default)                         |
+| 14pt         | 751.50 | 18.4pt                                   |
+| 18pt         | 747.50 | 22.4pt                                   |
+
+For fn_font_size ≤ 10.5pt the block height is clamped at the default 17.5pt
+(no shrinkage). For larger fn font, block height grows roughly with the
+font's nat_lh (Calibri 14pt → ~17-18pt; 18pt → ~22pt).
+
+**Body shrinkage:** Body fills until the next would-be paragraph slot exceeds
+`footnote_area_top - separator_buffer`, where `separator_buffer ∈ (~14pt,
+~18.5pt]` from interval intersection across N=1, 2, 3, 5. Estimated
+**~16-18pt** (matching one body line height + small slack). Exact value
+pending dedicated isolation experiment.
+
+**Source:** `tools/metrics/ra2_footnote_separator_formula.py` (11 records:
+Phase A: N=1,2,3,5 single-line; Phase B: N=1,2,3 multi-line; Phase C: 4 font
+sizes).
+
+**Old note retracted:** The 2026-03-29 entry "interval approx. 17-18pt" is
+now refined to **17.5pt exactly** (with ±0.5pt COM grid noise) for the
+default footnote font. The "separator_height" symbol in the old formula is
+NOT a constant — total area height per footnote includes intra-block
+spacing that scales with the footnote's own font/size and visual line count.
 
 ---
 
 ## 11. Section Breaks (section_break)
 
-### 11.1 Continuous Section Break
+### 11.1 Continuous Section Break (CONFIRMED 2026-05-02)
 
-- Changes section within the same page
-- Y coordinate continues from the end of the previous section (no reset)
-- Format changes such as margins and column count are applied within the same page
+A continuous section break is **rendered as a single paragraph mark** with no
+extra vertical space:
 
-**COM measurement confirmed (2026-03-29):**
-- Section 1 last paragraph y=110.5, Section 2 first paragraph y=146.5 (blank line for section break)
+```
+fn body_y_after_continuous_break(s1_last_y, line_h_body) -> f32:
+    # The section break paragraph mark sits on the SAME line as section 1's
+    # last content (offset right). The next paragraph (section 2's first
+    # paragraph) lands one line down.
+    return s1_last_y + line_h_body
+```
+
+Where `line_h_body` is the section-1 body paragraph's actual layout line height
+(equivalent to one paragraph mark's vertical contribution; see §1).
+
+**COM measurement confirmed via 5 fixtures** (`ra2_section_break_via_docx.py`):
+
+| body font / size       | s1_last_y | break-mark x_offset | s2_first_y | gap        |
+|------------------------|-----------|----------------------|------------|------------|
+| Calibri 11pt (n=1)     | 72.0      | x=99.5 @y=72.0       | 87.5       | **15.5pt** |
+| Calibri 11pt (n=2)     | 87.5      | x=99.5 @y=87.5       | 103.0      | **15.5pt** |
+| Calibri 11pt (n=5)     | 134.0     | x=99.5 @y=134.0      | 149.0      | **15.0pt** |
+| Calibri 14pt (n=5)     | 150.5     | x=107.0 @y=150.5     | 170.5      | **20.0pt** |
+| MS Mincho 10.5pt (n=5) | 134.5     | x=98.5 @y=134.5      | 150.5      | **16.0pt** |
+
+The gap **equals the body's normal inter-paragraph spacing for that font/size**
+(no extra blank line). In each fixture, the gap matches the diff between any
+two consecutive S1 paragraphs (e.g., Calibri 11pt: 15.5pt between adjacent S1
+paras and 15.5pt between S1-last and S2-first).
+
+The section break paragraph mark itself is a real paragraph in the IR — it
+shows up as a same-y, right-offset empty paragraph. Its `x` corresponds to the
+glyph-advance position where section 1's last text ended (e.g., 99.5pt for
+"S1_B5" rendered at x=72 in 11pt Calibri).
+
+**Old note retracted:** The 2026-03-29 entry "Section 1 last y=110.5, Section 2
+first y=146.5 (gap=36, blank line)" was misinterpreted; the 36pt gap there was
+likely 2× line-height in a CJK-grid doc, not an extra-blank-line semantic.
 
 ### 11.2 nextPage Section Break
 
@@ -1556,11 +1710,53 @@ fn footnote_area(page_height, bottom_margin, footnotes) -> (f32, f32):
 - Section 2 starts from the beginning of the new page
 - Margin change: Section 2 leftMargin=108pt -> x=108pt (applied immediately)
 
-### 11.3 Continuous + Column Change
+### 11.3 Continuous + Column Change (CONFIRMED 2026-05-02)
 
-- Section 1 (1 column) -> continuous break -> Section 2 (2 columns)
-- Column change is applied within the same page
-- Section 2 column area starts below Section 1's body text
+```
+fn section2_column_block_top_y(s1_last_y, line_h_body) -> f32:
+    # Same handoff as §11.1: column block begins one line below s1_last_y.
+    return s1_last_y + line_h_body
+
+fn column_top_y(col_index, section2_block_top_y) -> f32:
+    # All columns of the post-break section start at the same Y.
+    return section2_block_top_y
+```
+
+**Column fill order:** Word fills **column 1 top→bottom completely** before
+spilling into column 2. There is no automatic column balancing for a section
+that ends at the document end (balanced fill applies only when the section is
+followed by another section break of certain types — out of scope here).
+
+**COM measurement confirmed via 4 fixtures:**
+
+| Fixture                               | s1_last (y,x)  | s2 col-1 top (y,x) | s2 col-2 first (y,x)        | col2_top - col1_top |
+|---------------------------------------|----------------|--------------------|------------------------------|---------------------|
+| 2col, n_s1=1, Calibri 11pt, 40 paras  | (72, 72)       | (87.5, 72)         | n/a — col1 holds all 40      | n/a                 |
+| 2col, n_s1=5, Calibri 11pt, 40 paras  | (134, 72)      | (149.0, 72)        | (149.0, 324) at S2_B38       | **+0.00pt**         |
+| 3col, n_s1=5, Calibri 11pt, 40 paras  | (134, 72)      | (149.0, 72)        | (149.0, 240) at S2_B38       | **+0.00pt**         |
+| 2col, n_s1=5, MS Mincho 10.5pt, 40    | (134.5, 72)    | (150.5, 72)        | (150.5, 324) at S2_B37       | **+0.00pt**         |
+
+**Column geometry (default 720tw column-spacing = 36pt = 0.5in):**
+- 2 columns over body width 468pt (letter, 1in margins): col1 width ≈ 216pt,
+  gap 36pt, col2 starts at x = 72 + 216 + 36 = 324pt ✓ (measured).
+- 3 columns over body width 468pt: col1 width ≈ 132pt, gap 36pt, col2 starts at
+  x = 72 + 132 + 36 = 240pt ✓ (measured).
+
+### 11.4 Continuous + Margin Change (CONFIRMED 2026-05-02)
+
+When section 2 has different page margins than section 1, the new margin takes
+effect immediately at the section break boundary on the **same page**:
+
+| Fixture                                 | s1_last (y,x) | break-mark (y,x) | s2_first (y,x)  |
+|-----------------------------------------|---------------|-------------------|------------------|
+| n_s1=2, s1.lm=72, s2.lm=144, Calibri 11 | (87.5, 72)    | (87.5, 99.5)      | (103.0, **144**) |
+
+s2_first.x = sec2.leftMargin (144pt = 2in) immediately. Y handoff is identical
+to §11.1 (= s1_last_y + line_h_body).
+
+**Source:** `tools/metrics/ra2_section_break_via_docx.py` (10 fixtures: 5
+continuous-only § 11.1 cases × {n_s1, font, size} + 4 continuous-with-columns
+§ 11.3 cases + 1 continuous-with-margin § 11.4 case).
 
 ---
 
@@ -2231,642 +2427,6 @@ oxidocs-core::layout::LayoutEngine -> GDI TextOutW/FillRect/RoundRect -> GetDIBi
 
 Compare band-by-band using skimage.metrics.structural_similarity (SSIM).
 Goal: SSIM=1.0000 for all bands.
-
----
-
-## 18. Ruby (Furigana) — `w:ruby` (status: FEATURE-COMPLETE for common case incl. atomic wrap conservative, 2026-04-27)
-
-**Spec reference**: ECMA-376 Part 1 §17.3.3.25 (CT_Ruby), §17.3.3.26–30
-(rubyPr children: `rubyAlign`, `hps`, `hpsRaise`, `hpsBaseText`, `lid`).
-
-**Baseline coverage**: 0 of 177 baseline docs contain `<w:ruby>`.
-Implementation is **pure greenfield** — same Path B profile as OMML
-(Session 43). Floor non-regression on existing baseline is guaranteed.
-
-**Current Oxi state (2026-04-27, rounds 5–7)**:
-- IR: `Ruby` struct extended with `align`, `hps_halfpt`,
-  `hps_raise_halfpt`, `hps_base_text_halfpt`, `lang`. New `RubyAlign`
-  enum with all 6 ECMA-376 values.
-- Parser: `parse_ruby` populates all rubyPr children. 3 unit tests passing.
-  **Round 7 fix**: `parse_ruby` break condition was `depth == 1` which
-  never matched (off-by-one vs caller's already-consumed start tag),
-  causing the reader to silently consume past `</w:ruby>` and eat
-  subsequent Runs. Bug was dormant pre-Round-5 since no baseline doc
-  has actual `<w:ruby>` elements followed by additional Runs. Fixed
-  to `depth == 0`.
-- Layout helpers: `crates/oxidocs-core/src/layout/ruby.rs` —
-  `ruby_expansion_pt`, `ruby_field_width_pt`, `paragraph_ruby_expansion_pt`,
-  6 unit tests passing.
-- Layout — pagination: `estimate_para_height` adds tail expansion.
-- Layout — actual rendering (Round 7):
-  - `layout_paragraph` pre-computes `ruby_para_expansion_pt` once.
-  - After last line of paragraph with ruby, cursor advances by
-    `+ ruby_para_expansion_pt` (V4: P2→P3 dy = 17.44pt vs Word 17.50pt
-    — match within 0.06pt).
-  - Per-fragment emission: when frag's Run has ruby, emits an
-    additional Text LayoutElement for the annotation, X-centered above
-    the base, Y at `base_baseline − hpsRaise − ruby_ascent`. Gated on
-    `frag.char_offset == 0` to avoid duplicate emission when base
-    text spans multiple fragments. Field width = `max(base_w, ruby_w)`
-    per §18.5.
-  - **All 5 rubyAlign modes implemented** (Round 7.5):
-    - `Center`: ruby centered above base (`offset = (base_w − ruby_w) / 2`)
-    - `Left`: both base and ruby left-aligned (`offset = 0`)
-    - `Right`: both right-aligned (`offset = base_w − ruby_w`)
-    - `DistributeLetter`: ruby chars distributed across base width with
-      half-padding ends (`per_char_spacing = (base_w − ruby_w) / N`)
-    - `DistributeSpace`: distributed across field width with extra
-      padding at both ends (`per_char_spacing = (field_w − ruby_w) / (N+1)`)
-    - `RightVertical`: vertical-writing only — currently treated as Center.
-  - V11 verification (asymmetric base 21pt vs ruby 11pt):
-    `center→+5.00 / distributeLetter→+2.50 / distributeSpace→+3.33 /
-    left→0.00 / right→+10.00` — all match formula exactly.
-  - **Round 7.6 (precise widths)**: ruby_w and base_w computed via
-    `registry.char_width_pt_with_fallback` per character (GDI metric
-    aware), replacing the earlier `chars × font_size` CJK monospace
-    approximation. For MS Mincho (CJK monospace) results are identical;
-    for non-CJK or proportional fonts (PGothic, mixed Latin) the new
-    code produces correct widths.
-  - **Round 7.7 (atomic wrap, conservative)**: when a Run has
-    `ruby_w > base_w`, the inline footprint is `field_w = max(base_w,
-    ruby_w)` per §18.5. Refactoring `break_into_lines` to thread
-    per-Run extra width is invasive; instead `layout_paragraph`
-    pre-computes `ruby_total_overhang_pt = sum(max(0, ruby_w − base_w))`
-    across all ruby runs and reduces the wrap budget by that amount
-    before calling `break_into_lines`. Conservative — over-reserves
-    on multi-run paragraphs where only one run has overhang, but
-    never under-reserves. Greenfield-dormant: 0/177 baseline docs use
-    `<w:ruby>`, so total_overhang = 0 throughout. For paragraphs with
-    `ruby_w ≤ base_w` (the common case where ruby = base/2 width
-    × ~2 chars), overhang = 0 too. Only fires for compound base +
-    longer-than-base ruby (V2's 「特定」 21pt + 「とくてい」 22pt = 1pt).
-- End-to-end render verification on RUBY_V1/V2/V4 fixtures:
-  - V1: ruby「かんじ」renders centered above「漢字」at correct Y.
-  - V2: all 5 rubyAlign modes render ruby annotation (center fallback).
-  - V4: P1/P2/P3 all render; P2→P3 dy=17.44 matches Word 17.50.
-- Untracked TODO: GDI/WASM render pipelines may need rebuild for
-  pixel-level verification against Word EMF.
-
-### 18.1 XML structure (confirmed)
-
-```xml
-<w:r>
-  <w:ruby>
-    <w:rubyPr>
-      <w:rubyAlign w:val="center"/>      <!-- optional, default center -->
-      <w:hps w:val="11"/>                 <!-- ruby font size in half-pt; default = base/2 rounded -->
-      <w:hpsRaise w:val="18"/>            <!-- raise above base baseline, half-pt; optional -->
-      <w:hpsBaseText w:val="21"/>         <!-- base font size in half-pt -->
-      <w:lid w:val="ja-JP"/>              <!-- language; informational -->
-    </w:rubyPr>
-    <w:rt>           <w:r><w:rPr>…</w:rPr><w:t>かんじ</w:t></w:r></w:rt>
-    <w:rubyBase>     <w:r><w:rPr>…</w:rPr><w:t>漢字</w:t></w:r></w:rubyBase>
-  </w:ruby>
-</w:r>
-```
-
-### 18.2 COM observability
-
-Word's COM API exposes ruby differently than ordinary runs:
-
-- `Range.Characters` iteration treats the entire `<w:ruby>` element as a
-  **single placeholder character `\x15`** (ASCII 21, NAK). The annotation
-  text characters do NOT appear as separate iterable items.
-- `Font.Size` on the placeholder returns the sentinel `9999999.0` (Word's
-  "varies / mixed" indicator).
-- Therefore, ruby annotation X/Y must be **derived** from `rubyPr` XML
-  attributes plus base text geometry, not measured directly per-char.
-
-Implication for Oxi: ruby render must consume the parsed `Ruby` IR struct
-directly; cannot rely on a flat character stream.
-
-### 18.3 Line height expansion (PROMOTED then REVISED, 2026-04-27)
-
-For default `hpsRaise` (omitted from XML):
-
-| hps_halfpt | hps_pt | measured expansion (pt) | source |
-|---|---|---|---|
-| 5  | 2.5 | 1.0 | `RUBY_V8_extreme_hps.docx` P1 |
-| 7  | 3.5 | 2.0 | `RUBY_V8_extreme_hps.docx` P2 |
-| 9  | 4.5 | 3.0 | `RUBY_V3_hps_variants.docx` P2 |
-| 11 | 5.5 | 4.0 | `RUBY_V3_hps_variants.docx` P1, `RUBY_V4_lineheight.docx` P2 |
-| 13 | 6.5 | 5.0 | `RUBY_V3_hps_variants.docx` P3 |
-| 15 | 7.5 | 6.0 | `RUBY_V8_extreme_hps.docx` P3 |
-| 17 | 8.5 | 7.5 | `RUBY_V8_extreme_hps.docx` P4 |
-
-**Earlier note**: this data fit `expansion = hps_pt - 1.5` exactly for
-hps_pt ∈ [2.5, 7.5]. After V9 (§18.4) cross-validation with explicit
-hpsRaise, that linear fit was found to be a **coincidental
-approximation**, not the underlying rule. The true rule involves BOTH
-hps and hpsRaise — see §18.4 for the empirical formula. At default
-raise ≈ 9pt, the formula `max(0, 9 + 0.75 × hps_pt - 9) = 0.75 × hps_pt`
-is an alternative approximation; both differ from measurement by
-±0.5pt within the tested range, reflecting Word's internal rounding.
-
-**Within-paragraph inter-line distance is NOT expanded** (V7 wrap
-test): for a 2-line paragraph where ruby appears in line 2, the
-distance line-1 → line-2 is the no-ruby line height (13.5pt). The
-`+ruby_expansion` is added at the **paragraph tail** — it shows up
-as extra dy from the last line of the ruby paragraph to the first
-line of the next paragraph.
-
-**Expansion does NOT propagate forward**: in `RUBY_V4_lineheight.docx`,
-P3 (no ruby) returns to the 13.50pt baseline distance from P2. Each
-paragraph's line height is determined by its own ruby content.
-
-**linePitch does NOT absorb the expansion** (V5b, 6 docs):
-
-| linePitch (twips) | linePitch (pt) | no-ruby LH | ruby LH | expansion |
-|---|---|---|---|---|
-| 240 | 12.0 | 22.0 | 26.0 | +4.0 |
-| 280 | 14.0 | 19.0 | 23.0 | +4.0 |
-| 312 | 15.6 | 21.5 | 25.5 | +4.0 |
-| 360 | 18.0 | 16.0 | 20.0 | +4.0 |
-| 400 | 20.0 | 18.0 | 22.0 | +4.0 |
-| 480 | 24.0 | 22.0 | 26.0 | +4.0 |
-
-`+4.0pt` constant for `hps=11` across linePitch range 12pt–24pt with
-`docGrid type="lines"`. Falsifies prior "ruby_no_lineheight_impact (in
-most cases)" hand-wave.
-
-(Side note: the no-ruby line heights themselves are non-monotonic in
-linePitch under `type="lines"`; this reflects grid snapping rules
-that are independent of ruby and out of scope here.)
-
-### 18.4 Combined formula (REVISED 2026-04-27 after V9 cross-validation)
-
-**Earlier proposed formula `max(hps_pt - 1.5, hpsRaise_pt - 5)` is FALSIFIED.**
-
-V9 (`RUBY_V9_combined_grid.docx`) tested hps ∈ {9, 13} half-pt with
-explicit hpsRaise ∈ {6, 12, 18, 24, 36} half-pt. Critical falsifying
-observations:
-
-- hps=9 raise=3pt: predicted 3.0 (from hps floor), measured **0.0**
-- hps=13 raise=3pt: predicted 5.0 (from hps floor), measured **0.0**
-
-**Explicit hpsRaise OVERRIDES the hps-only floor.** The "max" combination
-was wrong — only the raise-driven formula applies once raise is explicit.
-
-**Empirical rule (15 hps × raise observations, residual ±0.5pt)**:
-
-```
-hps_ascent_pt   ≈ 0.75 × hps_pt
-line_box_ascent ≈ 9pt              (for 10.5pt MS Mincho base)
-ruby_top_y_above_base_baseline = hpsRaise_pt + hps_ascent_pt
-expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt - 9)
-```
-
-**Default hpsRaise** (when `<w:hpsRaise>` omitted): Word uses
-≈ **18 half-pt = 9pt**, hps-independent. Confirmed by V6: raise=None
-and raise=18 both give expansion=4.0pt for hps=11.
-
-#### V9 Validation grid
-
-| hps half-pt | raise half-pt | predicted | measured | err |
-|---|---|---|---|---|
-| 9  | 6  | 0.4 | 0.0 | +0.4 |
-| 9  | 12 | 0.4*  | 0.0 | +0.4 |
-| 9  | 18 | 3.4 | 3.5 | -0.1 ✓ |
-| 9  | 24 | 6.4 | 6.0 | +0.4 |
-| 9  | 36 | 12.4 | 12.0 | +0.4 |
-| 11 | 6  | 1.1 | 1.5 | -0.4 |
-| 11 | 12 | 4.1 | 4.0 | +0.1 ✓ |
-| 11 | 18 | 7.1 | 7.0 | +0.1 ✓ |
-| 11 | 24 | 13.1 | 13.0 | +0.1 ✓ |
-| 13 | 6  | 1.9 | 2.0 | -0.1 ✓ |
-| 13 | 12 | 4.9 | 5.0 | -0.1 ✓ |
-| 13 | 18 | 7.9 | 8.5 | -0.6 |
-| 13 | 24 | 10.9 | 11.0 (est.) | — |
-
-*half-pt to pt: raise=12 half-pt → 6pt → predicted 0.4 = max(0, 6 + 3.375 - 9)
-
-15 of 15 obs within ±0.6pt; 8 of 15 within ±0.1pt. The residual jitter
-reflects Word's 0.5pt internal rounding. For practical implementation
-the formula is "good enough" — pixel-level fidelity will be verified
-at render time against Word EMF.
-
-#### Default-raise data fits empirical formula at limit
-
-For default raise ≈ 9pt:
-
-```
-expansion_at_default_raise = max(0, 9 + 0.75 × hps_pt - 9) = 0.75 × hps_pt
-```
-
-Compare to V3/V8 default-raise observations:
-
-| hps_pt | 0.75 × hps_pt | measured | err |
-|---|---|---|---|
-| 2.5 | 1.875 | 1.0 | +0.9 |
-| 3.5 | 2.625 | 2.0 | +0.6 |
-| 4.5 | 3.375 | 3.0 | +0.4 |
-| 5.5 | 4.125 | 4.0 | +0.1 ✓ |
-| 6.5 | 4.875 | 5.0 | -0.1 ✓ |
-| 7.5 | 5.625 | 6.0 | -0.4 |
-
-The earlier `expansion = hps_pt - 1.5` fit was a **coincidental linear
-approximation** in the hps_pt ∈ [2.5, 7.5] range, not the underlying
-mechanism. The true rule involves both hps and raise; default-raise
-observations alone cannot disambiguate.
-
-### 18.5 Ruby field width (CONFIRMED via V2 alignment measurement)
-
-For `RUBY_V2_align_variants.docx` (5 paragraphs, identical base="特定"
-2chars and ruby="とくてい" 4chars at `hps=11`), measured the X gap
-between the ruby placeholder `\x15` and the next character:
-
-| rubyAlign | placeholder_x | next_x | field_width_pt |
-|---|---|---|---|
-| center | 124.5 | 146.5 | **22.00** |
-| distributeLetter | 177.0 | 199.0 | **22.00** |
-| distributeSpace | 172.0 | 194.0 | **22.00** |
-| left | 114.0 | 136.0 | **22.00** |
-| right | 119.5 | 141.5 | **22.00** |
-
-**Rule** (5/5 measurements identical):
-
-```
-ruby_field_width_pt = max(base_text_width_pt, ruby_text_width_pt)
-```
-
-Confirmation math: base 2 × 10.5pt = 21.0pt; ruby 4 × 5.5pt = 22.0pt;
-`max = 22.0pt`. All 5 alignment modes give identical inline footprint.
-
-**Implication**: `rubyAlign` only affects the internal X positioning
-of base and ruby within the field, NOT the field's outer width. Wrap
-calculations need only `max()`; alignment is a render-time concern.
-
-### 18.6 Internal Word representation (EQ field, discovered 2026-04-27)
-
-`Range.Duplicate` + `SetRange` per character offset exposes that Word
-stores `<w:ruby>` as an `EQ` (equation) field internally. The field
-code template:
-
-```
-EQ \* jc{N} \* "Font:{name}" \* hps{H} \o{op}(\s\up {raise_pt}({ruby_text}),{base_text})
-```
-
-| jc value | rubyAlign | overstrike op |
-|---|---|---|
-| 0 | center | `\o` (default) |
-| 1 | distributeLetter | `\o\ad` |
-| 2 | distributeSpace | `\o\ad` |
-| 3 | left | `\o\al` |
-| 4 | right | `\o\ar` |
-
-`\s\up 9` is `hpsRaise=9pt` (in pt, not half-pt) — confirms the
-default-raise-9pt finding from §18.4.
-
-This internal representation is irrelevant for Oxi (which renders from
-`<w:ruby>` directly), but documents that Word's render uses a fixed
-9pt raise regardless of hps value.
-
-### 18.7 Base size scaling (V10 falsified single-axis; V13 generalizes EXPLICIT formula)
-
-V10 tested the §18.4 formula at base sizes other than 10.5pt with **implicit
-default hpsRaise**, and found the constant `9` did not match:
-
-| base_pt | default hps_pt | no_ruby_LH | ruby_LH | measured exp | predicted (raise+0.75×hps−9) |
-|---|---|---|---|---|---|
-| 9.0 | 4.5 | 11.50 | 15.50 | **4.00** | 3.375 (off +0.625) |
-| 10.5 | 5.5 | 13.50 | 17.50 | **4.00** | 4.125 (off −0.125) ✓ |
-| 12.0 | 6.0 | 15.50 | 20.50 | **5.00** | 4.500 (off +0.500) |
-| 14.0 | 7.0 | 18.00 | 24.50 | **6.50** | 5.250 (off +1.250) |
-
-V10 conclusion (now superseded): the constant `9` was treated as
-non-generalizable. **V13 (2026-04-27 round 9) reveals the actual
-generalization**: the constant `9` is `base × 9/10.5`, and the formula
-holds for explicit hpsRaise/hps once that substitution is made.
-
-#### V13 cross-base × explicit hpsRaise grid (CONFIRMED 2026-04-27)
-
-V13 isolates the formula by varying hpsRaise EXPLICITLY at each base
-size. 4 fixtures (`RUBY_V13_base_{090,110,120,140}dpt.docx`), each with
-8 measurement paragraphs (no-ruby ref + 4 ruby cells in V4-triple
-chain): default ruby, raise=6pt, raise=12pt, hps=base.
-
-**Confirmed generalized formula (explicit hpsRaise) — CORRECTED 2026-04-27 round 11**:
-
-```
-expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − base_pt × ascent_ratio)
-```
-
-where `ascent_ratio = OS/2.usWinAscent / head.unitsPerEm` (font-intrinsic,
-see TTF probe in §18.7.1 below).
-
-**Critical correction**: round 10 initially proposed `OS/2.sTypoAscender /
-unitsPerEm` based on MS Mincho TTF parse alone. Round 11 (V14 measurement
-on Yu Mincho / Yu Gothic / BIZ UDMincho) REFUTES sTypoAscender and CONFIRMS
-**usWinAscent** is the correct field:
-
-- For MS legacy + BIZ UDMincho, sTypoAsc == usWinAsc (=220/256 or =1802/2048),
-  so the round 10 hypothesis appeared correct.
-- For Yu Mincho/Gothic, usWinAsc (2038/2048 = 0.9951) >> sTypoAsc
-  (1802/2048 = 0.8799). At base=14pt with explicit raise=12pt, hps=7pt:
-  - Predicted using sTypoAsc: 4.93pt → measured 3.5pt (Δ −1.43pt ❌)
-  - Predicted using usWinAsc: 3.32pt → measured 3.5pt (Δ +0.18pt ✓)
-
-For 10.5pt MS Mincho, usWinAsc/upem × 10.5 = 0.8594 × 10.5 = 9.023pt rounded
-by Word to 9pt — matching the original Round-8-shipped formula constant.
-
-| base_pt | raise_pt | hps_pt | measured | predicted | Δ |
-|---|---|---|---|---|---|
-| 9.0 | 6 | 4.5 | 1.50 | 1.661 | −0.16 |
-| 9.0 | 12 | 4.5 | 7.50 | 7.661 | −0.16 |
-| 11.0 | 6 | 5.5 | 0.25 | 0.696 | −0.45 |
-| 11.0 | 12 | 5.5 | 6.75 | 6.696 | +0.05 |
-| 12.0 | 6 | 6.0 | 0.00 | 0.214 | −0.21 |
-| 12.0 | 12 | 6.0 | 6.00 | 6.214 | −0.21 |
-| 14.0 | 6 | 7.0 | 0.00 | 0.000 | 0.00 |
-| 14.0 | 12 | 7.0 | 5.50 | 5.250 | +0.25 |
-
-All 8 cells fit within ±0.5pt rounding noise (max |Δ|=0.45).
-The 10.5pt special case (constant 9 = 10.5 × 9/10.5) is preserved.
-
-#### Default hpsRaise (when `<w:hpsRaise>` omitted) — NO clean closed-form
-
-Back-solving default_raise from V13 default-ruby + hps=base cells using
-the explicit formula above:
-
-| base_pt | hps_pt | measured exp | derived default_raise |
-|---|---|---|---|
-| 9.0 | 4.5 | 4.00 | 8.34 |
-| 9.0 | 9.0 | 8.50 | 9.46 |
-| 11.0 | 5.5 | 4.25 | 9.55 |
-| 11.0 | 11.0 | 10.25 | 11.43 |
-| 12.0 | 6.0 | 5.00 | 10.79 |
-| 12.0 | 12.0 | 11.00 | 12.29 |
-| 14.0 | 7.0 | 6.50 | 13.25 |
-| 14.0 | 14.0 | 13.00 | 14.50 |
-
-Empirical patterns:
-- **For hps = base/2 (typical ruby):** default_raise ≈ base − 1pt (range −0.5 to −1.5)
-- **For hps = base:** default_raise ≈ base + 0.5pt (consistent across all 4 bases)
-- **Doubling hps adds ~+1.5pt** to default_raise across all bases
-- **No simple linear/affine form** in (base, hps) fits all 8 cells within ±0.5pt
-
-Likely origin: Word derives default hpsRaise from font OS/2 `sTypoAscender`
-plus a ruby-ascent contribution; cannot be resolved without parsing TTF
-metrics directly (out of scope for COM-only measurement).
-
-Side-finding: **no_ruby line height = base_pt × 9/7 ≈ 1.286 × base_pt**
-(MS Mincho), confirmed across all 4 base sizes within ±0.05pt.
-
-**Status**:
-- **Explicit hpsRaise/hps formula → CONFIRMED for base ∈ {9, 10.5, 11, 12, 14}pt MS Mincho**
-- **Default hpsRaise → empirically tabulated, no closed-form**
-- **Implementation guidance** (extending §18.9): for non-10.5pt bases,
-  use the V13 formula whenever `<w:hpsRaise>` is explicitly present.
-  When omitted, restrict to 10.5pt (proven Round 8 ship at default 9pt) or
-  fall back to no expansion + emit ruby at `default_raise ≈ base − 1pt`
-  (typical hps=base/2 case) accepting ±1pt mis-positioning vs Word.
-
-### 18.7.1 Font-intrinsic ascent constant (TTF probe round 10 + V14 correction round 11)
-
-**Round 10 (TTF binary parse alone)**: hypothesized
-`ascent_ratio = OS/2.sTypoAscender / head.unitsPerEm`. This worked on V13
-(MS Mincho only) within ±0.3pt rounding.
-
-**Round 11 (V14 COM verification on Yu/BIZ fonts)**: REFUTES sTypoAscender
-hypothesis. Yu Mincho measured ruby expansion (3.5pt) was −1.43pt off the
-sTypoAsc prediction (4.93pt) but +0.18pt match for usWinAsc prediction
-(3.32pt). The CORRECT field is **`OS/2.usWinAscent`**:
-
-| Font | usWinAsc | upem | usWinAsc/upem | × 14pt | exp_pred(raise=12pt) | exp_meas | Δ |
-|---|---|---|---|---|---|---|---|
-| MS Mincho      | 220  | 256  | 0.8594 | 12.031 | 5.219 | 5.5  | +0.28 |
-| BIZ UDMincho   | 1802 | 2048 | 0.8799 | 12.318 | 4.932 | 4.75 | −0.18 |
-| Yu Mincho      | 2038 | 2048 | 0.9951 | 13.932 | 3.318 | 3.5  | +0.18 |
-| Yu Gothic R    | 2017 | 2048 | 0.9849 | 13.788 | 3.462 | 3.5  | +0.04 |
-
-All 4 fonts within ±0.3pt rounding noise.
-
-**Why round 10 missed this**: For MS legacy and BIZ fonts, the OS/2 spec's
-two ascent fields `sTypoAscender` and `usWinAscent` are written equal at
-build time. Yu fonts override `usWinAsc` to a larger value (typically to
-allow Latin diacritics + CJK ideographs to coexist without clipping). Only
-direct measurement on a font with split metrics (Yu) revealed the
-discriminator.
-
-**fsSelection bit 7 (USE_TYPO_METRICS)** is FALSE for all 4 measured fonts.
-When bit 7 is True (modern Latin fonts often), Word may use sTypoAscender +
-sTypoLineGap instead. Not yet measured for ruby; out of scope for Japanese
-ruby work.
-
-**Direct TTF binary parsing of 8 Windows-installed Japanese fonts** (round 10
-initial probe — names retained for reference, ratios use sTypoAsc which
-matches usWinAsc for these MS-family fonts):
-
-| Font | upem | sTypoAscender | ratio | ascent at 10.5pt |
-|---|---|---|---|---|
-| MS Mincho      | 256  | 220  | **0.8594** | 9.023 |
-| MS PMincho     | 256  | 220  | **0.8594** | 9.023 |
-| MS Gothic      | 256  | 220  | **0.8594** | 9.023 |
-| MS UI Gothic   | 256  | 220  | **0.8594** | 9.023 |
-| MS PGothic     | 256  | 220  | **0.8594** | 9.023 |
-| Yu Mincho      | 2048 | 1802 | **0.8799** | 9.239 |
-| Yu Gothic      | 2048 | 1802 | **0.8799** | 9.239 |
-| BIZ UDMincho   | 2048 | 1802 | **0.8799** | 9.239 |
-
-**Three families by sTypoAscender** (extended probe via `tools/metrics/probe_jp_font_ascent.py`):
-1. MS legacy (upem=256, sTypoAsc/upem=0.8594) — MS Mincho/PMincho/Gothic/PGothic/UI Gothic
-2. Yu/BIZ standard (upem=2048, sTypoAsc/upem=0.8799) — Yu Mincho, Yu Gothic R/M/B, BIZ UDMincho/UDPMincho/UDGothic/UDPGothic
-3. Yu Gothic UI variants (upem=2048, sTypoAsc=1491, sTypoAsc/upem=**0.7280**) — Yu Gothic UI / UI Semibold / UI Semilight
-
-**HOWEVER, Word uses usWinAscent (not sTypoAscender) for ruby ascent — but
-formula is reliable only for usWinAsc/upem ≤ ~1.0 (V15 round 12 refinement).**
-The relevant grouping by `usWinAsc/upem` (full set after V15 probe):
-
-| family | usWinAsc/upem | × 10.5pt | × 14pt | tier |
-|---|---|---|---|---|
-| MS Mincho/Gothic family       | 220/256 = 0.8594 | 9.023 | 12.031 | A confirmed |
-| BIZ UDMincho/UDGothic         | 1802/2048 = 0.8799 | 9.239 | 12.318 | A confirmed |
-| Yu Mincho                     | 2038/2048 = 0.9951 | 10.449 | 13.932 | A confirmed |
-| Yu Gothic R/M/B               | 2017–2028/2048 ≈ 0.985 | 10.34 | 13.79 | A confirmed |
-| Meiryo Regular / Meiryo UI    | 2171/2048 = 1.0601 | 11.131 | 14.841 | B partial |
-| Yu Gothic UI variants         | 2210/2048 = 1.0791 | 11.331 | 15.107 | C refuted |
-
-V13 derived ascents (from base=9/11/12/14pt MS Mincho measurements) match
-TTF-predicted values within ±0.3pt rounding noise:
-
-| base_pt | V13 derived | TTF predicted (220/256 × base) | Δ |
-|---|---|---|---|
-| 9.0 | 7.875 | 7.734 | +0.141 |
-| 11.0 | 9.375 | 9.453 | -0.078 |
-| 12.0 | 10.500 | 10.313 | +0.187 |
-| 14.0 | 11.750 | 12.031 | -0.281 |
-
-**V14 measurement (round 11, 2026-04-27)**: tested above prediction at base=14pt
-on 5 fonts (MS Mincho control + Yu Mincho + Yu Gothic JP + Yu Gothic EN + BIZ
-UDMincho). MS Mincho control reproduced V13 exactly (Δ=0). Predictions using
-sTypoAsc were REFUTED on Yu fonts (Δ −1.43pt). Predictions using usWinAsc
-matched all 4 fonts within ±0.3pt — formula corrected to use `usWinAscent`.
-
-**V15 measurement (round 12, 2026-04-27) — partial refutation at extreme ratios**:
-extended testing to fonts with usWinAsc/upem > 1.0 (Meiryo Regular/UI 1.0601,
-Yu Gothic UI 1.0791). Results:
-
-| Font | usWinAsc/upem | exp pred (raise=12pt) | exp measured | Δ | within ±0.5pt? |
-|---|---|---|---|---|---|
-| Meiryo UI | 1.0601 | 2.409 | 2.75 | +0.34 | ✓ |
-| Meiryo Regular (jp) | 1.0601 | 2.409 | 3.125 | +0.72 | ✗ |
-| Meiryo Regular (en) | 1.0601 | 2.409 | 3.125 | +0.72 | ✗ |
-| Yu Gothic UI | 1.0791 | 2.143 | 3.5 | +1.36 | ✗✗ |
-
-**Tiered formula validation status** (cumulative V13–V15):
-
-| Tier | Fonts | usWinAsc/upem | Formula status |
-|---|---|---|---|
-| **A — confirmed** | MS legacy (Mincho/Gothic family) | 0.8594 | ±0.3pt across 4 base sizes |
-| **A — confirmed** | BIZ UDMincho/UDGothic | 0.8799 | ±0.2pt at base=14pt |
-| **A — confirmed** | Yu Mincho, Yu Gothic R/M/B | 0.985–0.995 | ±0.2pt at base=14pt |
-| **B — partial** | Meiryo UI | 1.0601 | ±0.4pt at base=14pt |
-| **B — under-predict** | Meiryo Regular | 1.0601 | +0.7pt at base=14pt |
-| **C — refuted** | Yu Gothic UI | 1.0791 | +1.4pt at base=14pt |
-
-**Investigative clue (Meiryo Regular vs UI)**: Meiryo Regular and Meiryo UI
-share `usWinAscent=2171` and `sTypoAscender=1798` but differ in `usWinDescent`
-(Regular=901, UI=430 — Regular has a taller descent for Latin diacritic
-clearance). Different `usWinDescent` cleanly explains the no_ruby_LH
-difference (Meiryo Regular 27.375pt vs UI 23.25pt at base=14pt) but does NOT
-explain the +0.375pt ruby_expansion difference, implying Word's ruby_ascent
-computation for these fonts uses something beyond `usWinAscent` alone —
-possibly a max-clamp involving descent or sTypoLineGap, or a font-name-based
-UI variant heuristic.
-
-**Implementation guidance** (post-V15):
-- For Tier A fonts (covers all common Japanese fonts in MS legacy + Yu/BIZ
-  standard): use `expansion = max(0, raise + 0.75×hps - base × usWinAsc/upem)`.
-- For Tier B/C fonts (Meiryo Regular, Yu Gothic UI): formula under-predicts
-  by 0.7–1.4pt; either tabulate per-font or accept mis-positioning. Expansion
-  is small in absolute terms (~3pt vs predicted 2pt), so visual impact is
-  minor at common ruby sizes.
-
-**V16 raise-sweep refinement (round 13, 2026-04-28)**: V15's "formula refuted
-at extreme ratios" framing was MISLEADING. V16 holds hps fixed at default and
-sweeps raise ∈ {6, 12, 18, 24, 36}pt, revealing the per-cell deviation from
-tier-A prediction is **CONSTANT, not increasing** — i.e., the slope is exactly
-1.0 above the floor. Formula STRUCTURE
-`expansion = max(0, raise + 0.75×hps - C)` is universal; only the effective
-ascent constant `C` differs per font.
-
-| Font | C_eff (V16 derived) | C_eff / base | usWinAsc/upem × base | Δ vs usWinAsc |
-|---|---|---|---|---|
-| Yu Gothic UI | 12.575pt | 0.898 | 15.107pt | −2.532pt |
-| Meiryo Regular | 14.050pt | 1.004 | 14.841pt | −0.791pt |
-
-V16 raise sweep per cell (delta vs tier-A prediction; all positive = under-prediction):
-
-| raise | Yu UI exp | Yu UI Δ | Meiryo exp | Meiryo Δ |
-|---|---|---|---|---|
-| 6pt  | 0.5  | +0.500 | −0.3 | −0.300 (near floor) |
-| 12pt | 3.5  | +1.357 | 2.7  | +0.291 (Meiryo near floor) |
-| 18pt | 9.5  | +1.357 | 9.2  | +0.791 |
-| 24pt | 15.5 | +1.357 | 15.2 | +0.791 |
-| 36pt | 27.5 | +1.357 | 27.2 | +0.791 |
-
-Δ stabilizes once raise clears the `max(0, ...)` floor — confirming slope=1.0.
-
-**No single TTF-derived formula fits both Meiryo and Yu Gothic UI** within ±0.5pt:
-- `(usWinAsc + sTypoAsc) / 2 / upem`: Yu UI Δ +0.08 ✓, Meiryo Δ −0.48 (marginal)
-- `min(usWinAsc, sTypoAsc + |sTypoDesc|) / upem`: Meiryo Δ −0.05 ✓, Yu UI Δ +0.56
-- `min(usWinAsc, sTypoAsc + sTypoLG) / upem`: Yu UI Δ −0.54, Meiryo Δ +0.79
-
-**Updated implementation guidance**:
-1. Tier A (~9 common JP fonts): use `usWinAsc / upem × base` — confirmed across
-   V13/V14 within ±0.3pt rounding noise.
-2. Tier B/C (Meiryo Regular, Yu Gothic UI variants): tabulate per-font C_eff
-   from V16 measurements (or replicate V16 raise sweep for additional fonts),
-   apply same formula structure with substituted constant.
-3. Default fallback (unknown font): tier-A formula with documented ±1.5pt
-   maximum error for tier B/C fonts. Visual impact minor for short-raise
-   common ruby (~2-3pt expansion either way).
-
-**Side finding (no_ruby_LH non-MS rule)**: at base=14pt, MS/BIZ no_ruby_LH = 18.0pt
-(`base × 9/7` rule holds), but Yu Mincho/Gothic no_ruby_LH = 23.5pt
-(ratio 1.679 to base, NOT 9/7). Source of the additional ~5.5pt unclear:
-not usWinAsc+Desc/upem (=18.02pt at 14pt), not hheaAsc+|hheaDesc|+hheaLG/upem
-(=22.43pt at 14pt). Likely involves font-family-specific docGrid linePitch
-override or a separate Yu-specific line-spacing rule. **Affects ruby paragraph
-total height calculation** for Yu fonts; needs separate investigation
-(out of scope for V14).
-
-**Note on `0.75 × hps` coefficient**: MS Mincho OS/2 also exposes
-`sxHeight=115/256=0.45` and `sCapHeight=174/256=0.68`. Neither matches the
-empirical 0.75 ruby-ascent ratio. The `0.75 × hps` term may be Word's
-internal heuristic (perhaps `(sCapHeight + (sTypoAscender − sCapHeight)/2) /
-upem` ≈ 0.77) rather than a single TTF field. This residual question is
-open but contributes <0.5pt at common ruby sizes.
-
-### 18.8 Open questions (next sessions)
-
-1. ~~**Base size scaling rule**~~ → **CLOSED for explicit hpsRaise** (V13 round 9
-   + TTF round 10). Mechanism: ascent constant = `base × OS/2.sTypoAscender /
-   unitsPerEm`. Default hpsRaise still empirical-only.
-2. **Non-MS-Mincho fonts** — V14 should test Yu Mincho/Gothic via
-   `<w:rFonts w:eastAsia="Yu Mincho">` to confirm the TTF prediction
-   `0.8799 × base_pt` ascent. Predicted Δ vs MS Mincho: ~0.2pt at 10.5pt,
-   ~0.3pt at 14pt. May require V13-grid replicated for each font (4 base
-   sizes × 4 cells per font × 3 fonts = 48 paragraphs).
-3. **`hps` defaulting at non-10.5pt base** — V10 used implicit
-   `default_hps = base_halfpt / 2`. Confirmed by Word generating
-   no_ruby vs ruby differential. Implementation can default
-   `hps = base_halfpt / 2` and treat odd half-pt by rounding up.
-
-### 18.9 Implementation guidance
-
-Status: rules are robust enough to start implementation FOR 10.5pt
-MS Mincho base. Per Path B greenfield ship gate (0 baseline docs use
-ruby), risk to existing SSIM is zero. Render-correctness on the V1–V10
-fixtures becomes the ship criterion.
-
-- IR: extend `Ruby` struct with `align: Option<RubyAlign>`,
-  `hps_halfpt: Option<u32>`, `hps_raise_halfpt: Option<u32>`,
-  `hps_base_text_halfpt: Option<u32>`.
-- Parser: extract `rubyAlign`, `hps`, `hpsRaise`, `hpsBaseText`, `lid`
-  from `<w:rubyPr>`.
-- Layout — line height:
-  - For any base size with EXPLICIT `<w:hpsRaise>`, compute
-    `ruby_expansion_pt = max(0, hpsRaise_pt + 0.75 × hps_pt − base_pt × 9/10.5)`.
-    (CONFIRMED V13 across base ∈ {9, 10.5, 11, 12, 14}pt MS Mincho, ±0.5pt rounding.)
-  - For 10.5pt base specifically, the constant `base × 9/10.5` collapses to `9`,
-    matching the original Round-8-shipped formula `max(0, hpsRaise_pt + 0.75 × hps_pt − 9)`.
-  - When `<w:hpsRaise>` is OMITTED, default behavior is empirical and not
-    closed-form (§18.7 default-raise table). Implementation options:
-    (a) restrict to 10.5pt base (default_raise = 9pt, proven Round 8 ship), or
-    (b) tabulate per (base, hps) from §18.7 derived values, or
-    (c) approximate `default_raise ≈ base − 1pt` for hps=base/2 cases
-        accepting ±1pt mis-positioning vs Word.
-  - Defaults: `hps_pt = base_pt / 2` (rounded up to nearest half-pt),
-    `hpsRaise_pt = 9pt` for 10.5pt base only.
-  - Per paragraph: `paragraph_tail_expansion = max(ruby_expansion_pt)`
-    across all runs.
-  - Apply tail expansion to the LAST line of the paragraph (not
-    intermediate lines).
-- Layout — wrap: treat `Ruby` as a single atomic inline unit with
-  width = `max(base_text_width_pt, ruby_text_width_pt)` (CONFIRMED
-  §18.5 across all 5 rubyAlign modes).
-- Render: emit annotation glyphs above base baseline at
-  `y = base_baseline_y − hpsRaise_pt`. X-positioning per ECMA-376
-  §17.3.3.26 + measured field width:
-  - `center`: base centered, ruby centered in `field_width`
-  - `left`: base and ruby both left-aligned at `field_x`
-  - `right`: both right-aligned at `field_x + field_width`
-  - `distributeLetter`: ruby chars distributed evenly across base width
-  - `distributeSpace`: distributed with extra padding at ends
-  - `rightVertical`: vertical-writing only
-
-### 18.10 Path B ship gate
-
-For Ruby implementation to merge to main:
-- COM-measured on ≥9 fixture variants (V1/V3/V4/V5b/V6/V7/V8 ×
-  multiple paragraphs each) ✓
-- Spec reference cited (ECMA-376 §17.3.3.25–30; §17.6.5 docGrid) ✓
-- Bottom-5 floor non-regression — guaranteed (0 baseline docs use ruby) ✓
-- Minimal self-authored repros render correctly (PENDING — requires
-  implementation + render comparison vs Word EMF on the V1/V3/V4/V6/V7
-  fixtures, plus alignment X-position measurement for V2)
-- Tag commit `[confidence-merge]` with evidence section
 
 ---
 
