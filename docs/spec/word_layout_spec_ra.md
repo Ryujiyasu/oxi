@@ -1303,12 +1303,44 @@ fn next_custom_tab(current_x_from_margin, tab_stops, effective_indent) -> Option
 - indent=180, tab@144: **tab@144 < indent -> skipped**, tab@288 used
 - hanging indent: P1 effective=36(72-36), P2 effective=72
 
-### 6.6 Tab Leaders
+### 6.6 Tab Leaders (REFINED 2026-05-02, `ra2_tab_leader.py`)
 
-- `dot`: dotted leader
-- `hyphen`: dash leader
-- `underscore`: underscore leader
-- Leader characters fill the tab space (used in table of contents, etc.)
+OOXML `<w:tab w:leader="X" .../>` directs Word to **fill the empty span**
+between (text-end-before-tab) and (tab-position) with repeated leader
+characters. **The leader does NOT affect placement of the after-tab text.**
+
+**Leader type → glyph mapping** (per ECMA-376 §17.3.1.37):
+
+| `w:leader` value | Glyph used | Codepoint |
+|------------------|------------|-----------|
+| `none`           | (empty fill — no glyph) | —    |
+| `dot`            | `.`        | U+002E    |
+| `hyphen`         | `-`        | U+002D    |
+| `underscore`     | `_`        | U+005F    |
+| `middleDot`      | `·`        | U+00B7    |
+| `heavy`          | `▬` (heavy horizontal line) | implementation-specific |
+
+**Tab placement invariance — COM measurement confirmed:** All 5 leader types
+({none, dot, hyphen, underscore, middleDot}) produce **identical x positions**
+for the after-tab text across all 4 tab alignments (left / center / right /
+decimal). 4 fixtures × 5 paragraphs = 20 records, after_tab_x agrees within a
+single fixture across leaders to 0.0pt:
+
+| tab type      | tab_pos (abs) | "99" after_tab_x | offset_within_pos          |
+|---------------|---------------|------------------|----------------------------|
+| left @288pt   | 360           | 360.0            | 0 (left edge at tab)       |
+| center @288pt | 360           | 354.5            | -5.5 (= "99" width / 2)    |
+| right @432pt  | 504           | 493.0            | -11 (= "99" width)         |
+| decimal @288pt| 360           | 349.0            | -11 (no decimal → right)   |
+
+**Implementation guidance:** Apply tab placement first using §6.3's tab-type
+formulas; then, if `leader != none`, fill the gap (text-end → tab-position)
+with repeated leader glyphs in the run's font. Glyph spacing is determined
+by Word's standard text shaper for that font (no special inter-glyph kerning).
+Tab length determines the leader-glyph count.
+
+**Source:** `tools/metrics/build_tab_leader_fixtures.py` +
+`measure_tab_leader_fixtures.py` (4 fixtures × 5 leader types each).
 
 ---
 
