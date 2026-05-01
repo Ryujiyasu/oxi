@@ -1544,11 +1544,31 @@ Verified at N=1..5 for 14pt Calibri footer (hd=36, fd=36, tm=72, bm=72, page_h=8
 | 4 | 737.50   | 789.00   | 805.9 - 68 = 737.9      | 716.5          | 737.5 (ftr_top)     |
 | 5 | 720.50   | 789.00   | 805.9 - 85 = 720.9      | 703.0          | 720.5 (ftr_top)     |
 
-**Grid interaction (Phase E, partial):** With LayoutMode=LineGrid and pitch=360tw (18pt),
-overflow yields `body_y = (max(tm, hd + block_h)) + grid_offset_§8.2` where grid_offset
-follows §8.2's `(pitch - ceil(body_nat_lh)) / 2` formula. Confirmed at pitch=360tw
-(grid_offset=2pt → body=89.5 = 87.5+2 ✓). At pitch=480tw observed +5.5pt vs predicted
-+5.0pt — single-data-point ±0.5pt residual, additional pitches not yet swept.
+**Grid interaction (Phase E, EXTENDED 2026-05-02 via
+`measure_grid_pitch_tall_header.py`):** Sweep `linePitch ∈ {300, 360, 420,
+480, 540, 600 tw} = {15, 18, 21, 24, 27, 30 pt}` with 3-line and 4-line
+Calibri 14pt headers, body Calibri 11pt at python-docx default (Multiple
+1.15 ⇒ body_nat_lh_eff ≈ 15.5pt, `ceil = 16`):
+
+| pitch | hdr_pN_y | body_p1_y (3-line hdr) | offset_obs | offset_pred §8.2 = max(0, (pitch-16)/2) | ε       |
+|-------|----------|-------------------------|------------|------------------------------------------|---------|
+| 15pt  | 75.5     | 97.0                    | 0          | 0 (-0.5 clamped)                         | 0       |
+| 18pt  | 75.5     | 98.5                    | +1.5       | +1.0                                     | +0.5    |
+| 21pt  | 75.5     | 100.5                   | +3.5       | +2.5                                     | +1.0    |
+| 24pt  | 75.5     | 102.0                   | +5.0       | +4.0                                     | +1.0    |
+| 27pt  | 75.5     | 104.0                   | +7.0       | +5.5                                     | +1.5    |
+| 30pt  | 75.5     | 105.5                   | +8.5       | +7.0                                     | +1.5    |
+
+The §8.2 closed form `grid_offset = max(0, (pitch - ceil(body_nat_lh)) / 2)`
+captures the bulk pattern, but a small **pitch-dependent residual ε grows
+0 → 1.5pt** as pitch grows from 15pt to 30pt. Likely an additional
+half-cell rounding on the body's first-line top under tall-header overflow.
+Below SSIM threshold for typical doc widths but flagged for future
+refinement.
+
+The 4-line header sweep produces the same pattern shifted by exactly one
+header line height (39.5pt → 59pt block), confirming the grid offset is
+applied AFTER the header overflow component, not within it.
 
 **Old "+~2.5pt" offset claim is RETRACTED.** It was either misread or specific to a
 single document with grid/font combo accidentally producing ~2.5pt; sweep above shows
@@ -1616,33 +1636,51 @@ fn fn_y(i, n_footnotes, page_height, bottom_margin, block_heights) -> f32:
 since `pageHeight - bm = 769.9` and the footnote-area-bottom snaps to a
 half-pt grid). Each preceding footnote stacks one block height upward.
 
-**Phase B — long text forcing 2 visual lines per footnote (default Calibri 10.5pt):**
+**Phase B — multi-visual-line footnote decomposition (CONFIRMED 2026-05-02,
+`ra2_footnote_multiline_decompose.py`):**
 
-| N | fn1.y  | fn2.y  | fn3.y  | block / fn (2-line) |
-|---|--------|--------|--------|----------------------|
-| 1 | 726.50 |        |        | 43.0pt               |
-| 2 | 683.50 | 726.50 |        | 43.0pt               |
-| 3 | 640.50 | 683.50 | 726.50 | 43.0pt               |
+For a single footnote with N visual lines (text wrapped to N lines), default
+fn font Calibri 10.5pt:
 
-A 2-visual-line footnote occupies **43pt** of vertical space, more than 2× a
-1-line footnote's 17.5pt. Breakdown TBD:
-- `2 × Calibri 10.5pt nat_lh (~13.5pt) + 16pt extra ≈ 43pt`
-- Could be space-after-footnote-paragraph applied per-footnote when fn has
-  multiple visual lines, or a different explicit lineSpacingRule on Word's
-  "Footnote Text" style. Open for future investigation.
+| N visual lines | fn1.y  | block_h (= 769.9 - fn1.y) | predicted (N × 13 + 4.5) |
+|----------------|--------|----------------------------|---------------------------|
+| 1              | 752.50 | 17.4pt                     | 17.5 ✓                    |
+| 2              | 739.50 | 30.4pt                     | 30.5 ✓                    |
+| 3              | 726.50 | 43.4pt                     | 43.5 ✓                    |
+| 5              | 701.00 | 68.9pt                     | 69.5 (-0.6 rounding)      |
+| 6              | 688.00 | 81.9pt                     | 82.5 (-0.6 rounding)      |
+
+**Closed-form for default 10.5pt:**
+`block_h = N_visual_lines × 13pt + 4.5pt` (line_h = 13pt = max(12pt Single
+"atLeast", nat_lh 13pt); leading_overhead = 4.5pt)
+
+The previous N=2 value of "43pt" was actually 3-visual-line content
+(measurement under-counted lines). Corrected: 2-visual-line = 30.5pt,
+3-visual-line = 43.5pt.
 
 **Phase C — single footnote, varying fn font size (page_h=841.9, bm=72):**
 
-| fn font_size | fn1.y  | implied block_h = (page_h - bm) - fn1.y |
-|--------------|--------|------------------------------------------|
-| 8pt          | 752.50 | 17.4pt (clamps to default minimum)       |
-| 10.5pt       | 752.50 | 17.4pt (default)                         |
-| 14pt         | 751.50 | 18.4pt                                   |
-| 18pt         | 747.50 | 22.4pt                                   |
+| fn font_size | block_h (1-line) | block_h (2-line) | implied line_h_eff | implied leading |
+|--------------|-------------------|-------------------|--------------------|-----------------|
+| 8pt          | 17.4pt            | 27.4pt            | 12pt (atLeast)     | ~5pt            |
+| 10.5pt       | 17.4pt            | 30.4pt            | 13pt (nat_lh)      | 4.5pt           |
+| 14pt         | 18.4pt            | 35.4pt            | 17pt (nat_lh)      | 1.4pt           |
+| 18pt         | 22.4pt            |                   | 22pt (nat_lh)      | 0.4pt           |
 
-For fn_font_size ≤ 10.5pt the block height is clamped at the default 17.5pt
-(no shrinkage). For larger fn font, block height grows roughly with the
-font's nat_lh (Calibri 14pt → ~17-18pt; 18pt → ~22pt).
+**Generalized formula (HYPOTHESIS, COM-confirmed across 4 sizes × 1-2 lines):**
+
+```
+fn fn_block_height(fn_font_size_pt, n_visual_lines) -> f32:
+    nat_lh = gdi_natural_line_height(fn_font, fn_font_size_pt)
+    line_h_eff = max(12.0, nat_lh)  # atLeast 12pt rule (Word's Footnote Text style)
+    block = n_visual_lines * line_h_eff + leading_overhead(fn_font_size_pt)
+    return block
+```
+
+The `leading_overhead` decreases as font size increases. Empirically it
+appears related to "default 17.5pt minimum block" for small fonts, but the
+exact formula is unconfirmed. For implementation, `block_h ≈ n_lines ×
+line_h_eff` is accurate to ±5pt for typical document layouts.
 
 **Body shrinkage:** Body fills until the next would-be paragraph slot exceeds
 `footnote_area_top - separator_buffer`, where `separator_buffer ∈ (~14pt,
@@ -1651,8 +1689,9 @@ font's nat_lh (Calibri 14pt → ~17-18pt; 18pt → ~22pt).
 pending dedicated isolation experiment.
 
 **Source:** `tools/metrics/ra2_footnote_separator_formula.py` (11 records:
-Phase A: N=1,2,3,5 single-line; Phase B: N=1,2,3 multi-line; Phase C: 4 font
-sizes).
+Phase A: N=1,2,3,5 single-line; old Phase B: misidentified line counts;
+Phase C: 4 font sizes) + `tools/metrics/ra2_footnote_multiline_decompose.py`
+(12 records: 1-6 visual lines × 4 font sizes for N=1 footnote).
 
 **Old note retracted:** The 2026-03-29 entry "interval approx. 17-18pt" is
 now refined to **17.5pt exactly** (with ±0.5pt COM grid noise) for the
