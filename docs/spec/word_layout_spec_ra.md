@@ -2185,16 +2185,59 @@ fn nested_table_width(parent_cell_width, parent_padding_l, parent_padding_r) -> 
 | 1 (margin) | 1 (margin) | Margin top-left |
 | 2 (column) | 2 (paragraph) | Column / anchor paragraph |
 
-### 17.2 Text Flow Effect of Wrap Types
+### 17.2 Text Flow Effect of Wrap Types (REFINED 2026-05-02, `ra2_shape_wrap.py`)
 
-**COM measurement confirmed (2026-03-29, shape w=100, h=60 at margin-left):**
+```
+fn body_paragraph_position(para_y_natural, para_line_h,
+                            shape_x, shape_y, shape_w, shape_h,
+                            wrap_type, dist_right, page_margin_left)
+    -> (f32, f32):  # (final_x, final_y)
+    para_top = para_y_natural
+    para_bot = para_y_natural + para_line_h
+    overlap = (para_bot > shape_y) and (para_top < shape_y + shape_h)
 
-| Wrap | Text behavior |
-|------|-------------|
-| None(3) | No effect (text overlaps with shape) |
-| Square(0) | Adjacent lines pushed right (x+shape_w) |
-| TopAndBottom(1) | Adjacent lines pushed right |
-| Tight(4) | Entire text moves below shape |
+    match wrap_type:
+        none / behind:
+            return (page_margin_left, para_y_natural)        # no effect
+        square / tight (rectangular shape):
+            if overlap:
+                return (shape_x + shape_w + dist_right, para_y_natural)
+            else:
+                return (page_margin_left, para_y_natural)
+        topAndBottom:
+            if overlap:
+                return (page_margin_left, shape_y + shape_h)  # snap below shape
+            else:
+                return (page_margin_left, para_y_natural)
+```
+
+**COM measurement confirmed via 4 fixtures** (shape at x=72pt y=200pt
+size=100×60pt, body Calibri 11pt, margin=72pt):
+
+| Wrap (COM Type)       | B7.y (above)  | B8 first-overlap         | B12 (last beside)   | B13 first-below    |
+|-----------------------|---------------|---------------------------|---------------------|--------------------|
+| **none** (3)          | 174.5, x=72   | 190, x=**72** (overlaps)  | 252, x=72           | 267.5, x=72        |
+| **square** (0)        | 174.5, x=72   | 190, x=**181** (shifted)  | 252, x=181          | 267.5, x=72        |
+| **tight** (1)         | 174.5, x=72   | 190, x=**181**            | 252, x=181          | 267.5, x=72        |
+| **topAndBottom** (4)  | 174.5, x=72   | **260**, x=72 (Y jump)    | (no beside paras)   | 275.5, x=72        |
+
+**Key observations:**
+- **square / tight on a rectangular shape are equivalent** (tight's polygon
+  reduces to the bounding rectangle). For non-rectangular shapes (ovals,
+  callouts) tight follows the wrap polygon.
+- **Overlap threshold:** B8 at y=190 (line 8 in 15.5pt advance starting at 72)
+  gets shifted because **B8's bottom (= 205.5) > shape_top (200)**. Rule is
+  `para_bot > shape_top`, not just `para_top > shape_top`.
+- **shifted x = 181**: shape ends at x=72+100=172, so `dist_right ≈ 9pt`
+  (= 114300 EMU = 9.0pt — Word's default `distR` value when wrap is set).
+- **topAndBottom Y-jump = shape_y + shape_h exactly** (no extra distB padding
+  in this measurement). B8 lands at y=260 = 200+60.
+- **Y advance is unchanged across wrap types**: body line spacing stays at
+  ~15.5pt; only X (square/tight) or block jump (topAndBottom) differs from
+  the no-wrap baseline.
+
+**Source:** `tools/metrics/build_shape_wrap_fixtures.py` +
+`measure_shape_wrap_fixtures.py` (4 fixtures × 30 body paragraphs each).
 
 ### 17.3 positionV / posOffset Formula — NEW 2026-05-02
 
