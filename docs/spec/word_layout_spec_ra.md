@@ -1450,6 +1450,86 @@ fn nested_table_width(parent_cell_width, parent_padding_l, parent_padding_r) -> 
 | TopAndBottom(1) | Adjacent lines pushed right |
 | Tight(4) | Entire text moves below shape |
 
+### 17.3 positionV / posOffset Formula — NEW 2026-05-02
+
+**Status**: confirmed for `relativeFrom="paragraph"` (12 SP_* + cross-check
+across 24 SR_* relativeFrom variants).
+
+For a shape with `<wp:positionV relativeFrom="X"><wp:posOffset>N</wp:posOffset>`:
+
+```
+Shape.Top (pt, COM) = N / 12700           (EMU → pt, exact linear)
+absolute_Y_pt       = ref_origin_Y + Shape.Top
+```
+
+Where `ref_origin_Y` depends on `relativeFrom` (X):
+
+| relativeFrom (XML) | wdRelativeVerticalPosition (COM int) | ref_origin_Y |
+|---|---|---|
+| `margin` | 0 | top margin baseline |
+| `page` | 1 | page top (= 0pt) |
+| **`paragraph`** | **2** | **anchor paragraph top y** ← 100% of baseline anchors |
+| `line` | 3 | current line top y |
+| `topMargin` | 4 | page top margin |
+| `bottomMargin` | 5 | page bottom margin |
+
+The integer mapping (COM `Shape.RelativeVerticalPosition` ↔ XML
+`relativeFrom`) was confirmed by 12 `SR_*` variants
+(`tools/metrics/sp_relfrom_repro/`).
+
+**For `relativeFrom="paragraph"` (177/177 baseline anchors)**:
+
+```
+absolute_Y_pt = anchor_paragraph_top_y + (posOffset_emu / 12700)
+```
+
+Confirmed across 12 SP_* variants (`tools/metrics/sp_repro/`):
+3 anchor positions {first body para, third body para, table cell} ×
+4 posOffset values {0, +9pt, +53.2pt, **−50pt**}. Residual = 0.00pt
+in every variant (anchor reported via `Shape.Anchor.Paragraphs(1).Range.Information(6)`,
+predicted_Y = anchor + Shape.Top, observed Shape.Top = posOffset/12700).
+
+Negative offsets work (shape positioned ABOVE anchor). Cell-anchored
+shapes use the cell paragraph as anchor reference, identical formula.
+
+### 17.4 Baseline positionV Distribution (SURVEY 2026-05-02)
+
+184 baseline docs, 18 contain `<wp:anchor>` (177 anchors total):
+
+| relativeFrom (positionV) | count |
+|---|---|
+| `paragraph` | **177 / 177 (100%)** |
+
+| relativeFrom (positionH) | count |
+|---|---|
+| `column` | 155 |
+| `margin` | 21 |
+| `leftMargin` | 1 |
+
+| Wrap mode | count |
+|---|---|
+| `wrapNone` | 172 |
+| `wrapSquare` | 5 |
+
+| Flag (set=1) | count |
+|---|---|
+| `allowOverlap` | 177 / 177 (100%) |
+| `layoutInCell` | 172 / 177 (97%) |
+
+**Top docs**: 3a4f9fbe1a83 (89 anchors), b35123fe8efc (22), 2ea81a8441cc
+(21), 1ec1091177b1 (8), 6514f214e482 (6).
+
+**Implication**: Oxi's shape positioning code path optimization should
+prioritize `relativeFrom="paragraph"` + `relativeHorizontalPosition="column"`
++ `wrapNone` + `layoutInCell=1` + `allowOverlap=1` — this combination
+covers the overwhelming majority of real-world shapes in the baseline.
+
+Raw data: `pipeline_data/sp_position_v_measurements.json`,
+`pipeline_data/sp_relfrom_measurements.json`. Tools:
+`tools/metrics/build_sp_position_v.py` + `measure_sp_position_v.py`,
+`tools/metrics/build_sp_relative_from.py` + `measure_sp_relative_from.py`,
+`tools/metrics/scan_baseline_shape_positioning.py`.
+
 ---
 
 ## 11. Character Grid (docGrid type="linesAndChars")
