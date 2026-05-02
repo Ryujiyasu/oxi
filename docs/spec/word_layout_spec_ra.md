@@ -77,82 +77,6 @@ fn word_line_height(font_metrics, font_size_pt) -> f32:
 - MS Gothic 10.5pt grid(18pt): 18.0pt (1x grid)
 - Meiryo 10.5pt grid(18pt): 36.0pt (2x grid, natural height is large)
 
-### 1.2.1 V17 cross-font validation (round 14, 2026-04-28)
-
-V17 measured pure no-ruby line height across **6 fonts × 5 base sizes (30 data points)**
-with `tools/metrics/measure_ruby_v17.py`. Results validate §1.2 CJK 83/64 rule
-within ±0.55pt rounding noise:
-
-| Font | (usWinAsc+usWinDesc)/upem | × base × 83/64 (14pt) | measured (14pt) | Δ |
-|---|---|---|---|---|
-| MS Mincho | 1.000 | 18.16 | 18.5 | +0.34 |
-| Yu Mincho | 1.287 | 23.37 | 23.5 | +0.13 |
-| Yu Gothic R | 1.287 | 23.37 | 23.5 | +0.13 |
-| Yu Gothic UI | 1.330 | 24.15 | 24.0 | −0.15 |
-| Meiryo Regular | 1.500 | 27.23 | 27.0 | −0.23 |
-| Meiryo UI | 1.270 | 23.06 | 23.0 | −0.06 |
-
-**Key refinement**: For accurate prediction, use **fractional**
-`(usWinAsc + usWinDesc) / upem × base_pt` for the CJK base, NOT the
-GDI-rounded `(round(asc*ppem/upm) + round(desc*ppem/upm)) × 72/96`.
-
-The two formulas converge for most fonts but **diverge for Yu Mincho/Gothic
-Regular at base=14pt**:
-- Fractional: `(2038+598)/2048 × 14 × 83/64 = 23.37pt` (matches measured 23.5, Δ +0.13)
-- GDI-rounded: ppem=19 → asc_px=19, desc_px=6 → 25px=18.75pt × 83/64 = 24.32pt
-  (over-predicts by 0.82pt vs measured 23.5)
-
-The §1.1 "Table required" recommendation for Yu Gothic/Mincho Regular is
-correct for raw GDI tmHeight matching; for Word's line-height computation,
-the fractional formula is preferable. This applies to CJK whitelist fonts
-post-83/64 multiplication.
-
-**Implication for CLAUDE.md domain status**: the entry "no_ruby_LH = base × 9/7
-≈ 1.286 × base_pt (MS Mincho)" is an MS-Mincho-only simplification of the
-universal `(usWinAsc + usWinDesc) / upem × 83/64 × base` rule. For MS Mincho,
-upem-asc-desc-total = 256 = upem and 83/64 ≈ 1.297, so the rule reduces to
-`base × 1.0 × 1.297 ≈ base × 9/7` (the 9/7 is itself a near-coincidence with
-83/64). For non-MS-Mincho CJK fonts, the full formula must be used.
-
-**Baseline impact survey (round 14)**: Yu Gothic appears in 49/51 surveyed
-`pipeline_data/docx` baseline docs (likely as theme fallback); Yu Mincho in
-17/51; Meiryo in 5/51. Where these fonts are RENDERED as primary, current
-Oxi using `base × 9/7` universally under-estimates LH by ~30% (Yu) to ~50%
-(Meiryo Regular), affecting page break placement.
-
-### 1.2.2 V18/V19 sectPr scenario equivalence + LM0 lookup divergence (round 16, 2026-04-28)
-
-V18 (no `<w:docGrid>` element) and V19 (`<w:docGrid w:linePitch="360"/>`
-type-absent — exact baseline pattern in 49/51 docs) both reproduce V17
-(`<w:docGrid w:type="default" w:linePitch="312"/>`) **EXACTLY** across
-all 30 cells (6 fonts × 5 base sizes, Δ=0.00 per cell). Word treats all
-three scenarios as equivalent for line height computation, applying the
-fractional formula `base × (usWinAsc+usWinDesc)/upem × 83/64` for CJK
-whitelist fonts.
-
-**Implication for Oxi LM0 lookup table**: `font/data/lm0_lineauto.json`
-diverges from V17/V18/V19 measurements by 1.5–9pt (worst: Meiryo UI 14pt
-LM0=32.0 vs measured 23.0, Δ −9.0pt). The lookup is consumed at
-`layout/mod.rs:5095` when `is_single_lm0` (mod.rs:3294) — which requires
-`grid_pitch.is_none() AND lineRule auto/single`. Since the parser
-(`parser/ooxml.rs:5532-5538`) routes type-absent and type='default' docGrid
-both to `grid_line_pitch=None`, baseline docs hit this LM0 path for any
-paragraph with `lineRule=auto + w:line=240` (1.0×).
-
-**Why baseline SSIM 0.85 doesn't crater despite the divergence**: Most
-baseline body text uses `w:line=276` (1.15× Word default for "Normal" style)
-which routes to the multiple-spacing branch (formula path). Only single-
-spacing paragraphs (headers, table cells, empty paras) hit LM0. Limited
-fraction of total paragraph area → bounded SSIM impact, but non-zero.
-
-**Proposed Path A fix** (1-line change at `layout/mod.rs:5095`): replace
-`self.registry.lm0_lineauto_base(family, font_size).unwrap_or(fallback)`
-with just `fallback` (the formula value from `word_line_height_no_grid()`).
-The formula path is COM-validated by V13 (round 9) + V14 (round 11) + V17
-(round 14) + V18/V19 (round 16) across 60+ data points. Risk: low (formula
-proven). Mitigation: gate via `pipeline.verify` to confirm bottom-5 floor
-(currently 3.2645) does not regress.
-
 ### 1.3 By lineSpacingRule
 
 ```
@@ -231,20 +155,75 @@ fn grid_snap(lh, pitch) -> f32:
 - CJK 83/64 is applied
 - **spacing reset: none (follows style inheritance chain, same as table cells)** (COM confirmed 2026-03-29)
 
-### 1.7 Mixed Font Run (CJK + Latin mixed line)
+### 1.7 Mixed Font Run (CJK + Latin mixed line) (REFINED 2026-05-02, `ra2_mixed_font.py`)
 
 ```
-fn mixed_line_height(runs, grid_pitch) -> f32:
-    lh = max(word_line_height(run.font_metrics, run.font_size) for run in runs)
-    if grid_pitch > 0:
-        lh = grid_snap(lh, grid_pitch)
-    return lh
+fn mixed_line_height_noGrid(runs) -> f32:
+    # noGrid: simple max rule holds across all measured combinations
+    return max(word_line_height(run.font_metrics, run.font_size) for run in runs)
+
+fn mixed_line_height_grid(runs, grid_pitch) -> f32:
+    # CAVEAT: grid + multiple-spacing + space-after interactions are NOT
+    # captured by simple max-then-snap. See per-case data below.
+    lh = max(word_line_height(run.font, run.size) for run in runs)
+    return grid_snap(lh, grid_pitch)  # APPROXIMATE — fails in 11/16 measured cases
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Latin(Calibri 10.5pt)=14.5pt, CJK(MS Gothic 10.5pt)=15.5pt -> mixed=15.5pt = max ✓
-- grid snap is applied after max (max -> snap, NOT snap each -> max)
-- +/-0.5pt fluctuation in Y positions (COM measurement precision limit, not a spec issue)
+**Phase A — noGrid (16 fixtures, 100% match max rule):**
+
+| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
+|----------------------|------------------|----------|----------|-----|-----|-------|
+| Calibri / MS Mincho   | 11/14   | 15.5  | 21.0  | 21.0 | 21.0 | ✓ |
+| Calibri / MS Mincho   | 14/11   | 19.5  | 16.5  | 19.5 | 19.5 | ✓ |
+| Calibri / Yu Mincho   | 11/14   | 15.5  | 27.0  | 27.0 | 27.0 | ✓ |
+| Calibri / Yu Mincho   | 14/11   | 19.5  | 21.5  | 21.0 | 21.5 | ✓ (-0.5) |
+| TNR / MS Gothic       | 8/8     | 10.5  | 12.0  | 12.0 | 12.0 | ✓ |
+| TNR / MS Gothic       | 14/11   | 18.5  | 16.5  | 18.5 | 18.5 | ✓ |
+| Yu Mincho / Yu Gothic | 11/14   | 21.0  | 27.0  | 27.0 | 27.0 | ✓ |
+| Yu Mincho / Yu Gothic | 18/24   | 34.5  | 46.5  | 46.0 | 46.5 | ✓ (-0.5) |
+| ... (all 16 cases match within ±0.5pt rounding) |||||| |
+
+**Phase B — grid 360tw=18pt (16 fixtures, 11 FAIL the simple max rule):**
+
+| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
+|----------------------|------------------|----------|----------|-----|-----|-------|
+| Calibri / MS Mincho   | 11/14   | 26.0  | 36.0  | **30.5** | 36.0 | FAIL (-5.5) |
+| Calibri / MS Mincho   | 14/11   | 22.0  | 19.5  | **21.0** | 22.0 | FAIL (-1.0) |
+| Calibri / Yu Mincho   | 11/14   | 23.5  | 36.0  | **33.0** | 36.0 | FAIL (-3.0) |
+| Calibri / Yu Mincho   | 14/11   | 28.0  | 35.5  | **29.5** | 35.5 | FAIL (-6.0) |
+| Calibri / MS Mincho   | 18/24   | 31.5  | 36.0  | **40.5** | 36.0 | FAIL (+4.5) |
+| Calibri / Yu Mincho   | 18/24   | 36.0  | 54.0  | 54.0     | 54.0 | ✓ |
+| Calibri / MS Mincho   |  8/ 8   | 20.0  | 21.0  | 21.0     | 21.0 | ✓ |
+| Calibri / Yu Mincho   |  8/ 8   | 18.5  | 21.0  | **22.5** | 21.0 | FAIL (+1.5) |
+| TNR / MS Gothic       | 11/14   | 25.5  | 36.0  | **31.0** | 36.0 | FAIL (-5.0) |
+| TNR / MS Gothic       | 14/11   | 21.0  | 20.0  | 21.0     | 21.0 | ✓ |
+| TNR / MS Gothic       | 18/24   | 31.0  | 36.0  | **41.0** | 36.0 | FAIL (+5.0) |
+| Yu Mincho / Yu Gothic | 11/14   | 33.5  | 36.0  | **38.5** | 36.0 | FAIL (+2.5) |
+| Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
+| Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
+
+**Conclusion (preliminary):**
+
+- **noGrid: simple max rule confirmed** across 8 font pairs × 4 size combos =
+  16 fixtures, all match within ±0.5pt rounding.
+- **Grid mode: max rule INSUFFICIENT.** 11/16 fixtures fail. The mixed line
+  height under grid does NOT equal `grid_snap(max(line_h_a, line_h_b),
+  grid_pitch)`. Possible factors (not yet pinned down):
+  - Per-run line-spacing rule (Multiple 1.15 default in python-docx fixtures)
+    interacts with grid snap differently for mixed runs.
+  - The `space_after` default in Normal style may contribute to per-paragraph
+    line gap when grid is active, but be suppressed in mixed lines.
+  - Mixed-run baseline alignment may use a different metric (max ascent +
+    max descent across runs, not just max(asc+desc)).
+
+**Status:** noGrid path **CONFIRMED**. Grid path **HYPOTHESIS-IN-FLUX**.
+Implementation should use the noGrid `max` formula and treat grid-mode
+mixed lines as a known approximation gap pending pure-COM measurement
+(not python-docx fixtures, which embed Normal style defaults).
+
+**Source:** `tools/metrics/build_mixed_font_fixtures.py` +
+`measure_mixed_font_fixtures.py` (32 fixtures: 4 font pairs × 4 size combos
+× 2 grid configs).
 
 ---
 
@@ -307,13 +286,50 @@ fn apply_contextual_spacing(prev_para, next_para) -> (f32, f32):
 - **Even if only one side has ctx=ON, suppression occurs** (even if only P1 is True, spacing between P1-P2 = 0)
 - asymmetric (sa=20, sb=10) ctx=ON: gap=15.5pt -> both set to 0 regardless of values
 
-### 2.4 beforeLines / afterLines
+### 2.4 beforeLines / afterLines (CONFIRMED 2026-05-02, `ra2_before_lines.py`)
 
 ```
-fn before_lines_to_pt(value, line_pitch) -> f32:
-    return value / 100.0 * line_pitch
-    // Result gets grid snap applied (if snap_to_grid=true)
+fn before_lines_to_pt(beforeLines_value, line_pitch_pt) -> f32:
+    # Returns the additional Y-spacing added BEFORE the paragraph (in pt).
+    # NOT grid-snapped — fractional values allowed.
+    return beforeLines_value / 100.0 * line_pitch_pt
 ```
+
+The total gap between consecutive paragraphs is `body_line_h + before_pt`,
+where body_line_h follows §1.4 grid-snap rules and before_pt is added on top
+without snapping.
+
+**COM measurement confirmed via 17 fixtures** (3 grid pitches × 6 beforeLines
+values × body Calibri 11pt Multiple 1.15):
+
+| pitch  | bl=0  | bl=50 | bl=100 | bl=150 | bl=200 | bl=250 |
+|--------|-------|-------|--------|--------|--------|--------|
+| 300tw (15pt) | 17.5pt | 25.0pt | 32.5pt | 40.0pt | 47.5pt | 55.0pt |
+| 360tw (18pt) | 20.5pt | 29.5pt | 38.5pt | 47.5pt | 56.5pt | 65.5pt |
+| 480tw (24pt) | 27.5pt | 39.5pt | 51.5pt | 63.5pt | 75.5pt | (RPC error) |
+
+The **delta from bl=0 to each bl** matches the formula exactly:
+
+| bl  | predicted = bl/100 × pitch (300tw) | measured Δ | predicted (360tw) | measured Δ | predicted (480tw) | measured Δ |
+|-----|-------------------------------------|------------|-------------------|-----------|-------------------|-----------|
+| 50  | 7.5pt   | **+7.5** ✓  | 9.0pt   | **+9.0** ✓  | 12.0pt  | **+12.0** ✓  |
+| 100 | 15.0pt  | **+15.0** ✓ | 18.0pt  | **+18.0** ✓ | 24.0pt  | **+24.0** ✓  |
+| 150 | 22.5pt  | **+22.5** ✓ | 27.0pt  | **+27.0** ✓ | 36.0pt  | **+36.0** ✓  |
+| 200 | 30.0pt  | **+30.0** ✓ | 36.0pt  | **+36.0** ✓ | 48.0pt  | **+48.0** ✓  |
+| 250 | 37.5pt  | **+37.5** ✓ | 45.0pt  | **+45.0** ✓ |        |              |
+
+All 14 in-range data points match exact prediction (0.0pt residual). Confirms:
+- before_pt is exactly `beforeLines / 100 × line_pitch_pt`
+- before_pt is **NOT grid-snapped** (allows fractional pt: bl=50 at pitch=15
+  gives 7.5pt before-spacing, used directly)
+- afterLines symmetric (same formula applied after the paragraph)
+
+The same formula (mutatis mutandis) applies to `afterLines`. When BOTH
+beforeLines and afterLines are applied across two paragraphs, the §2.1
+collapse rule (max of the adjacent before/after) determines the actual gap.
+
+**Source:** `tools/metrics/build_before_lines_fixtures.py` +
+`measure_before_lines_fixtures.py` (18 fixtures generated, 17 measured).
 
 ---
 
@@ -371,18 +387,69 @@ Where `lm0_lh` is the per-(font, size) LM=0 natural line height (§1.1).
 | Yu Mincho | 24 | 40.0 | 3 | 54 | 7.0 | 7.0 ✓ |
 | Meiryo | 18 | 35.0 | 2 | 36 | 0.5 | 0.5 ✓ |
 
-**0.25pt residual rounding (Round 26 finding, 2026-04-08):** When `(P0_h - lm0_lh)/2` produces a quarter-pt value (e.g., 7.75, 4.25, 6.25), Word quantizes to the nearest 0.5pt step. Round 24 originally hypothesized a clean Latin-floor / CJK-ceil split based on a 5-font-per-class sample. Round 26 (`verify_lm2_quarter_round_extended.py`, +5 Latin / +4 CJK fonts) **refuted** that hypothesis:
+**0.25pt residual rounding — RESOLVED 2026-05-02 (`ra2_quarterpt_residual_origin.py`):**
 
-- **Times (Latin):** mixed both directions (16pt → +0.25 ceil; 17/18/24pt → -0.25 floor)
-- **Garamond (Latin):** mostly +0.25 ceil (11/12/18/19/20pt) but 13pt → -0.25 floor; 10.5pt has anomalous -0.5
-- **HGS明朝E / HGP明朝E / HGSｺﾞｼｯｸM (CJK, NOT in 83/64 whitelist):** 11/18pt → ceil, 12/19/22pt → floor
-- **SimSun (zh-CN):** same pattern as HG-series
+When `(P0_h - lm0_lh) / 2` is a quarter-pt value, COM `Information(6)` always
+**floors to the 0.5pt grid** (round-half-down). The previously-claimed
+"font-class ceil vs floor split" (Round 24/26) is fully refuted: the residual
+is purely a function of the absolute Y's fractional part, not the font.
 
-The ±0.25 residuals appear to be **Word's pixel-snap of the absolute Y coordinate** (`topMargin + raw_offset` rounded to a sub-pt grid), not a font-class-specific rule on the offset itself. This matches the [com-info6-caveat](../../C:/Users/ryuji/.claude/projects/c--Users-ryuji-oxi-1/memory/com_information6_caveat.md) — COM `Information(6)` returns coordinates already quantized at 0.5pt. The closed-form formula above is accurate to ±0.25pt across all fonts measured (10 Latin + 9 CJK × 12-18 sizes ≈ 250 samples), which is within COM measurement precision.
+**Formula:**
 
-**Implementation guidance:** The formula `P0_y = topMargin + (P0_h - lm0_lh) / 2` is sufficient for layout. The 0.25pt residual is below SSIM-relevant thresholds (≈ 1/3 px at 96dpi). Source data: `tools/metrics/verify_lm2_quarter_round.py`, `verify_lm2_quarter_round_extended.py`.
+```
+fn p0_y_com_observed(top_margin, raw_offset) -> f32:
+    abs_y = top_margin + raw_offset
+    return floor(abs_y * 2) / 2     # 0.5pt-grid floor
+```
 
-**Round 27 (2026-04-08) follow-up:** The Round 26 "Garamond 10.5pt -0.5pt anomaly" was retracted after 5-trial repeat measurement (`verify_garamond_anomaly.py`). Garamond 10.5pt actually measures cleanly: LM0_h=12.0, LM2 P0_y=75.0, P0_h=18.0, offset=3.0, delta=0.00. The original -0.5 was a one-shot COM/RPC noise event. Sub-pt sweep (9, 9.5, 10, 10.25, 10.5, 10.75, 11, 11.5, 12 pt) shows the offset moves in 0.5pt plateaus tied to LM0_lh increments, with residual deltas confined to ±0.25pt as expected.
+**Phase 1 — TNR 18pt grid 18pt** (expected raw offset = 7.75pt), topMargin
+swept in 0.25pt steps from 72.00 to 75.00:
+
+| topMargin | abs_y_expected | P1_y measured | residual | M1 (no snap) | M2 (round-half-up) | M3 (banker's) |
+|-----------|----------------|---------------|----------|--------------|--------------------|---------------|
+| 72.00     | 79.75          | **79.50**     | -0.25    | 79.75        | 80.00              | 80.00         |
+| 72.25     | 80.00          | **80.00**     | 0        | 80.00        | 80.00              | 80.00         |
+| 72.50     | 80.25          | **80.00**     | -0.25    | 80.25        | 80.00              | 80.00         |
+| 72.75     | 80.50          | **80.50**     | 0        | 80.50        | 80.50              | 80.50         |
+| 73.00     | 80.75          | **80.50**     | -0.25    | 80.75        | 81.00              | 81.00         |
+| 73.25     | 81.00          | **81.00**     | 0        | 81.00        | 81.00              | 81.00         |
+| ...       | ...            | ...           | ...      | ...          | ...                | ...           |
+| 75.00     | 82.75          | **82.50**     | -0.25    | 82.75        | 83.00              | 83.00         |
+
+13/13 measured rows match **floor** (M2/M3 fail every quarter-pt case).
+
+**Phase 2 — TNR 24pt grid 18pt** (expected raw offset 4.25pt): identical
+pattern over the same 13-row sweep.
+
+**Phase 3 — cross-font confirmation at tm=72.00:**
+
+| Font / size           | abs_y_expected | P1_y measured | residual |
+|-----------------------|----------------|---------------|----------|
+| TNR 18pt              | 79.75          | 79.50         | -0.25    |
+| TNR 24pt              | 76.25          | 76.00         | -0.25    |
+| Yu Mincho 14pt        | 78.25 (est.)   | 78.00         | -0.25    |
+| MS Mincho 14pt        | 81.00 (exact)  | 81.00         | 0        |
+
+The "Times 16pt → +0.25 ceil", "Garamond → ceil" claims (Round 26) were
+artifacts of using GDI tmHeight table values that diverged 0.25-0.5pt from
+the true `lm0_lh` for those (font, size) combinations. With a true `lm0_lh`,
+the residual collapses to {-0.25, 0} — never positive — for every font tested.
+
+**Implementation guidance:** Use the analytic formula
+`P0_y_layout = topMargin + (P0_h - lm0_lh) / 2` for actual layout. For
+verifying against COM `Information(6)`, apply 0.5pt-grid floor. The 0.25pt
+residual is below SSIM thresholds (~1/3 px at 96dpi) and never affects
+rendering, only the `Information(6)` reporting precision.
+
+**Source:** `tools/metrics/ra2_quarterpt_residual_origin.py` (33 records:
+13 × TNR 18pt topMargin sweep + 13 × TNR 24pt topMargin sweep + 7
+cross-font cases).
+
+**Round 27 (2026-04-08) follow-up:** The Round 26 "Garamond 10.5pt -0.5pt
+anomaly" was retracted after 5-trial repeat measurement
+(`verify_garamond_anomaly.py`). Garamond 10.5pt actually measures cleanly
+(LM0_h=12.0, LM2 P0_y=75.0, P0_h=18.0, offset=3.0, delta=0.00) — the original
+-0.5 was one-shot COM/RPC noise.
 
 **Application scope by lineRule (Round 28, 2026-04-08, COM-confirmed):**
 
@@ -719,6 +786,585 @@ C: ・U+30FB  ：U+FF1A  ；U+FF1B  ！U+FF01  ？U+FF1F
 - Source data: `tools/metrics/output/yakumono_sweep.json`,
   `pipeline_data/ra_manual_measurements.json`
 
+#### 4.7b Mech 2 — Justify-time Slack Distribution ("reactive absorb") — NEW 2026-05-02
+
+**Mechanism**: independent of and orthogonal to Mech 1 (Type A/B/C above).
+Mech 2 fires at **paragraph layout time** (NOT line-break time) and is the
+"reactive absorb" referenced in commit 1f8b5f2.
+
+##### Trigger conditions (gate)
+
+ALL must hold for Mech 2 to fire on a given line:
+
+1. **Alignment = `jc=both`** (justify). `jc=left/center/right` → no Mech 2.
+   Confirmed: identical probe with `jc=left` produced no compression
+   (line dropped chars instead).
+2. **Line natural width > content_w** (overflow / "slack" available).
+   `slack = sum(natural_widths) - content_w > 0`.
+3. **At least one compressible yakumono is present at line position > 1**
+   (i.e., not at line start). Single line-start yakumono → Word drops a
+   char and re-fits, NOT Mech 2.
+
+When all 3 conditions hold, Mech 2 distributes `slack` across the
+compressible yakumono on the line.
+
+##### Compressible character set
+
+Identical to **Type A + Type B** of Mech 1 (no Type C):
+
+```
+A (open):   （ 「 『 【 〔 ｛ 〈 《 ［ " '
+B (close):  ） 」 』 】 〕 ｝ 〉 》 ］ 、 。 ， ． " ' —
+```
+
+Confirmed compresses for any pair `[yak, X]` or `[X, yak]` where `X` is
+any non-yakumono (CJK ideograph, Latin letter, ASCII punct) — Mech 2 is
+**adjacent-context-blind** (unlike Mech 1's Type A/B/C neighbor rule).
+Tested 12 yakumono chars × 10 neighbor pair configs → all 12 compress.
+
+Type C chars (`― ・ ： ；` etc.) do NOT compress under Mech 2.
+Em-dash `―` (U+2015) confirmed Type C across all measurements.
+
+##### Position rule (line-start exemption)
+
+Mech 2 compression skips yakumono at **line position 1** (very first char
+of the line). All other positions (2..N) compress.
+
+Confirmed by 20-position sweep (`measure_m2_position_sweep.py`):
+`「漢漢…漢` (yak at position 1) → line drops a char.
+`漢「漢…漢` (yak at position 2..19) → 「 advance = 8.0pt (compressed).
+
+This matches JIS X 4051 line-start prohibition (行頭禁則) for closing
+yakumono; for opening yakumono Word's behavior is to skip Mech 2
+rather than compressing.
+
+The "mid-line" terminology in Session 51 R0 / commit 1f8b5f2 is
+operationally equivalent to **`position > 1`** — there is no `% of line
+length` threshold, only "is yakumono at line-start or not".
+
+##### Compression algorithm
+
+```
+fn mech2_compress(line, content_w, fontSize):
+    if alignment != jc=both: return None
+    natural = sum(natural_widths)
+    slack = natural - content_w
+    if slack <= 0: return None       # no overflow
+
+    yak_set = TypeA ∪ TypeB    # see §4.7
+    candidates = [c for c in line[1:]   # skip position 1 (line-start)
+                  if c.char in yak_set]
+    if not candidates:
+        return DROP_AND_REFIT      # cannot compress; drop a char upstream
+
+    # Per-yak minimum width (cap on compression)
+    min_yak_width = fontSize * 2 / 3        # 8.0pt for 12pt font
+                                            # 7.0pt for 10.5pt font
+    max_total_compression = len(candidates) * (fontSize - min_yak_width)
+    if slack > max_total_compression:
+        return DROP_AND_REFIT      # over-cap; drop a char and re-fit
+
+    # Distribute slack across candidates in 0.5pt steps;
+    # total reduction == slack EXACTLY (rounding accommodated)
+    return distribute_slack_in_half_pt_steps(candidates, slack)
+```
+
+##### Compression amounts
+
+For 12pt MS Mincho with 1 candidate yakumono and `slack ∈ {0, 2, 4, 8}`:
+
+| slack | yak advance | n_chars on line |
+|---|---|---|
+| 0 (cw=240=natural) | 12.0pt | 20 |
+| 2 (cw=238) | 10.0pt | 20 |
+| 4 (cw=236) | **8.0pt** | 20 |
+| 8 (cw=232) | (line dropped, n=19) | — |
+
+The `8.0pt = fontSize × 2/3` minimum holds across all 12 tested yakumono
+chars at slack=4.
+
+**Multiple-yakumono distribution** (per `session_51_mechanism2_slack_algorithm.md`,
+27-char probe with 6 yakumono at MS Mincho 12pt):
+
+| slack | per-yak compressions | sum |
+|---|---|---|
+| 4pt | (.5, .5, 1.0, .5, 1.0, .5) | 4.0pt ✓ |
+| 2pt | (.5, .5, 0, .5, 0, .5) | 2.0pt ✓ |
+| 10pt | (1.5, 1.5, 2.0, 1.5, 2.0, 1.5) | 10.0pt ✓ |
+
+The 0.5pt-step distribution is deterministic per Word; total reduction
+= slack exactly.
+
+##### Mech 1 vs Mech 2 interaction (REFINED 2026-05-02 round 2)
+
+Confirmed via dedicated 9-slack precedence sweep
+(`measure_m1_m2_precedence.py`). Probe `漢漢漢」）漢漢「漢漢漢` at MS Mincho 12pt:
+- `」` followed by `）` (Type B → B): Mech 1 fires → 」=6.0pt
+- `）` preceded by `」` but followed by 漢 (CJK): Mech 1 does NOT fire (B→CJK)
+- `「` between CJK ideographs: Mech 1 does NOT fire (single A in CJK)
+
+After Mech 1: post-Mech1 line natural width = 11×12 − 6 = 126pt.
+
+| content_w | post-Mech1 slack | 」 (M1-compressed) | ） (uncomp) | 「 (uncomp) |
+|---|---|---|---|---|
+| 200.0 | −74 (no overflow) | 6.0pt | 12.0 | 12.0 |
+| 126.0 | 0 (exact natural) | 6.0pt | 12.0 | 12.0 |
+| 125.0 | +1 | 6.0pt | 11.5 | 11.5 |
+| 124.0 | +2 | 6.0pt | 11.0 | 11.0 |
+| 123.0 | +3 | 6.0pt | 10.5 | 10.5 |
+| 122.0 | +4 | 6.0pt | 10.0 | 10.0 |
+| 120.0 | +6 | 6.0pt | 9.0 | 9.0 |
+| 118.0 | +8 | 6.0pt | 8.0 | 8.0 (floor) |
+
+**Confirmed rules**:
+
+1. **Mech 2 NEVER touches Mech-1-compressed yakumono.** `」=6.0pt`
+   constant across ALL 9 slack values from −74 to +8. Mech 1's output is
+   final for those chars.
+
+2. **Mech 2 redistributes ONLY across uncompressed yakumono.** `）` and
+   `「` each absorb `slack / n_uncomp_candidates`, in 0.5pt steps, sum =
+   slack EXACTLY.
+
+3. **"Residuals" = char-level set, not line-level slack.** The
+   "residual" set Mech 2 operates on is the subset of yakumono on the
+   line that Mech 1 did NOT compress.
+
+4. **Mech 2 floor still applies:** at slack=+8 with 2 uncomp candidates,
+   each compresses to 8.0pt = `fontSize × 2/3`. Beyond that → drop char.
+
+##### Mech 1 alignment dependency (NEW 2026-05-02)
+
+Confirmed via 5-alignment matrix (`measure_m1_alignment.py`,
+`build_m1_alignment_test.py`). Probe `漢）（漢` (B→A trigger) with kern
+ON / OFF, page width way larger than line natural (no overflow → Mech 2
+cannot fire).
+
+| Setting | jc=both | jc=left | jc=center | jc=right | (no jc) |
+|---|---|---|---|---|---|
+| **kern OFF** | 10.5pt | 10.5pt | 10.5pt | 10.5pt | 10.5pt |
+| **kern ON** | **5.5pt** | **5.5pt** | 5.0pt | 5.0pt | **5.5pt** |
+
+**Mech 1 is alignment-agnostic** — fires under any `<w:jc>` value
+including `(no jc)`/inherited default. Only `<w:kern>` (per session 51
+finding) gates Mech 1.
+
+Note: jc=center / jc=right give 5.0pt vs 5.5pt for jc=both/left — minor
+fractional difference (`fontSize/2 ± 0.25pt`) likely an Information(5)
+measurement artifact at non-left-aligned glyph origins, not a separate
+mechanism.
+
+**Implication for §4.7 / Oxi gate**:
+- `<w:kern>` presence in `docDefaults.rPr` is the SOLE gate for Mech 1.
+- Alignment is irrelevant to Mech 1 (whereas Mech 2 requires jc=both).
+- ed025_p1's R17 big_loser case (Word compressed via Mech 1 in
+  jc=center/right paragraph) is now explained: Mech 1 fired despite
+  non-justify alignment because kern was on at docDefaults level.
+
+##### Mech 2 + wrap-budget intertwined design (NEW 2026-05-02 round 3)
+
+**Status**: characterized via 3 probe sweeps (3, 6, 12 yak; 22 chars
+each) at MS Mincho 12pt, jc=both, content_w sweep in 1pt steps.
+Tools: `measure_m2_wrap_budget.py`, `measure_m2_wrap_budget_chunked.py`.
+Raw data: `pipeline_data/m2_wrap_budget.json`.
+
+###### Observed regularities (P_yak12: 22 chars, 10 yak, 9 compressible):
+
+| Boundary cw | n_chars trans | natural at boundary | slack at boundary |
+|---|---|---|---|
+| 252 | 22 → 21 | 264 (22 chars) | 12 |
+| 240 | 21 → 20 | 252 (21 chars) | 12 |
+| 228 | 20 → 19 | 240 (20 chars) | 12 |
+| 205 | 19 → 17 | 228 (19 chars) | 23 |
+| 181 | 17 → 15 | 204 (17 chars) | 23 |
+| 157 | 15 → 13 | 180 (15 chars) | 23 |
+| 133 | 13 → 11 | 156 (13 chars) | 23 |
+
+**Observation 1**: Each "drop 1 char" transition occurs at slack ≈ 12pt
+= 1×fontSize. Word's wrap algorithm refuses to compress more than
+~12pt total per line — preferring to drop the boundary char and refit.
+
+**Observation 2**: At certain cw values (e.g., 205), Word drops 2 chars
+in one step (19 → 17, skipping 18). This happens when N-1 chars'
+natural width still exceeds cw, forcing Word to skip down to the next
+"natural fit" length.
+
+**Observation 3 (per-yak cap)**: At cw=206 (19 chars, slack=22), Word
+fits 19 chars with 22pt total compression across 9 yak (2.44pt avg).
+At cw=205 (slack=23), 19 chars cannot fit and Word drops. So per-yak
+multi-distribution cap ≈ 22.5pt / 9 = 2.5pt = fontSize × 5/24.
+
+| Yak count | Total cap observed | Per-yak cap |
+|---|---|---|
+| 1 (single, P_1para_Y50 from §4.7b round 1) | 4pt | **4pt = fontSize/3** |
+| 9 (multi, P_yak12) | 22pt | **~2.5pt = fontSize × 5/24** |
+
+The **single-yak cap (4pt) is HIGHER than multi-yak cap (2.5pt)**.
+Hypothesis: Word uses different distribution rules:
+- 1 yak: absorb all slack up to `fontSize/3` (single-char cap)
+- N yak: distribute slack in 0.5pt steps with per-yak cap ≈ 2.5pt
+
+###### Inferred wrap algorithm
+
+```
+fn word_wrap_one_line(chars[], content_w, fontSize):
+    # Phase 1: natural fit length (greedy max chars by natural width).
+    natural_fit_n = max N s.t. sum(natural_widths[0..N]) <= content_w
+
+    # Phase 2: try extending by 1-2 chars via Mech 2 absorption.
+    #
+    # extend_n is constrained by:
+    #   (a) total slack absorbed ≤ ~fontSize (so total compression
+    #       per line stays below 1×fontSize ≈ "drop threshold").
+    #   (b) per-yak compression in 0.5pt steps with cap:
+    #         cap = fontSize/3 if exactly 1 compressible yak on line
+    #         cap = fontSize × 5/24 (~2.5pt) if multiple yak
+    #
+    # In practice the n=natural_fit_n + 1 candidate is checked, and
+    # accepted if its slack ≤ ~fontSize.
+    extend_n = natural_fit_n
+    while extend_n < len(chars):
+        candidate_n = extend_n + 1
+        new_natural = sum(natural_widths[0..candidate_n])
+        new_slack = new_natural - content_w
+        if new_slack <= 0: extend_n = candidate_n; continue   # fits natural
+        # Mech 2 budget check
+        compressible = count_yak_in(chars[0..candidate_n], skip_pos1=True)
+        if compressible == 0: break
+        per_yak_cap = (fontSize / 3.0) if compressible == 1
+                      else (fontSize * 5 / 24)
+        total_cap = compressible * per_yak_cap
+        if new_slack > total_cap or new_slack >= fontSize:
+            break    # cannot absorb; stop extending
+        extend_n = candidate_n
+
+    # Phase 3: emit chars[0..extend_n] and apply Mech 2 distribution.
+    slack = sum(natural_widths[0..extend_n]) - content_w
+    if slack > 0 AND alignment == jc=both:
+        distribute_mech2_in_half_pt_steps(chars[0..extend_n], slack)
+    return chars[0..extend_n]
+```
+
+###### Implementation sketch for Oxi (`break_into_lines`)
+
+Approximately 50-80 LOC addition to `crates/oxidocs-core/src/layout/mod.rs`:
+
+```rust
+// At line-fit decision: after greedy natural-width pack,
+// try to extend by 1 char if Mech 2 can absorb.
+fn try_extend_with_mech2(
+    line_chars: &mut Vec<Char>,
+    next_char: &Char,
+    content_w: f32,
+    font_size: f32,
+    alignment: Alignment,
+) -> bool {
+    if alignment != Alignment::Justify { return false; }
+
+    // Compute candidate natural width
+    let cand_natural: f32 = line_chars.iter().map(|c| c.width).sum::<f32>()
+                          + next_char.width;
+    let new_slack = cand_natural - content_w;
+    if new_slack <= 0.0 { return true; }    // fits naturally
+
+    // Drop-threshold: ~1 fontSize total compression per line
+    if new_slack >= font_size { return false; }
+
+    // Count compressible yak (skip line-start position 1)
+    let compressible: Vec<usize> = line_chars.iter().enumerate()
+        .skip(1)  // skip line-start
+        .chain(std::iter::once((line_chars.len(), next_char)))
+        .filter(|(_, c)| is_yakumono_typeAB(c.ch))
+        .filter(|(_, c)| !c.was_mech1_compressed)
+        .map(|(i, _)| i)
+        .collect();
+    if compressible.is_empty() { return false; }
+
+    // Per-yak cap
+    let per_yak_cap = if compressible.len() == 1 {
+        font_size / 3.0
+    } else {
+        font_size * 5.0 / 24.0
+    };
+    let total_cap = (compressible.len() as f32) * per_yak_cap;
+    new_slack <= total_cap
+}
+
+fn distribute_mech2(
+    line_chars: &mut [Char],
+    slack: f32,
+    font_size: f32,
+) {
+    let candidates: Vec<usize> = line_chars.iter().enumerate()
+        .skip(1)  // line-start exempt
+        .filter(|(_, c)| is_yakumono_typeAB(c.ch))
+        .filter(|(_, c)| !c.was_mech1_compressed)
+        .map(|(i, _)| i)
+        .collect();
+    if candidates.is_empty() { return; }
+
+    // Distribute in 0.5pt steps; sum == slack EXACTLY.
+    let n = candidates.len();
+    let avg = slack / (n as f32);
+    let half_pt = (avg * 2.0).round() / 2.0;   // round to 0.5pt
+    let base_total = half_pt * (n as f32);
+    let residual = slack - base_total;
+    // Adjust some yak by ±0.5pt to make sum == slack
+    let n_adjust = (residual / 0.5).abs().round() as usize;
+    let direction = residual.signum() * 0.5;
+    for (k, &idx) in candidates.iter().enumerate() {
+        let mut comp = half_pt;
+        if k < n_adjust { comp += direction; }
+        line_chars[idx].width -= comp;
+    }
+}
+```
+
+###### Open questions / refinements needed
+
+1. **Per-yak cap exact value** — observed 2.5pt for 9 yak, 4pt for
+   1 yak. Linear interpolation? Stepped function? Test 2/3/4/5 yak
+   to nail down.
+2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
+   exact rule for whether to drop 1 vs drop multiple isn't fully
+   characterized. Possibly: Word tries N, then N-1, then N-2; takes
+   the first natural-fit length and goes back to it. Verify.
+3. **Mech 1 + Mech 2 simultaneous** — per §4.7b round 2, Mech 2
+   skips Mech-1-compressed yak. The wrap algorithm above must use
+   the post-Mech-1 width when computing natural and yak counts.
+4. **Per-font cap variation** — All tests at MS Mincho 12pt. 10.5pt
+   may have slightly different cap (`fontSize × 5/24` formula
+   predicts 2.1875pt for 10.5pt; needs verification).
+
+##### The 8.0 / 7.5 / 5.5pt observation
+
+Question from Session 51 R0: "8.0/7.5/5.5pt の使い分け基準?"
+
+| Value | Mechanism | Source |
+|---|---|---|
+| **5.5pt** | Mech 1 Type A/B/C half-width | fontSize 11pt × 1/2 = 5.5pt |
+| **6.0pt** | Mech 1 half-width | fontSize 12pt × 1/2 = 6.0pt |
+| **7.0pt** | Mech 2 floor | fontSize 10.5pt × 2/3 = 7.0pt |
+| **7.5pt** | Mech 2 distributed | non-floor partial reduction |
+| **8.0pt** | Mech 2 floor | fontSize 12pt × 2/3 = 8.0pt |
+| **10.0–11.5pt** | Mech 2 partial compression | within slack budget |
+
+So:
+- 5.5/6.0pt = Mech 1 fontSize/2 half-width ("compressed to half")
+- 7.0/8.0pt = Mech 2 floor (fontSize × 2/3 minimum)
+- 7.5/8.5pt etc = Mech 2 partial in 0.5pt-step distribution
+
+##### Source data
+
+- Round 1 (10 trigger pairs × 4 slacks): `pipeline_data/m2_trigger_pairs.json`,
+  `tools/metrics/measure_m2_trigger_pairs.py`
+- Round 2 (position×alignment + 16-char extended set):
+  `pipeline_data/m2_position_charset.json`,
+  `tools/metrics/measure_m2_position_and_charset.py`
+- Round 3 (position sweep 1..20): `pipeline_data/m2_position_sweep.json`,
+  `tools/metrics/measure_m2_position_sweep.py`
+- Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
+
+#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02, REFINED 2026-05-02 round 2)
+
+**Status**: trigger fully characterized. Mech 3 = same algorithm as
+Mech 2 but fires under `jc=left` as well as `jc=both`. Confirmed by
+per-line per-char COM measurement + 25-variant trigger bisect.
+
+##### Trigger conditions (FINAL)
+
+ALL must hold:
+1. **`<w:characterSpacingControl w:val="V"/>`** in `word/settings.xml`
+   with **`V ∈ {"compressPunctuation", "compressPunctuationAndJapaneseKana"}`**.
+   `V = "doNotCompress"` (= ECMA-376 default) → Mech 3 disabled.
+   Element absent → Mech 3 disabled.
+2. Line natural width > content_w (overflow > 0).
+3. ≥1 compressible yakumono at line position > 1.
+
+**`<w:kern>` is NOT required for Mech 3** (proven independent of Mech 1).
+
+##### Trigger bisect — definitive evidence
+
+`tools/metrics/bisect_mech3_trigger.py` (15 variants) +
+`tools/metrics/bisect_mech3_csc_values.py` (10 variants).
+
+Round 1 (file/element bisect):
+| Removed/changed | Mech 3 fires? |
+|---|---|
+| (baseline 7f272a clone, full settings.xml) | ✓ FIRES |
+| `<w:characterSpacingControl/>` removed | **✗ NOT** ← SOLE BLOCKER |
+| settings.xml replaced with bare-minimum stub | ✗ NOT |
+| `<w:useFELayout/>` removed | ✓ |
+| `<w:balanceSingleByteDoubleByteWidth/>` removed | ✓ |
+| `<w:adjustLineHeightInTable/>` removed | ✓ |
+| compatibilityMode 14 → 15 | ✓ |
+| entire `<w:compat>` block removed | ✓ |
+| `<w:kern>` removed from docDefaults | ✓ |
+| `<w:themeFontLang>` removed | ✓ |
+| `theme/theme1.xml` removed | (Word reports corrupted; inconclusive) |
+| `fontTable.xml` removed | ✓ |
+
+Only `characterSpacingControl` removal disables Mech 3.
+
+Round 2 (cSC value × kern matrix, 10 variants):
+| cSC value | kern | jc | Mech 2/3 fires? |
+|---|---|---|---|
+| compressPunctuation | yes | left | ✓ |
+| compressPunctuation | no | left | ✓ ← kern not needed |
+| compressPunctuation | yes | both | ✓ |
+| **doNotCompress** | yes | left | **✗** |
+| **doNotCompress** | no | left | **✗** |
+| **doNotCompress** | yes | both | **✗** |
+| compressPunctuationAndJapaneseKana | yes | left | ✓ ← equivalent to compressPunctuation |
+| (element absent) | yes | left | ✗ ← default = doNotCompress |
+
+##### Why Session 51 minimal repros never fired
+
+Session 51 R0 noted that synthesized minimal OOXML never triggered
+Mech 3 even with kern present, while clone-real-doc DID trigger.
+Original interpretation: "real-doc supporting files contain unknown
+trigger element". Actual cause (this round): synthesized minimal
+OOXML lacks `word/settings.xml` entirely, so cSC defaults to
+`doNotCompress` → no Mech 3. The "supporting files" are trigger only
+because the real doc's settings.xml contains
+`<w:characterSpacingControl w:val="compressPunctuation"/>`.
+
+##### ECMA-376 reference
+
+ECMA-376 §17.15.1.10 `characterSpacingControl` defines this element
+as a document-level setting controlling yakumono compression at
+paragraph layout time. Valid values per `ST_CharacterSpacing` enum:
+- **doNotCompress** (default — no compression)
+- **compressPunctuation** (compress yakumono adjacent to other yakumono
+  or to extend lines, applied only at justify per spec)
+- **compressPunctuationAndJapaneseKana** (additionally compresses Japanese
+  kana characters)
+
+Word's implementation extends "applied only at justify" to also fire
+under `jc=left` — this is undocumented behavior treated as Mech 3 here.
+
+##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
+
+```
+fn mech3_compress(line, content_w, fontSize):
+    natural = sum(natural_widths_after_mech1)
+    slack = natural - content_w
+    if slack <= 0: return None
+    candidates = [c for c in line[1:] if c in TypeA∪TypeB
+                                       and not c.was_mech1_compressed]
+    return distribute_in_half_pt_steps(candidates, slack)
+            // total reduction == slack EXACTLY
+```
+
+The algorithm is the **same as Mech 2**: distribute slack across
+uncompressed yakumono in 0.5pt steps, sum equals slack.
+
+##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
+
+```
+fn mech3_compress(line, content_w, fontSize):
+    natural = sum(natural_widths_after_mech1)
+    slack = natural - content_w
+    if slack <= 0: return None
+    candidates = [c for c in line[1:] if c in TypeA∪TypeB
+                                       and not c.was_mech1_compressed]
+    return distribute_in_half_pt_steps(candidates, slack)
+            // total reduction == slack EXACTLY
+```
+
+The algorithm is the **same as Mech 2**: distribute slack across
+uncompressed yakumono in 0.5pt steps, sum equals slack. The only
+distinction from Mech 2 is the **alignment gate is relaxed** to
+include `jc=left`.
+
+##### Empirical regression — 5 minimal repros (clone of 7f272a)
+
+Tools: `measure_mech3_compression_formula.py` (5 probes × 2 alignments,
+all clone 7f272a's supporting files; only `document.xml` replaced).
+
+| Probe | jc | n_chars | natural_imp | actual | overflow | n_yak | comp_dist | total |
+|---|---|---|---|---|---|---|---|---|
+| P_yak1_short | left | 29 | 300.5 | 300.5 | −164.4 | 2 | 0/0 | 0 |
+| P_yak1_short | both | 29 | 300.5 | 300.5 | −164.4 | 2 | 0/0 | 0 |
+| P_yak2_long | left | 40 | 416.0 | 416.0 | −48.9 | 3 | 0/0/0 | 0 |
+| P_yak2_long | both | 40 | 416.0 | 416.0 | −48.9 | 3 | 0/0/0 | 0 |
+| **P_yak3_overflow** | **left** | **45** | **468.5** | **465.0** | **+3.6** | **3** | **1.0 / 1.5 / 1.0** | **3.5** |
+| **P_yak3_overflow** | **both** | **45** | **468.5** | **465.0** | **+3.6** | **3** | **1.0 / 1.5 / 1.0** | **3.5** |
+| P_yak2_padded | left | 37 | 384.5 | 384.5 | −80.4 | 2 | 0/0 | 0 |
+| P_yak2_padded | both | 37 | 384.5 | 384.5 | −80.4 | 2 | 0/0 | 0 |
+
+The **P_yak3_overflow** probe with overflow=+3.6pt produces 3.5pt total
+compression in **0.5pt-step distribution**: 1.0 / 1.5 / 1.0 (sum=3.5
+≈ overflow). **jc=left and jc=both produce IDENTICAL output**.
+
+No-overflow probes (yak1_short, yak2_long, yak2_padded) produce zero
+compression under both alignments — Mech 3 needs overflow to fire,
+same as Mech 2.
+
+##### 7f272a P13 reference data
+
+Original `7f272a2dfd3b_index-21.docx` paragraph 13 (jc=left, kern in
+docDefaults):
+
+| Line | n_chars | actual | n_yak | per-yak compression | total | overflow estimate |
+|---|---|---|---|---|---|---|
+| L1 | 44 | 454.5 | 3 | `（`=1.0, `）`=1.0, `、`=0.5 | 2.5pt | ≈ +2.5pt |
+| L2 | 45 | 465.0 | 3 | `（`=2.5, `）`=2.5, `、`=2.5 | 7.5pt | ≈ +7.5pt |
+
+Both lines: total compression ≈ overflow, distributed in 0.5pt steps.
+L1 distribution `(1.0, 1.0, 0.5)` and L2 distribution `(2.5, 2.5, 2.5)`
+are both valid 0.5pt-step partitions of their respective slacks. The
+distribution choice (uniform vs spread) appears to depend on slack
+size relative to candidate count.
+
+##### Hypotheses tested and falsified
+
+| Hypothesis | Status | Evidence |
+|---|---|---|
+| (a) slack distribution | **CONFIRMED** | All probes consistent: total_compression ≈ overflow, sum=slack |
+| (b) grid-snap driven | REFUTED | Compression amounts {1.0, 1.5, 2.5pt} are NOT multiples of `linePitch=18pt` or any character grid pitch |
+| (c) per-yak = font_size × const | REFUTED | Per-yak ratios vary (0.86, 0.90, 0.95, 0.76) line-by-line; no single constant fits |
+
+##### Implication for Oxi (REFINED — concrete trigger now known)
+
+The Mech 2 implementation sketch in §4.7b is reusable for Mech 3 with
+**a single, well-defined gate change**:
+
+```rust
+// Document-level setting from word/settings.xml
+fn doc_compresses_punctuation(settings: &Settings) -> bool {
+    matches!(
+        settings.character_spacing_control.as_deref(),
+        Some("compressPunctuation") | Some("compressPunctuationAndJapaneseKana")
+    )
+}
+
+// At line layout time:
+fn should_apply_mech_2_or_3(
+    alignment: Alignment,
+    doc_compresses_punct: bool,
+) -> bool {
+    if !doc_compresses_punct { return false; }
+    matches!(alignment, Alignment::Justify | Alignment::Left)
+    // jc=center / jc=right: not yet tested here; assume false until verified
+}
+```
+
+The two gates of yakumono compression are **independent**:
+- **Mech 1** gate = `<w:kern>` in `docDefaults.rPrDefault.rPr`
+- **Mech 2/3** gate = `<w:characterSpacingControl>` value in `word/settings.xml`
+
+Either can fire without the other; both can fire on the same line
+(Mech 1 first, Mech 3 on residuals — see §4.7b round 2).
+
+##### Source data
+
+- 7f272a per-line: `pipeline_data/mech3_7f272a_perline.json`,
+  `tools/metrics/measure_mech3_7f272a_per_line.py`
+- 5-probe formula investigation: `pipeline_data/mech3_compression_formula.json`,
+  `tools/metrics/measure_mech3_compression_formula.py`
+- Session 51 prior context: `session_51_mech3_minimal_repro.md`
+
 ---
 
 ## 5. Page Break (page_break)
@@ -905,17 +1551,44 @@ fn apply_tab(tab_type, tab_pos_pt, text_before_width, text_after) -> f32:
 - Right tab @432pt (8640tw): "Right"(~23pt) -> x=409pt, right approx. 432pt ✓
 - Decimal tab @216pt (4320tw): "123.45" -> decimal point at approx. 216pt ✓
 
-### 6.4 Default Tab Application
+### 6.4 Default Tab Application (CONFIRMED 2026-05-02, `ra2_default_tab.py`)
 
-When no custom tabs are defined, automatic tab positions are generated at DefaultTabStop intervals.
+When no custom tabs are defined, automatic tab positions are generated at
+`<w:defaultTabStop w:val="N"/>` intervals (settings.xml; default = 720tw =
+36pt = 0.5in).
 
 ```
-fn next_tab_position(current_x, margin_left, default_interval) -> f32:
-    // First default tab position beyond current position
+fn next_tab_position(current_x, margin_left, default_interval_pt) -> f32:
+    # First default tab position strictly beyond current x.
     offset = current_x - margin_left
-    n = floor(offset / default_interval) + 1
-    return margin_left + n * default_interval
+    n = floor(offset / default_interval_pt) + 1
+    return margin_left + n * default_interval_pt
 ```
+
+**COM measurement confirmed via 3 fixtures × 5 paragraph patterns = 15
+measurement points** (all match formula exactly):
+
+For body Calibri 11pt, leftMargin=72pt:
+
+| defaultTab | P1: ""+TAB | P2: "A"+TAB | P3: "ABCDE"+TAB | P4: "A"+TAB+TAB | P5: "X"+TAB+"Y"+TAB |
+|------------|------------|-------------|-----------------|-----------------|---------------------|
+| 360tw (18pt) | 90.0  | 90.0  | **108.0** (ABCDE > 18) | 108.0 | 108.0 |
+| 720tw (36pt) | 108.0 | 108.0 | 108.0           | 144.0           | 144.0               |
+| 1440tw (72pt)| 144.0 | 144.0 | 144.0           | 216.0           | 216.0               |
+
+P3 (ABCDE width ≈ 30pt at margin) crosses one 18pt default tab, so the tab
+lands at the **second** default position (= 72 + 2×18 = 108) rather than the
+first (90). For 36pt and 72pt defaults, ABCDE fits within the first interval,
+so the tab still lands at 72+36 or 72+72.
+
+Formula validation per case (defaultTab=360tw=18pt, P3 "ABCDE"+TAB):
+- ABCDE width ≈ 30pt → current_x ≈ 102pt
+- offset = 102 - 72 = 30pt
+- n = floor(30/18) + 1 = 1 + 1 = 2
+- next_tab = 72 + 2×18 = **108** ✓ (matches measured)
+
+**Source:** `tools/metrics/build_default_tab_fixtures.py` +
+`measure_default_tab_fixtures.py` (3 fixtures × 5 patterns = 15 records).
 
 ### 6.5 Interaction Between Tabs and Indents
 
@@ -949,12 +1622,44 @@ fn next_custom_tab(current_x_from_margin, tab_stops, effective_indent) -> Option
 - indent=180, tab@144: **tab@144 < indent -> skipped**, tab@288 used
 - hanging indent: P1 effective=36(72-36), P2 effective=72
 
-### 6.6 Tab Leaders
+### 6.6 Tab Leaders (REFINED 2026-05-02, `ra2_tab_leader.py`)
 
-- `dot`: dotted leader
-- `hyphen`: dash leader
-- `underscore`: underscore leader
-- Leader characters fill the tab space (used in table of contents, etc.)
+OOXML `<w:tab w:leader="X" .../>` directs Word to **fill the empty span**
+between (text-end-before-tab) and (tab-position) with repeated leader
+characters. **The leader does NOT affect placement of the after-tab text.**
+
+**Leader type → glyph mapping** (per ECMA-376 §17.3.1.37):
+
+| `w:leader` value | Glyph used | Codepoint |
+|------------------|------------|-----------|
+| `none`           | (empty fill — no glyph) | —    |
+| `dot`            | `.`        | U+002E    |
+| `hyphen`         | `-`        | U+002D    |
+| `underscore`     | `_`        | U+005F    |
+| `middleDot`      | `·`        | U+00B7    |
+| `heavy`          | `▬` (heavy horizontal line) | implementation-specific |
+
+**Tab placement invariance — COM measurement confirmed:** All 5 leader types
+({none, dot, hyphen, underscore, middleDot}) produce **identical x positions**
+for the after-tab text across all 4 tab alignments (left / center / right /
+decimal). 4 fixtures × 5 paragraphs = 20 records, after_tab_x agrees within a
+single fixture across leaders to 0.0pt:
+
+| tab type      | tab_pos (abs) | "99" after_tab_x | offset_within_pos          |
+|---------------|---------------|------------------|----------------------------|
+| left @288pt   | 360           | 360.0            | 0 (left edge at tab)       |
+| center @288pt | 360           | 354.5            | -5.5 (= "99" width / 2)    |
+| right @432pt  | 504           | 493.0            | -11 (= "99" width)         |
+| decimal @288pt| 360           | 349.0            | -11 (no decimal → right)   |
+
+**Implementation guidance:** Apply tab placement first using §6.3's tab-type
+formulas; then, if `leader != none`, fill the gap (text-end → tab-position)
+with repeated leader glyphs in the run's font. Glyph spacing is determined
+by Word's standard text shaper for that font (no special inter-glyph kerning).
+Tab length determines the leader-glyph count.
+
+**Source:** `tools/metrics/build_tab_leader_fixtures.py` +
+`measure_tab_leader_fixtures.py` (4 fixtures × 5 leader types each).
 
 ---
 
@@ -1023,22 +1728,63 @@ fn column_line_overflow(cursor_y, line_height, col_bottom, next_col_start_y) -> 
 
 ## 12. Numbered Lists (numbering)
 
-### 12.1 Basic Layout
+### 12.1 Basic Layout (REFINED 2026-05-02, `ra2_numbered_list.py`)
 
 ```
-fn list_paragraph_layout():
-    // Numbered list = hanging indent + list marker
-    // leftIndent = text start position (from margin)
-    // firstLineIndent = -leftIndent (hanging: width of marker area)
-    // Marker is placed between margin+0 and margin+leftIndent
+fn list_paragraph_x_positions(margin, leftIndent, hanging) -> (f32, f32):
+    # leftIndent and hanging are determined by:
+    #   1. Direct pPr <w:ind/> if present, else
+    #   2. Numbering's pPr <w:ind/> via numId/abstractNum lookup, else
+    #   3. Style's <w:ind/> via basedOn chain, else
+    #   4. docDefaults
+    marker_x = margin + leftIndent - hanging
+    body_text_x = margin + leftIndent           # standard case
+    return (marker_x, body_text_x)
+
+fn list_marker_overflow(marker_width_pt, hanging_pt, default_tab_pt=36) -> Option<f32>:
+    # When the rendered marker (digits + format glyphs) is wider than the
+    # hanging area, body text is pushed to the next default tab stop.
+    if marker_width_pt > hanging_pt:
+        n_tabs = ceil((marker_width_pt - hanging_pt) / default_tab_pt)
+        return Some(margin + leftIndent + n_tabs * default_tab_pt)
+    return None  # body text at margin + leftIndent
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Basic numbered list (1.2.3.): leftIndent=22pt, firstLineIndent=-22pt
-- Text start position = margin+22pt (= leftIndent)
-- Bullet list: same (li=22, fli=-22), marker=U+F06C (Wingdings)
+**ListFormat.ListString rendering by numFmt** (10 fixtures × 100+ markers
+verified, all match ECMA-376 §17.9.17):
 
-### 12.2 Indent by Nesting Level
+| numFmt        | Sequence                           | lvlText template     |
+|---------------|------------------------------------|----------------------|
+| `decimal`     | 1, 2, ..., 9, 10, 11, ..., 100, 999| `%1.`                |
+| `upperRoman`  | I, II, III, IV, V, VI, ..., X      | `%1.`                |
+| `lowerRoman`  | i, ii, iii, iv, v, vi, ..., x      | `%1.`                |
+| `upperLetter` | A, B, C, ..., J, K, ..., Z, AA, ...| `%1.`                |
+| `lowerLetter` | a, b, c, ..., j, k, ..., z, aa, ...| `%1.`                |
+| `bullet`      | (single glyph from lvlText)        | `•`, `▪`, etc.       |
+
+**Custom lvlText templates supported** (verified with `(%1)` and `%1)`):
+- `(%1)` → `(1)`, `(2)`, ..., `(12)` ✓
+- `%1)` → `1)`, `2)`, ..., `12)` ✓
+
+### 12.2 Marker-Width Overflow (NEW 2026-05-02)
+
+When a multi-digit marker exceeds the hanging-indent width, the body text is
+pushed to the next default tab stop. Verified with leftIndent=720tw=36pt,
+hanging=360tw=18pt, default_tab=720tw=36pt, body Calibri 11pt:
+
+| Marker text       | Rendered width | Hanging area | Body text x_observed |
+|-------------------|----------------|--------------|----------------------|
+| `1.`              | ~6pt           | 18pt         | 90.0pt (= margin+leftIndent-hanging)        |
+| `12.`             | ~9pt           | 18pt         | 90.0pt (still fits)                          |
+| `100.`            | ~13pt          | 18pt         | 90.0pt                                        |
+| `999.`            | ~14pt          | 18pt         | 90.0pt                                        |
+| `(1)` ... `(11)`  | ~12-22pt       | 18pt         | 90.0pt                                        |
+| **`(12)` (4-char)** | ~24pt          | 18pt         | **126.0pt** (pushed to next 36pt tab stop)  |
+
+The threshold is when marker_glyph_width > hanging_width (in pt), at which
+point body text shifts by one default-tab-interval (default 36pt = 720tw).
+
+### 12.3 Indent by Nesting Level (CONFIRMED 2026-03-29)
 
 | Level | leftIndent | firstLineIndent | Text start (margin-relative) |
 |-------|-----------|-----------------|----------------------|
@@ -1049,11 +1795,18 @@ fn list_paragraph_layout():
 - Indent increment between levels: +10.5pt
 - firstLineIndent is the same across all levels (-22pt)
 
-### 12.3 Interaction Between Lists and Custom Tabs
+### 12.4 Interaction Between Lists and Custom Tabs
 
 - Text within lists starts from the leftIndent position
-- Custom tabs (@144pt) are at absolute margin positions (not affected by list indent)
-- Tab between number and text is the list's implicit tab
+- Custom tabs (@144pt) are at absolute margin positions (not affected by
+  list indent)
+- The implicit tab between marker and body text is rendered as a tab to
+  the leftIndent boundary (where body text begins)
+
+**Source:** `tools/metrics/build_numbered_list_fixtures.py` +
+`measure_numbered_list_fixtures.py` (10 fixtures × {decimal multi-digit,
+upperRoman, lowerRoman, upperLetter, lowerLetter, bullet, (%1), %1)} ×
+varying start_num to cross 9→10 and 99→100 boundaries).
 
 ---
 
@@ -1108,14 +1861,122 @@ All 35 in-regime data points fit `delta = (pitch - ceil(nat_lh)) / 2` exactly (0
 the natural line height, Word snaps the line to **2× pitch** (or higher multiple) and
 the first-line offset behaves correspondingly. Out of scope for §8.2; covered by §1.4.
 
-**Tall-header pushdown (still TBD):** When header content overflows headerDistance and
-crosses topMargin, body Y is pushed down. Earlier note ("3-line 14pt header → body_y=90pt
-when topMargin=72") was measured for noGrid; the formula has not been re-verified under
-the corrected spec and remains a candidate for follow-up Ra2 measurement.
+**Tall-header pushdown (CONFIRMED 2026-05-02, ra2_tall_header_pushdown.py + ra2_tall_header_edge_cases.py):**
+
+When header content's vertical extent exceeds `topMargin - headerDistance`, the body
+first-line Y is pushed down. Closed form (noGrid):
+
+```
+fn body_first_line_y_with_header(top_margin, header_dist, header_paragraphs) -> f32:
+    block_h = sum(per_line_height(p) for p in header_paragraphs)
+    return max(top_margin, header_dist + block_h)
+```
+
+Where `per_line_height(p)` follows §1 by paragraph's lineSpacingRule:
+- `single` / `auto`: GDI natural line height (with CJK 83/64 multiplier per §1.2)
+- `exact V`: exactly `V` (no rounding, no CJK multiplier)
+- `multiple X`: `single_LH × X`
+- `atLeast V`: `max(single_LH, V)`
+
+**Phase A — line-count threshold (Calibri 11pt, hd=36, tm=72, noGrid):**
+
+| N | hdr_pN_y | body_y | hd + N×nat_lh predicted | observed |
+|---|----------|--------|--------------------------|----------|
+| 1 | 36.0     | 72.0   | 49.5 (capped at tm=72)   | 72.0 ✓   |
+| 2 | 49.5     | 72.0   | 63.0 (capped)            | 72.0 ✓   |
+| 3 | 63.0     | 76.5   | 76.5                     | 76.5 ✓   |
+| 4 | 76.5     | 89.5   | 90.0                     | 89.5 (-0.5) |
+| 5 | 89.5     | 103.0  | 103.5                    | 103.0 (-0.5) |
+| 6 | 103.0    | 116.5  | 117.0                    | 116.5 (-0.5) |
+| 7 | 116.5    | 130.0  | 130.5                    | 130.0 (-0.5) |
+
+**Phase C — `body_y - hd` is invariant under hd-shift** (3-line Calibri 14pt, tm=72, noGrid):
+all of hd ∈ {36, 54, 72, 90} produce **block_h = 51.5pt** (= body_y - hd) exactly.
+This empirically confirms `body_y = hd + block_h` whenever hd + block_h > tm.
+
+**Phase F — heterogeneous-line header** (3 lines mixed sizes, hd=36, tm=72, noGrid):
+
+| Line sizes | gaps | last_extent | block_obs = body_y - hd | Σ per-line nat_lh predicted |
+|------------|------|-------------|-------------------------|-----------------------------|
+| 14/14/14   | 17/17 | 17.5       | 51.5                    | 51.5 ✓                      |
+| 8/14/8     | 10/17 |  9.5       | 36.5                    | ≈ 10+17+10 = 37 (-0.5)      |
+| 14/8/14    | 17/10 | 17.0       | 44.0                    | ≈ 17+10+17 = 44 ✓           |
+| 11/24/11   | 13.5/29 | 13.5     | 56.0                    | ≈ 13.5+29+13.5 = 56 ✓       |
+
+**block_h = Σ over each header paragraph of its own per-line height** is the correct
+generalization (NOT `N × first-line-height`).
+
+**Phase G — CJK fonts** (3-line, hd=36, tm=72, noGrid): MS Gothic / MS Mincho / Yu Mincho
+at 11pt and 14pt all match block_h = sum of per-line CJK-multiplied nat_lh, e.g.:
+- MS Gothic 14pt: gaps[18, 18.5] last 18 → 54.5 ✓
+- Yu Mincho 14pt: gaps[23.5, 23.5] last 23.5 → 70.5 ✓
+
+**Quantization noise:** ±0.5pt due to Word's 0.5pt sub-pt grid snap on cumulative Y.
+With `lineSpacingRule=exact`, noise is **0** (Phase E4): exact 12/18/24/36pt × 3 lines
+all yield block_h = 3·V to 0.0pt precision.
+
+**Empty header (Phase E1):** body_y = topMargin **exactly**, regardless of headerDistance.
+
+**First-page-different header (Phase E3):** Pushdown applies per-page based on that
+page's *active* header story: a 1-line short Headers(wdHeaderFooterFirstPage) on page 1
+keeps body_y=72; the same doc's tall Headers(wdHeaderFooterPrimary) on page 2 produces
+body_y=87.5 (matching Phase C hd=36). Headers are independent per `evenPage` /
+`firstPage` flag.
+
+**Footer mirror (Phase E2):** Footer extends upward from `pageHeight - footerDist`,
+inversely symmetric to header. Body's bottom-edge constraint becomes:
+
+```
+fn body_area_bottom_y(page_height, bottom_margin, footer_dist, footer_paragraphs) -> f32:
+    block_h_ftr = sum(per_line_height(p) for p in footer_paragraphs)
+    footer_top_y = page_height - footer_dist - block_h_ftr
+    return min(page_height - bottom_margin, footer_top_y)
+```
+
+Verified at N=1..5 for 14pt Calibri footer (hd=36, fd=36, tm=72, bm=72, page_h=841.9):
+
+| N | ftr_p1_y | ftr_pN_y | predicted footer_top_y | last_body_y_p1 | body_max predicted |
+|---|----------|----------|-------------------------|----------------|---------------------|
+| 1 | 789.00   | 789.00   | 805.9 - 17 = 788.9      | 743.5          | 769.9 (bm)          |
+| 2 | 771.50   | 789.00   | 805.9 - 34 = 771.9      | 743.5          | 769.9 (bm; ftr<tm)  |
+| 3 | 754.50   | 789.00   | 805.9 - 51 = 754.9      | 730.0          | 754.5 (ftr_top)     |
+| 4 | 737.50   | 789.00   | 805.9 - 68 = 737.9      | 716.5          | 737.5 (ftr_top)     |
+| 5 | 720.50   | 789.00   | 805.9 - 85 = 720.9      | 703.0          | 720.5 (ftr_top)     |
+
+**Grid interaction (Phase E, EXTENDED 2026-05-02 via
+`measure_grid_pitch_tall_header.py`):** Sweep `linePitch ∈ {300, 360, 420,
+480, 540, 600 tw} = {15, 18, 21, 24, 27, 30 pt}` with 3-line and 4-line
+Calibri 14pt headers, body Calibri 11pt at python-docx default (Multiple
+1.15 ⇒ body_nat_lh_eff ≈ 15.5pt, `ceil = 16`):
+
+| pitch | hdr_pN_y | body_p1_y (3-line hdr) | offset_obs | offset_pred §8.2 = max(0, (pitch-16)/2) | ε       |
+|-------|----------|-------------------------|------------|------------------------------------------|---------|
+| 15pt  | 75.5     | 97.0                    | 0          | 0 (-0.5 clamped)                         | 0       |
+| 18pt  | 75.5     | 98.5                    | +1.5       | +1.0                                     | +0.5    |
+| 21pt  | 75.5     | 100.5                   | +3.5       | +2.5                                     | +1.0    |
+| 24pt  | 75.5     | 102.0                   | +5.0       | +4.0                                     | +1.0    |
+| 27pt  | 75.5     | 104.0                   | +7.0       | +5.5                                     | +1.5    |
+| 30pt  | 75.5     | 105.5                   | +8.5       | +7.0                                     | +1.5    |
+
+The §8.2 closed form `grid_offset = max(0, (pitch - ceil(body_nat_lh)) / 2)`
+captures the bulk pattern, but a small **pitch-dependent residual ε grows
+0 → 1.5pt** as pitch grows from 15pt to 30pt. Likely an additional
+half-cell rounding on the body's first-line top under tall-header overflow.
+Below SSIM threshold for typical doc widths but flagged for future
+refinement.
+
+The 4-line header sweep produces the same pattern shifted by exactly one
+header line height (39.5pt → 59pt block), confirming the grid offset is
+applied AFTER the header overflow component, not within it.
 
 **Old "+~2.5pt" offset claim is RETRACTED.** It was either misread or specific to a
 single document with grid/font combo accidentally producing ~2.5pt; sweep above shows
 delta varies smoothly from 0 to >5 with grid pitch and is **0 in noGrid**.
+
+**Source:** `tools/metrics/ra2_tall_header_pushdown.py` (36 records: 7 line-counts ×
+6 sizes × 6 hdrDists × 4 topMargins × 2 grid pitches × 5 heterogeneous patterns × 6
+CJK fonts/sizes); `tools/metrics/ra2_tall_header_edge_cases.py` (E1 empty, E2 footer
+mirror N=1..5, E3 first-page-different, E4 exact-line-spacing pt=12/18/24/36).
 
 ### 8.3 Footer Position
 
@@ -1141,35 +2002,145 @@ fn footer_y(page_height, footer_distance) -> f32:
 - LineSpacing: 12pt (Single)
 - SpaceBefore/After: 0pt
 
-### 9.2 Footnote Position
+### 9.2 Footnote Position (REFINED 2026-05-02, `ra2_footnote_separator_formula.py`)
+
+The footnote area extends **upward** from `pageHeight - bottomMargin`. Each
+footnote occupies a fixed-height "block" anchored at the bottom of the page
+content area:
 
 ```
 fn footnote_area(page_height, bottom_margin, footnotes) -> (f32, f32):
-    // Footnotes are placed at the bottom of the page body area
-    // body_area_bottom = page_height - bottom_margin
-    // footnote_area extends upward from body_area_bottom
-    area_height = separator_height + sum(fn.line_height for fn in footnotes)
-    footnote_start_y = body_area_bottom - area_height
-    return (footnote_start_y, body_area_bottom)
+    # block height per footnote depends on font size + visual line count
+    block_h = sum(fn_block_height(fn) for fn in footnotes)
+    footnote_area_bottom = page_height - bottom_margin
+    footnote_area_top    = footnote_area_bottom - block_h
+    return (footnote_area_top, footnote_area_bottom)
+
+fn fn_y(i, n_footnotes, page_height, bottom_margin, block_heights) -> f32:
+    # Information(6) value (line-box top) for footnote i (1-indexed)
+    fnN_y = page_height - bottom_margin - block_heights[n_footnotes - 1]
+    return fnN_y - sum(block_heights[i:n_footnotes - 1])
 ```
 
-**COM measurement confirmed (2026-03-29):**
-- Single footnote: y=752.5pt (body bottom=769.9 -> 17.4pt above)
-- Multiple footnotes (3): y=717.0, 735.0, 752.5 (interval approx. 17-18pt)
-- Footnotes compress the body area (body line count decreases)
+**Phase A — single-line default (Calibri 10.5pt) footnotes, page_h=841.9, bm=72:**
+
+| N | fn1.y  | fn2.y  | fn3.y  | fn4.y  | fn5.y  | block / fn |
+|---|--------|--------|--------|--------|--------|------------|
+| 1 | 752.50 |        |        |        |        | 17.5pt     |
+| 2 | 735.00 | 752.50 |        |        |        | 17.5pt     |
+| 3 | 717.00 | 735.00 | 752.50 |        |        | 17.5pt     |
+| 5 | 682.00 | 699.50 | 717.00 | 735.00 | 752.50 | 17.5pt     |
+
+`fn(N).y = 752.5 = (page_h - bm) - 17.5 = 769.9 - 17.5` (with ±0.4pt rounding,
+since `pageHeight - bm = 769.9` and the footnote-area-bottom snaps to a
+half-pt grid). Each preceding footnote stacks one block height upward.
+
+**Phase B — multi-visual-line footnote decomposition (CONFIRMED 2026-05-02,
+`ra2_footnote_multiline_decompose.py`):**
+
+For a single footnote with N visual lines (text wrapped to N lines), default
+fn font Calibri 10.5pt:
+
+| N visual lines | fn1.y  | block_h (= 769.9 - fn1.y) | predicted (N × 13 + 4.5) |
+|----------------|--------|----------------------------|---------------------------|
+| 1              | 752.50 | 17.4pt                     | 17.5 ✓                    |
+| 2              | 739.50 | 30.4pt                     | 30.5 ✓                    |
+| 3              | 726.50 | 43.4pt                     | 43.5 ✓                    |
+| 5              | 701.00 | 68.9pt                     | 69.5 (-0.6 rounding)      |
+| 6              | 688.00 | 81.9pt                     | 82.5 (-0.6 rounding)      |
+
+**Closed-form for default 10.5pt:**
+`block_h = N_visual_lines × 13pt + 4.5pt` (line_h = 13pt = max(12pt Single
+"atLeast", nat_lh 13pt); leading_overhead = 4.5pt)
+
+The previous N=2 value of "43pt" was actually 3-visual-line content
+(measurement under-counted lines). Corrected: 2-visual-line = 30.5pt,
+3-visual-line = 43.5pt.
+
+**Phase C — single footnote, varying fn font size (page_h=841.9, bm=72):**
+
+| fn font_size | block_h (1-line) | block_h (2-line) | implied line_h_eff | implied leading |
+|--------------|-------------------|-------------------|--------------------|-----------------|
+| 8pt          | 17.4pt            | 27.4pt            | 12pt (atLeast)     | ~5pt            |
+| 10.5pt       | 17.4pt            | 30.4pt            | 13pt (nat_lh)      | 4.5pt           |
+| 14pt         | 18.4pt            | 35.4pt            | 17pt (nat_lh)      | 1.4pt           |
+| 18pt         | 22.4pt            |                   | 22pt (nat_lh)      | 0.4pt           |
+
+**Generalized formula (HYPOTHESIS, COM-confirmed across 4 sizes × 1-2 lines):**
+
+```
+fn fn_block_height(fn_font_size_pt, n_visual_lines) -> f32:
+    nat_lh = gdi_natural_line_height(fn_font, fn_font_size_pt)
+    line_h_eff = max(12.0, nat_lh)  # atLeast 12pt rule (Word's Footnote Text style)
+    block = n_visual_lines * line_h_eff + leading_overhead(fn_font_size_pt)
+    return block
+```
+
+The `leading_overhead` decreases as font size increases. Empirically it
+appears related to "default 17.5pt minimum block" for small fonts, but the
+exact formula is unconfirmed. For implementation, `block_h ≈ n_lines ×
+line_h_eff` is accurate to ±5pt for typical document layouts.
+
+**Body shrinkage:** Body fills until the next would-be paragraph slot exceeds
+`footnote_area_top - separator_buffer`, where `separator_buffer ∈ (~14pt,
+~18.5pt]` from interval intersection across N=1, 2, 3, 5. Estimated
+**~16-18pt** (matching one body line height + small slack). Exact value
+pending dedicated isolation experiment.
+
+**Source:** `tools/metrics/ra2_footnote_separator_formula.py` (11 records:
+Phase A: N=1,2,3,5 single-line; old Phase B: misidentified line counts;
+Phase C: 4 font sizes) + `tools/metrics/ra2_footnote_multiline_decompose.py`
+(12 records: 1-6 visual lines × 4 font sizes for N=1 footnote).
+
+**Old note retracted:** The 2026-03-29 entry "interval approx. 17-18pt" is
+now refined to **17.5pt exactly** (with ±0.5pt COM grid noise) for the
+default footnote font. The "separator_height" symbol in the old formula is
+NOT a constant — total area height per footnote includes intra-block
+spacing that scales with the footnote's own font/size and visual line count.
 
 ---
 
 ## 11. Section Breaks (section_break)
 
-### 11.1 Continuous Section Break
+### 11.1 Continuous Section Break (CONFIRMED 2026-05-02)
 
-- Changes section within the same page
-- Y coordinate continues from the end of the previous section (no reset)
-- Format changes such as margins and column count are applied within the same page
+A continuous section break is **rendered as a single paragraph mark** with no
+extra vertical space:
 
-**COM measurement confirmed (2026-03-29):**
-- Section 1 last paragraph y=110.5, Section 2 first paragraph y=146.5 (blank line for section break)
+```
+fn body_y_after_continuous_break(s1_last_y, line_h_body) -> f32:
+    # The section break paragraph mark sits on the SAME line as section 1's
+    # last content (offset right). The next paragraph (section 2's first
+    # paragraph) lands one line down.
+    return s1_last_y + line_h_body
+```
+
+Where `line_h_body` is the section-1 body paragraph's actual layout line height
+(equivalent to one paragraph mark's vertical contribution; see §1).
+
+**COM measurement confirmed via 5 fixtures** (`ra2_section_break_via_docx.py`):
+
+| body font / size       | s1_last_y | break-mark x_offset | s2_first_y | gap        |
+|------------------------|-----------|----------------------|------------|------------|
+| Calibri 11pt (n=1)     | 72.0      | x=99.5 @y=72.0       | 87.5       | **15.5pt** |
+| Calibri 11pt (n=2)     | 87.5      | x=99.5 @y=87.5       | 103.0      | **15.5pt** |
+| Calibri 11pt (n=5)     | 134.0     | x=99.5 @y=134.0      | 149.0      | **15.0pt** |
+| Calibri 14pt (n=5)     | 150.5     | x=107.0 @y=150.5     | 170.5      | **20.0pt** |
+| MS Mincho 10.5pt (n=5) | 134.5     | x=98.5 @y=134.5      | 150.5      | **16.0pt** |
+
+The gap **equals the body's normal inter-paragraph spacing for that font/size**
+(no extra blank line). In each fixture, the gap matches the diff between any
+two consecutive S1 paragraphs (e.g., Calibri 11pt: 15.5pt between adjacent S1
+paras and 15.5pt between S1-last and S2-first).
+
+The section break paragraph mark itself is a real paragraph in the IR — it
+shows up as a same-y, right-offset empty paragraph. Its `x` corresponds to the
+glyph-advance position where section 1's last text ended (e.g., 99.5pt for
+"S1_B5" rendered at x=72 in 11pt Calibri).
+
+**Old note retracted:** The 2026-03-29 entry "Section 1 last y=110.5, Section 2
+first y=146.5 (gap=36, blank line)" was misinterpreted; the 36pt gap there was
+likely 2× line-height in a CJK-grid doc, not an extra-blank-line semantic.
 
 ### 11.2 nextPage Section Break
 
@@ -1177,11 +2148,53 @@ fn footnote_area(page_height, bottom_margin, footnotes) -> (f32, f32):
 - Section 2 starts from the beginning of the new page
 - Margin change: Section 2 leftMargin=108pt -> x=108pt (applied immediately)
 
-### 11.3 Continuous + Column Change
+### 11.3 Continuous + Column Change (CONFIRMED 2026-05-02)
 
-- Section 1 (1 column) -> continuous break -> Section 2 (2 columns)
-- Column change is applied within the same page
-- Section 2 column area starts below Section 1's body text
+```
+fn section2_column_block_top_y(s1_last_y, line_h_body) -> f32:
+    # Same handoff as §11.1: column block begins one line below s1_last_y.
+    return s1_last_y + line_h_body
+
+fn column_top_y(col_index, section2_block_top_y) -> f32:
+    # All columns of the post-break section start at the same Y.
+    return section2_block_top_y
+```
+
+**Column fill order:** Word fills **column 1 top→bottom completely** before
+spilling into column 2. There is no automatic column balancing for a section
+that ends at the document end (balanced fill applies only when the section is
+followed by another section break of certain types — out of scope here).
+
+**COM measurement confirmed via 4 fixtures:**
+
+| Fixture                               | s1_last (y,x)  | s2 col-1 top (y,x) | s2 col-2 first (y,x)        | col2_top - col1_top |
+|---------------------------------------|----------------|--------------------|------------------------------|---------------------|
+| 2col, n_s1=1, Calibri 11pt, 40 paras  | (72, 72)       | (87.5, 72)         | n/a — col1 holds all 40      | n/a                 |
+| 2col, n_s1=5, Calibri 11pt, 40 paras  | (134, 72)      | (149.0, 72)        | (149.0, 324) at S2_B38       | **+0.00pt**         |
+| 3col, n_s1=5, Calibri 11pt, 40 paras  | (134, 72)      | (149.0, 72)        | (149.0, 240) at S2_B38       | **+0.00pt**         |
+| 2col, n_s1=5, MS Mincho 10.5pt, 40    | (134.5, 72)    | (150.5, 72)        | (150.5, 324) at S2_B37       | **+0.00pt**         |
+
+**Column geometry (default 720tw column-spacing = 36pt = 0.5in):**
+- 2 columns over body width 468pt (letter, 1in margins): col1 width ≈ 216pt,
+  gap 36pt, col2 starts at x = 72 + 216 + 36 = 324pt ✓ (measured).
+- 3 columns over body width 468pt: col1 width ≈ 132pt, gap 36pt, col2 starts at
+  x = 72 + 132 + 36 = 240pt ✓ (measured).
+
+### 11.4 Continuous + Margin Change (CONFIRMED 2026-05-02)
+
+When section 2 has different page margins than section 1, the new margin takes
+effect immediately at the section break boundary on the **same page**:
+
+| Fixture                                 | s1_last (y,x) | break-mark (y,x) | s2_first (y,x)  |
+|-----------------------------------------|---------------|-------------------|------------------|
+| n_s1=2, s1.lm=72, s2.lm=144, Calibri 11 | (87.5, 72)    | (87.5, 99.5)      | (103.0, **144**) |
+
+s2_first.x = sec2.leftMargin (144pt = 2in) immediately. Y handoff is identical
+to §11.1 (= s1_last_y + line_h_body).
+
+**Source:** `tools/metrics/ra2_section_break_via_docx.py` (10 fixtures: 5
+continuous-only § 11.1 cases × {n_s1, font, size} + 4 continuous-with-columns
+§ 11.3 cases + 1 continuous-with-margin § 11.4 case).
 
 ---
 
@@ -1204,18 +2217,47 @@ fn footnote_area(page_height, bottom_margin, footnotes) -> (f32, f32):
 - **Cell-level takes priority**
 - COM confirmed: tbl=10, cell(1,1)=20 -> R1C1 text_x is 10pt right of R2C1
 
-### 13.3 Border Width Effect on Text Position
+### 13.3 Border Width Effect on Text Position (REFUTED 2026-05-02, `ra2_cell_border_absorption_v2`)
+
+**CORRECTED FORMULA** (border has NO effect on text x position):
 
 ```
-fn text_position_in_cell(cell_x, padding, border_width) -> f32:
-    return cell_x + padding + border_width / 2.0
+fn text_position_in_cell(cell_x, padding) -> f32:
+    return cell_x + padding   # border_width is NOT a factor
 ```
 
-**COM measurement confirmed:**
-- border=0: text_x=77.0
-- border=4halfpt(2pt): text_x=77.0 (no difference? absorbed into padding)
-- border=12halfpt(6pt): text_x=77.5 (+0.5pt)
-- border=24halfpt(12pt): text_x=78.5 (+1.5pt)
+**COM measurement confirmed via 40 fixtures** (4 paddings × 10 border widths,
+fixtures built directly via Word COM `cell.Borders(1).LineWidth = wdLineWidthN`):
+
+| Padding | text_x (with border 0..6pt — all 10 widths) |
+|---------|---------------------------------------------|
+| 0.0pt   | 72.0pt (= margin) for all widths            |
+| 1.0pt   | 73.0pt for all widths                       |
+| 2.5pt   | 74.5pt for all widths                       |
+| 4.95pt  | 77.0pt for all widths                       |
+
+The diff between row 1 (with border applied) and row 2 (no border) is
+**0.00pt for every combination**. Word renders the border within the
+padding area (or overlapping with cell edge); text x is unaffected.
+
+**Old spec entry RETRACTED** — the previous claim:
+```
+fn text_position_in_cell = cell_x + padding + border_width / 2
+```
+with measurement points "border=6pt → +0.5pt, border=12pt → +1.5pt" was
+incorrect. Possibly a different Word version, padding setup, or measurement
+method. Modern Word (compat=15, COM-confirmed): **border width has no
+effect on text x position.**
+
+**Source:** `tools/metrics/build_cell_border_via_com.py` (40 fixtures via
+direct Word COM, padding ∈ {0, 1.0, 2.5, 4.95pt} × border ∈ {0, 0.25, 0.5,
+0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0pt}) +
+`tools/metrics/measure_cell_border_v2.py`.
+
+Note: an earlier python-docx-authored fixture sweep failed because Word
+did not interpret python-docx's `<w:tcBorders>` XML as an active border
+(`Borders(1).LineStyle=0` reported despite `w:val="single"` in XML). The
+v2 build via COM avoids this and produces unambiguous data.
 
 ### 13.4 Cell Vertical Alignment (vAlign)
 
@@ -1257,6 +2299,58 @@ fn effective_indent(left_twips, left_chars, char_width) -> f32:
 - left=720tw only -> li=36.0pt (720/20)
 - leftChars=200 only -> li=21.0pt (200/100 x 10.5pt)
 - left=720 + leftChars=400 -> li=**42.0pt** (leftChars takes priority, 400/100 x 10.5)
+
+#### 15.1.1 char_width Resolution Source — NEW 2026-05-02
+
+**Question**: Which font's size determines `char_width` in the leftChars
+formula?
+
+**Confirmed: `char_width = docDefaults.rPrDefault.rPr.sz / 2` (in pt).**
+NOT the paragraph's `pPr.rPr.sz`, NOT the run's `rPr.sz`, NOT the
+applied style's font size.
+
+Evidence — IC_* axis-isolation matrix (`tools/metrics/ic_docdef_repro/`,
+`tools/metrics/ic_repro/`), all using `<w:ind w:leftChars="100"/>`
+(= 1 character indent):
+
+| Variant | docDefault.sz | run.sz | Format.LeftIndent (pt) |
+|---|---|---|---|
+| IC_dd_sz20         | 20 (10pt)   | (none)     | **10.00** |
+| IC_dd_sz21         | 21 (10.5pt) | (none)     | **10.50** |
+| IC_dd_sz24         | 24 (12pt)   | (none)     | **12.00** |
+| IC_dd_sz28         | 28 (14pt)   | (none)     | **14.00** |
+| IC_dd_sz44         | 44 (22pt)   | (none)     | **22.00** |
+| IC_dd20_run44      | 20 (10pt)   | 44 (22pt)  | **10.00** ← docDefault wins |
+| IC_dd44_run21      | 44 (22pt)   | 21 (10.5pt)| **22.00** ← docDefault wins |
+| IC_runOnly_sz28    | (no styles) | 28 (14pt)  | 10.50 (Word fallback default) |
+| IC_pprOnly_sz28    | (no styles) | (none)     | 10.50 (Word fallback default) |
+| IC_pprAndRun_p21_r28| (no styles)| 28 (14pt)  | 10.50 (Word fallback default) |
+
+When `word/styles.xml` is omitted entirely (no docDefaults):
+Word falls back to a system default `~10.5pt` (Japanese-localized
+Word installation; this is implementation-specific and not part of
+spec). All 9 no-styles variants produced LeftIndent = 10.50pt
+regardless of run/pPr font.
+
+**Refined formula**:
+
+```
+char_width_pt = docDefault.rPr.sz_val / 2   (sz val is in half-points)
+                                            // fall back to system default if absent
+effective_indent_pt = leftChars / 100.0 * char_width_pt
+```
+
+This applies to all `*Chars` indent attributes (`leftChars`,
+`rightChars`, `firstLineChars`, `hangingChars`).
+
+**Implication for Oxi**: when computing chars-based indents, use
+`docDefault.rPr.sz` from `styles.xml`, NOT the paragraph or run's
+local font. Local font overrides are IGNORED for leftChars/rightChars
+purposes. This is a layout invariant — the indent unit is a
+document-wide constant, not per-paragraph.
+
+Raw data: `pipeline_data/ic_indent_chars_measurements.json`,
+`pipeline_data/ic_docdef_measurements.json` (ad-hoc).
 
 ### 15.2 Style Inheritance Chain
 
@@ -1348,7 +2442,29 @@ fn row_height(height_rule, specified, content_height) -> f32:
         "atLeast": return max(content_height, specified)
 ```
 
-**ECMA-376 default for `w:hRule`** is **`"auto"`**, NOT `"atLeast"`. When `<w:trHeight w:val="..."/>` appears WITHOUT a `w:hRule` attribute, the value is a hint and Word ignores it at render time, using content height only. (Round 22, 2026-04-08, COM-confirmed.)
+**ECMA-376 default for `w:hRule` is `"atLeast"`** (CT_Height schema, default attribute value). **CORRECTION 2026-05-02**: §13.5 Round 22 (2026-04-08) incorrectly stated the default was `"auto"`. Pinning measurement (HR_missing.docx with `<w:trHeight w:val="1200"/>` no hRule, 1-line MS Mincho 10.5pt content ~14pt): Word reports `Rows(1).HeightRule = atLeast (1)` and renders the row at 60.5pt (= specified 60pt + 0.5pt border) — NOT 14pt as auto would yield. Confirmed by 4-variant axis isolation:
+
+| trHeight XML | reported rule | rendered | conclusion |
+|---|---|---|---|
+| (`<w:trHeight>` element omitted) | auto (0) | 14.0pt | content wins |
+| `<w:trHeight w:val="1200"/>` no hRule | **atLeast (1)** | **60.5pt** | specified wins ← default rule is atLeast |
+| `<w:trHeight w:val="1200" w:hRule="auto"/>` | auto (0) | 14.0pt | content wins (specified IGNORED) |
+| `<w:trHeight w:val="1200" w:hRule="atLeast"/>` | atLeast (1) | 60.5pt | specified wins |
+| `<w:trHeight w:val="1200" w:hRule="exact"/>` | exact (2) | 60.0pt | specified exact |
+
+So a missing-`hRule` row with a non-zero `val` is NOT "specified ignored as a hint" — it is `atLeast`. Round 22's conclusion held only for cases where content already exceeded specified, where `auto` and `atLeast` yield identical results. Raw data: `pipeline_data/tr_height_measurements.json` + ad-hoc HR_* repro batch (2026-05-02).
+
+**TR_* (90-variant matrix)** rendered-row-height proxy (post-table paragraph y minus table top):
+
+| rule    | content (lines) | spec_pt 10/20/25.5/40/60 | observed (lp=360) |
+|---------|-----------------|--------------------------|-------------------|
+| atLeast | 1 line          | spec_pt + ~1.5-2pt       | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
+| atLeast | 2 lines         | content wins until ≥40pt | 30.0 / 30.0 / 30.0 / 42.5 / 62.5 |
+| atLeast | 3 lines         | content wins until ≥60pt | 43.5 / 43.5 / 43.5 / 43.5 / 62.5 |
+
+Word adds approximately **+1.5-2pt per row for the bottom border + leading**.
+
+The lp=323 vs lp=360 difference is ≤1pt per line (15.5 vs 16.5 for 1L; 29 vs 30 for 2L; 42.5 vs 43.5 for 3L). Cell content line height tracks docGrid linePitch lightly but is dominated by the font's natural height (MS Mincho 10.5pt natural ≈ 13.65pt; observed 14-15pt per line including border).
 
 **COM measurement (Round 22, `verify_trheight_semantics.py`, default font):**
 
@@ -1400,10 +2516,61 @@ fn nested_table_width(parent_cell_width, parent_padding_l, parent_padding_r) -> 
 
 - **text_x increment = parent_padding (5pt/level)**: 77 -> 82 -> 87
 
-### 16.2 Table Inside TextBox
+### 16.2 Nested Table Y Position (NEW 2026-05-02, `ra2_nested_table_y.py`)
+
+```
+fn outer_cell_content_top_y(prev_body_bottom_y, outer_cell_top_padding_pt) -> f32:
+    # COM Row.Range.Information(6) returns the cell CONTENT-AREA top,
+    # not the row's outer drawing top. The drawing top is at prev_body_bottom_y
+    # (immediately below previous body content); the content-area top is
+    # below that by the cell's topPadding.
+    return prev_body_bottom_y + outer_cell_top_padding_pt
+
+fn inner_table_top_y(outer_cell_content_top, leading_para_block_height) -> f32:
+    # If the outer cell has a leading paragraph, the inner table starts
+    # below it with normal paragraph-to-table flow.
+    if leading_para_block_height > 0:
+        return outer_cell_content_top + leading_para_block_height
+    else:
+        return outer_cell_content_top
+```
+
+**COM measurement confirmed via 8 fixtures** (P1 reference at y=72, body
+Calibri 11pt yields P1.bottom = 87.5pt; outer cell follows immediately):
+
+| Fixture                          | outer cell topPad | row1_y (= inner top) | offset from baseline |
+|----------------------------------|-------------------|-----------------------|----------------------|
+| top0_bot0_noLead                 | 0pt               | 87.5pt               | 0 (= P1.bottom)      |
+| top0_bot100_noLead               | 0pt               | 87.5pt               | 0                    |
+| top99_bot99_noLead (Word default) | 4.95pt           | 92.5pt               | +5pt                 |
+| top100_bot100_noLead             | 5pt               | 92.5pt               | +5pt                 |
+| top200_bot100_noLead             | 10pt              | 97.5pt               | +10pt                |
+| top400_bot100_noLead             | 20pt              | 107.5pt              | +20pt                |
+
+The `row1_y` reported by COM is the **cell content-area top** (=
+`prev_body_bottom + topPadding`). Inner table top equals `row1_y` when the
+inner table is the first content in the outer cell.
+
+**With a leading paragraph in the outer cell:**
+
+| Fixture                  | row1_y | OuterLead.y | InnerCell (= inner table top).y |
+|--------------------------|--------|-------------|----------------------------------|
+| top99_bot99_lead         | 92.5   | 92.5        | 117.5 (= 92.5 + 25)              |
+| top200_bot100_lead       | 97.5   | 97.5        | 122.5 (= 97.5 + 25)              |
+
+The OuterLead paragraph occupies the cell content top; the inner table
+starts 25pt below (= OuterLead's full line block including default sa for
+Calibri 11pt body). The 25pt is independent of outer cell topPadding —
+padding only shifts row1_y, not the inner-table offset within the cell.
+
+### 16.3 Table Inside TextBox
 
 - Table width = TextBox content_width = TB.width - TB.marginL - TB.marginR
 - TB w=300, marginL/R=7.2 -> content=285.6 -> table total=285.85 approx. 285.6
+
+**Source:** `tools/metrics/build_nested_table_y_fixtures.py` +
+`measure_nested_table_y_fixtures.py` (8 fixtures: outer cell topPadding ∈
+{0, 4.95, 5, 10, 20pt} × {with-leading-para, no-leading}).
 
 ---
 
@@ -1417,16 +2584,139 @@ fn nested_table_width(parent_cell_width, parent_padding_l, parent_padding_r) -> 
 | 1 (margin) | 1 (margin) | Margin top-left |
 | 2 (column) | 2 (paragraph) | Column / anchor paragraph |
 
-### 17.2 Text Flow Effect of Wrap Types
+### 17.2 Text Flow Effect of Wrap Types (REFINED 2026-05-02, `ra2_shape_wrap.py`)
 
-**COM measurement confirmed (2026-03-29, shape w=100, h=60 at margin-left):**
+```
+fn body_paragraph_position(para_y_natural, para_line_h,
+                            shape_x, shape_y, shape_w, shape_h,
+                            wrap_type, dist_right, page_margin_left)
+    -> (f32, f32):  # (final_x, final_y)
+    para_top = para_y_natural
+    para_bot = para_y_natural + para_line_h
+    overlap = (para_bot > shape_y) and (para_top < shape_y + shape_h)
 
-| Wrap | Text behavior |
-|------|-------------|
-| None(3) | No effect (text overlaps with shape) |
-| Square(0) | Adjacent lines pushed right (x+shape_w) |
-| TopAndBottom(1) | Adjacent lines pushed right |
-| Tight(4) | Entire text moves below shape |
+    match wrap_type:
+        none / behind:
+            return (page_margin_left, para_y_natural)        # no effect
+        square / tight (rectangular shape):
+            if overlap:
+                return (shape_x + shape_w + dist_right, para_y_natural)
+            else:
+                return (page_margin_left, para_y_natural)
+        topAndBottom:
+            if overlap:
+                return (page_margin_left, shape_y + shape_h)  # snap below shape
+            else:
+                return (page_margin_left, para_y_natural)
+```
+
+**COM measurement confirmed via 4 fixtures** (shape at x=72pt y=200pt
+size=100×60pt, body Calibri 11pt, margin=72pt):
+
+| Wrap (COM Type)       | B7.y (above)  | B8 first-overlap         | B12 (last beside)   | B13 first-below    |
+|-----------------------|---------------|---------------------------|---------------------|--------------------|
+| **none** (3)          | 174.5, x=72   | 190, x=**72** (overlaps)  | 252, x=72           | 267.5, x=72        |
+| **square** (0)        | 174.5, x=72   | 190, x=**181** (shifted)  | 252, x=181          | 267.5, x=72        |
+| **tight** (1)         | 174.5, x=72   | 190, x=**181**            | 252, x=181          | 267.5, x=72        |
+| **topAndBottom** (4)  | 174.5, x=72   | **260**, x=72 (Y jump)    | (no beside paras)   | 275.5, x=72        |
+
+**Key observations:**
+- **square / tight on a rectangular shape are equivalent** (tight's polygon
+  reduces to the bounding rectangle). For non-rectangular shapes (ovals,
+  callouts) tight follows the wrap polygon.
+- **Overlap threshold:** B8 at y=190 (line 8 in 15.5pt advance starting at 72)
+  gets shifted because **B8's bottom (= 205.5) > shape_top (200)**. Rule is
+  `para_bot > shape_top`, not just `para_top > shape_top`.
+- **shifted x = 181**: shape ends at x=72+100=172, so `dist_right ≈ 9pt`
+  (= 114300 EMU = 9.0pt — Word's default `distR` value when wrap is set).
+- **topAndBottom Y-jump = shape_y + shape_h exactly** (no extra distB padding
+  in this measurement). B8 lands at y=260 = 200+60.
+- **Y advance is unchanged across wrap types**: body line spacing stays at
+  ~15.5pt; only X (square/tight) or block jump (topAndBottom) differs from
+  the no-wrap baseline.
+
+**Source:** `tools/metrics/build_shape_wrap_fixtures.py` +
+`measure_shape_wrap_fixtures.py` (4 fixtures × 30 body paragraphs each).
+
+### 17.3 positionV / posOffset Formula — NEW 2026-05-02
+
+**Status**: confirmed for `relativeFrom="paragraph"` (12 SP_* + cross-check
+across 24 SR_* relativeFrom variants).
+
+For a shape with `<wp:positionV relativeFrom="X"><wp:posOffset>N</wp:posOffset>`:
+
+```
+Shape.Top (pt, COM) = N / 12700           (EMU → pt, exact linear)
+absolute_Y_pt       = ref_origin_Y + Shape.Top
+```
+
+Where `ref_origin_Y` depends on `relativeFrom` (X):
+
+| relativeFrom (XML) | wdRelativeVerticalPosition (COM int) | ref_origin_Y |
+|---|---|---|
+| `margin` | 0 | top margin baseline |
+| `page` | 1 | page top (= 0pt) |
+| **`paragraph`** | **2** | **anchor paragraph top y** ← 100% of baseline anchors |
+| `line` | 3 | current line top y |
+| `topMargin` | 4 | page top margin |
+| `bottomMargin` | 5 | page bottom margin |
+
+The integer mapping (COM `Shape.RelativeVerticalPosition` ↔ XML
+`relativeFrom`) was confirmed by 12 `SR_*` variants
+(`tools/metrics/sp_relfrom_repro/`).
+
+**For `relativeFrom="paragraph"` (177/177 baseline anchors)**:
+
+```
+absolute_Y_pt = anchor_paragraph_top_y + (posOffset_emu / 12700)
+```
+
+Confirmed across 12 SP_* variants (`tools/metrics/sp_repro/`):
+3 anchor positions {first body para, third body para, table cell} ×
+4 posOffset values {0, +9pt, +53.2pt, **−50pt**}. Residual = 0.00pt
+in every variant (anchor reported via `Shape.Anchor.Paragraphs(1).Range.Information(6)`,
+predicted_Y = anchor + Shape.Top, observed Shape.Top = posOffset/12700).
+
+Negative offsets work (shape positioned ABOVE anchor). Cell-anchored
+shapes use the cell paragraph as anchor reference, identical formula.
+
+### 17.4 Baseline positionV Distribution (SURVEY 2026-05-02)
+
+184 baseline docs, 18 contain `<wp:anchor>` (177 anchors total):
+
+| relativeFrom (positionV) | count |
+|---|---|
+| `paragraph` | **177 / 177 (100%)** |
+
+| relativeFrom (positionH) | count |
+|---|---|
+| `column` | 155 |
+| `margin` | 21 |
+| `leftMargin` | 1 |
+
+| Wrap mode | count |
+|---|---|
+| `wrapNone` | 172 |
+| `wrapSquare` | 5 |
+
+| Flag (set=1) | count |
+|---|---|
+| `allowOverlap` | 177 / 177 (100%) |
+| `layoutInCell` | 172 / 177 (97%) |
+
+**Top docs**: 3a4f9fbe1a83 (89 anchors), b35123fe8efc (22), 2ea81a8441cc
+(21), 1ec1091177b1 (8), 6514f214e482 (6).
+
+**Implication**: Oxi's shape positioning code path optimization should
+prioritize `relativeFrom="paragraph"` + `relativeHorizontalPosition="column"`
++ `wrapNone` + `layoutInCell=1` + `allowOverlap=1` — this combination
+covers the overwhelming majority of real-world shapes in the baseline.
+
+Raw data: `pipeline_data/sp_position_v_measurements.json`,
+`pipeline_data/sp_relfrom_measurements.json`. Tools:
+`tools/metrics/build_sp_position_v.py` + `measure_sp_position_v.py`,
+`tools/metrics/build_sp_relative_from.py` + `measure_sp_relative_from.py`,
+`tools/metrics/scan_baseline_shape_positioning.py`.
 
 ---
 
@@ -10900,3 +12190,302 @@ it in R30 by directly comparing start vs end Y.
 - Test documents dynamically generated with python-docx or created directly via Word COM
 - Integrated results from Ra (automated specification analysis engine) + manual measurements
 - GDI vs GDI SSIM verification: SSIM=1.0000 (pixel-perfect match) achieved in 0-6% band (2026-03-30)
+
+---
+
+## 19. Floating Tables (`<w:tblpPr>`) — DERIVED 2026-04-25 Session 11
+
+ECMA-376 §17.4.57 (`tblpPr`) defines floating-table positioning. Empirical
+COM verification on `2ea81a8441cc_0025006-192.docx` (4 floating tables,
+all `vertAnchor="text"`, `horzAnchor="margin"`) reveals:
+
+### 19.1 Position Formula (vertAnchor="text")
+
+For a floating table with `<w:tblpPr vertAnchor="text" tblpY="N"/>`:
+```
+table_top_y = base_y + N  (in twips; both sides converted to pt)
+```
+
+Where `base_y` is the "anchor reference Y" — empirically the position
+the table would occupy with `tblpY=0`. This was confirmed by sweeping
+tblpY across {0, 100, 225/289, 500, 1000, 2000} twips for both tbl#2
+and tbl#3 in 2ea81a; all variants showed slope=1.0 with zero residual.
+
+### 19.2 base_y Components (case-by-case from 2ea81a)
+
+For 2ea81a's floating tables on p.1:
+- tbl#2 (還付金等, follows inline tbl#1 directly with NO body para
+  between): `base_y = 610.50pt` (Word measurement). Tbl#1 ends at
+  ~y=607-608 (last row at 478 + 113.15pt height). So base_y ≈
+  `inline_table_bottom + ~3pt`.
+- tbl#3 (※税務署整理欄, follows 3 empty body paras after tbl#2):
+  `base_y = 723.00pt`. Last empty body para idx=102 at y=694.50.
+  Δ = +28.50pt = exactly 2× 14.25pt = 2 line heights of 12pt MS Mincho.
+
+  **Cross-verified on tbl#6** (p.2 same structure, same tblpY=14.45pt):
+  anchor diff = +28.55pt. Stable pattern.
+
+  Hypothesis: Word's vertAnchor=text reference for tables that follow
+  body paragraphs is "the flow position 2 line heights past the last
+  body paragraph preceding the table" — essentially Word reserves 2
+  phantom line-heights for the floating table's own flow-displacement.
+
+### 19.3 Body Flow Behavior
+
+After a floating table is rendered, body paragraphs that follow continue
+flowing AT THEIR NATURAL SPACING from the previous paragraph (NOT past
+the floating table's bottom). Body content may visually overlap the
+floating table area; Word handles this implicitly.
+
+For 2ea81a tbl#2 (height ~35pt visually): body paragraphs idx=100/101/102
+at y=656.5/672.5/694.5 sit BELOW tbl#2's top (y=621.5) but the last
+empty para (idx=102 y=694.5) is BELOW tbl#2's bottom (~y=656).
+
+### 19.4 Row Height Behavior (NO grid-snap when trHeight present)
+
+COM `Tables(N).Rows(M).Height` for 2ea81a tbl#1 (inline 8×5,
+trHeight=510tw=25.5pt for rows 3-7):
+```
+row 3-7: height=25.50pt rule=atLeast (= trHeight value exactly)
+```
+
+Word does NOT grid-snap when trHeight is explicit. Even though the
+content (~24pt for 2-line cells) would round up to 32.5pt under
+linePitch=323tw=16.15pt grid, Word respects the trHeight value.
+
+**Oxi divergence**: `crates/oxidocs-core/src/layout/mod.rs:4308`
+grid-snaps row heights to `ceil(content / pitch) * pitch`, then takes
+max with trHeight. For 2ea81a this produces 32.5pt instead of 25.5pt
+per row — +7pt × 5 rows = +35pt over-pack per inline form table.
+
+### 19.5 Implementation Status
+
+**Hypothesis**, not yet confirmed via shippable fix. Single-axis
+probes (OXI_TBLPPR_FLOW, OXI_FLOAT_NO_SNAP, OXI_TRHEIGHT_NO_SNAP,
+OXI_SMART_SNAP) all FALSIFIED standalone — each fixes one aspect but
+cascades into another. Multi-component coordinated fix required:
+1. Skip grid-snap when trHeight present
+2. Correct floating-table cursor_y advance (not too aggressive,
+   not too passive — matches Word's "natural spacing past anchor")
+3. Title-spill prevention via lookahead pagination
+
+See memory `project_2ea81a_p2_drift_root_cause.md` for full session 11
+characterization (10 iterations).
+
+### 19.6 Slope=1.0 Confirmed Across PreKinds (NEW 2026-05-02 self-investigation)
+
+**Status**: hypothesis-strong (1 real-doc sweep + 25 self-authored
+minimal repros agree). Pending 3-real-doc convergence for "confirmed".
+
+`tools/metrics/ft_slope_repro/FT_*.docx` (25 variants) sweep
+`tblpY ∈ {0, 50, 600, 2000, 4000}` twips across 5 distinct preceding
+content kinds (PreKind = {1para, 3para, 1empty, inline, inline_p}).
+Result: every PreKind produced exact slope=1.0 (Δtable_top = ΔtblpY/20).
+
+| PreKind  | Y0    | Y50 (Δ) | Y600 (Δ) | Y4000 (Δ) | slope |
+|----------|-------|---------|----------|-----------|-------|
+| 1para    | 71.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| 3para    | 98.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| 1empty   | 75.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| inline   | 72.0  | +2.5    | +30.0    | +200.0    | 1.000 |
+| inline_p | 85.5  | +2.5    | +30.0    | +200.0    | 1.000 |
+
+Raw data: `pipeline_data/ft_slope_measurements.json`.
+
+§19.1 stands as written for the slope component, but the §19.2
+`base_y = 2 line_heights past last body para` claim is REFUTED in
+generality — see §19.7.
+
+### 19.7 Y0 Intercept (base_y) Formula — NEW 2026-05-02
+
+For a floating table immediately following content where `tblpY = 0`,
+Word places the table at:
+
+```
+table_top = anchor_top + line_height_of_anchor   (≈ anchor paragraph bottom)
+```
+
+Empirical anchor-relative deltas (all PreKinds, MS Mincho 10.5pt,
+docGrid linePitch=360tw):
+
+| PreKind  | anchor_top | Y0 table_top | Δ (= line_height) |
+|----------|------------|--------------|-------------------|
+| 1para    | 56.50      | 71.00        | 14.50             |
+| 3para    | 84.00      | 98.00        | 14.00             |
+| inline_p | 71.50      | 85.50        | 14.00             |
+| 1empty   | 56.50      | 75.00        | 18.50 (empty para line is taller) |
+| inline   | 57.00      | 72.00        | 15.00 (anchor inside cell, +0.5pt cell padding) |
+
+This **refines** §19.2 — Word does NOT add 2 phantom line heights
+universally. The +28.5pt observation in 2ea81a tbl#3 is its own
+issue (likely related to intervening empty paragraphs after tbl#2 +
+floating-table reserved-region behavior; needs further repro).
+
+Combined formula (§19.6 + §19.7):
+
+```
+table_top = anchor_top + line_height_of_anchor + (tblpY twips / 20)
+          = anchor_bottom + tblpY_pt
+```
+
+### 19.8 Element-Order Gate — NEW 2026-05-02 (CRITICAL undocumented quirk)
+
+**Status**: confirmed. Tested via 9 self-authored variants on TP3
+(`tools/metrics/order_test_repro/O_*.docx`) + reproduction of 6 prior
+TP1-6 measurements + 5 baseline real docs.
+
+Word's parser silently DROPS `<w:tblpPr>` if its child-element
+ordering inside `<w:tblPr>` violates ECMA-376 §17.4.79 CT_TblPrBase
+sequence. When dropped, the table renders as inline at
+`anchor_bottom` (slope=0).
+
+**Per ECMA-376 CT_TblPrBase, child sequence is**:
+
+```
+1. tblStyle      (CT_String)
+2. tblpPr        (CT_TblPPr)
+3. tblOverlap
+4. bidiVisual
+5. tblStyleRowBandSize / tblStyleColBandSize
+6. tblW
+7. jc
+8. tblCellSpacing
+9. tblInd
+... (and others)
+```
+
+`tblStyle` MUST appear BEFORE `tblpPr`. If they appear in the wrong
+order (e.g., `<w:tblpPr/>` BEFORE `<w:tblStyle/>`), Word ignores
+tblpPr entirely and lays the table out as inline.
+
+**Evidence**:
+
+| Variant                                  | XML order            | slope |
+|------------------------------------------|----------------------|-------|
+| O_baseline (= TP3 verbatim)              | tblpPr → tblStyle    | 0.000 |
+| O_swapped (only order change vs TP3)     | tblStyle → tblpPr    | 1.000 |
+| O_noStyle (tblStyle removed entirely)    | tblpPr only          | 1.000 |
+
+The single XML-order swap is sufficient to flip slope from 0 to 1.
+No other change (no tblW, useFELayout, numbering, or styles.xml
+changes) is needed. Mutation matrix: `M_baseline / M_tblWdxa /
+M_noUseFE / M_noNumbering` all keep slope=0; `M_noStyles /
+M_noTblStyle` flip to slope=1 — confirming the cause is the tblStyle
+child being ordered AFTER tblpPr (the subsequent removal of
+tblStyle, equivalently, removes the order violation).
+
+Raw data: `pipeline_data/order_test_measurements.json`,
+`pipeline_data/tp3_mutate_measurements.json`,
+`pipeline_data/tp_resweep_measurements.json`.
+
+**Reference**: ECMA-376 Part 1 §17.4.79 (CT_TblPrBase). Sequence
+ordering is normative. Word's "silent drop" on order violation is
+an undocumented parser quirk — treat as spec by COM evidence above.
+
+**Implications for Oxi**: when parsing `<w:tblPr>`, validate child
+order; if `tblpPr` precedes `tblStyle`, ignore tblpPr per Word's
+behavior, otherwise honor it. Currently Oxi accepts tblpPr regardless
+of position (a parser leniency that diverges from Word). Real-world
+impact: any source docx with malformed tblPr child order will
+render as floating in Oxi but inline in Word — likely a non-trivial
+SSIM drift on those docs.
+
+**Survey of baseline impact** (TODO, follow-up):
+
+```sh
+# Count baseline docs where any <w:tblPr> has tblpPr before tblStyle.
+# If the count is non-zero, this rule directly affects baseline SSIM.
+```
+
+### 19.9 Test Matrix Summary (2026-05-02)
+
+| Test                  | Variants | Confirms                                |
+|-----------------------|----------|-----------------------------------------|
+| FT_* (5 PreKinds × 5 tblpY) | 25  | slope=1.0, Y0 = anchor_bottom            |
+| TP_* re-sweep (1 PreKind × 6 tblpY, full Word pkg) | 6 | slope=0 reproducible (TP3 anomaly)         |
+| CT_* (compatMode hypothesis)  | 10 | compatMode 11/12/14/15/none all slope=1 → REJECTED |
+| M_* (TP3 single-mutation)     | 18 | only tblStyle removal flips slope         |
+| O_* (XML-order test)          | 9  | tblStyle → tblpPr ordering required for slope=1 |
+
+### 19.10 Y0 Intercept Refined — Anchor pPr-rPr Font Determines Line Height (NEW 2026-05-02 round 2)
+
+**Status**: hypothesis-strong (1 real-doc cross-check + 30 FE_*
+intervening-empty repros + 7 K_* axis-isolation repros). Pending
+3-real-doc convergence.
+
+§19.2 (DERIVED) had hypothesized that 2ea81a tbl#3's `+28.55pt` Y0
+intercept was "exactly 2× 14.25pt = 2 line heights of 12pt MS Mincho",
+implying Word reserves 2 phantom line-heights past the last body
+paragraph. **§19.7 reduced this to `+1 × line_height_of_anchor`**
+based on a baseline-font assumption (10.5pt MS Mincho ⇒ 14pt). This
+section RE-REFINES the rule:
+
+```
+Y0 intercept ≈ effective_line_height(anchor's pPr+rPr font)
+            + small floating_table_top_margin (~ 0–3pt)
+```
+
+Where:
+- For body paragraphs with content runs: anchor's font = the run's font
+- For **empty paragraphs** (anchor identified by COM as `'\r'` only):
+  anchor's font = the size declared inside `<w:pPr><w:rPr><w:sz w:val="N"/></w:rPr></w:pPr>`.
+  When pPr has no rPr, defaults apply (typically MS Mincho 10.5pt).
+
+**Evidence — `K_*` axis-isolation matrix** (`tools/metrics/fe_match_repro/`,
+`pipeline_data/fe_match_measurements.json`). Each variant: 1 body
+para + 3 empty paras + floating tbl(tblpY=289tw=14.45pt). All paras
+sz=21 except the **last (anchor)** empty para tweaked per row.
+
+| Variant                       | last-anchor pPr-rPr | docGrid lp | line/Rule    | empty Δ (anchor heights, pt) | Y0 intercept |
+|-------------------------------|---------------------|------------|--------------|------|---------|
+| K_baseline                    | sz=21 (10.5pt)       | 360        | 240 / auto   | 18   | +16.55  |
+| K_only_sz28                   | **sz=28 (14pt)**     | 360        | 240 / auto   | 25   | **+27.55** |
+| K_only_atLeast296             | sz=21                | 360        | 296 / atLeast| 18   | +16.55  |
+| K_lp323                       | sz=21                | **323**    | 240 / auto   | 16   | +15.05  |
+| K_lp323_atLeast296            | sz=21                | 323        | 296 / atLeast| 16   | +15.05  |
+| K_lp323_atLeast296_sz28       | sz=28                | 323        | 296 / atLeast| 21.5 | +26.05  |
+| K_tblWauto_only               | sz=21                | 360        | 240 / auto   | 18   | +16.55  |
+
+**Reference target**: 2ea81a tbl#3 anchor empty para has pPr-rPr `sz=28`
++ line=296 atLeast + docGrid lp=323. Measured Y0 = +28.55pt. The
+closest synthetic match `K_lp323_atLeast296_sz28` reproduces +26.05pt
+(within 2.5pt), and the simpler `K_only_sz28` reproduces +27.55pt
+(within 1pt). The remaining 1–2.5pt residual is likely attributable
+to differences in floating-table topFromText margin, surrounding
+table presence, or tblStyle "aa" interaction (not isolated here).
+
+**Refutation of §19.7's universal "+1 × line_height_of_anchor"**:
+- §19.7 stated Y0 = `anchor_top + 1 line_height` for body-para
+  anchors (14.5pt for sz=21 with content). True for **paragraphs
+  with content runs**.
+- §19.7 also implied it held for empty-paragraph anchors. **FALSE
+  in general** — empty para Y0 ≠ body para Y0 because Word uses
+  the pPr-rPr font for line height resolution and empty paras
+  often carry an explicit pPr-rPr that diverges from default.
+
+**Refutation of "intervening empty paragraph count" hypothesis**:
+- 30-variant `FE_*` repro across PreKinds {para, inlinetbl,
+  floattbl225} × empty count {0, 1, 2, 3, 5} × tblpY {0, 600tw}
+  shows Y0 intercept is INVARIANT to empty-para count (always
+  ≈ +14pt for sz=21 default empty paras). Only the LAST anchor
+  empty para's pPr-rPr font matters.
+
+**Implications for Oxi parser**:
+- When computing floating-table Y position, the line height for
+  the immediate preceding (anchor) paragraph must be resolved
+  from `pPr→rPr→sz` for empty paragraphs (not just from inherited
+  defaults).
+- The "+0–3pt floor margin" residual is a separate Word floating-
+  table-top spacing constant; left as TODO.
+
+**Refined formula** (replacing §19.7):
+
+```
+table_top = anchor_top + line_height(anchor) + floating_top_margin + tblpY_pt
+          ≈ anchor_top + line_height_resolved_from(anchor.pPr.rPr.sz) + ~2pt + tblpY_pt
+```
+
+Raw data: `pipeline_data/{fe_intervening,fe_match}_measurements.json`.
+Tools: `tools/metrics/{build,measure}_fe_intervening.py`,
+`tools/metrics/{build,measure}_fe_2ea81a_match.py` /
+`tools/metrics/measure_fe_match.py`.
