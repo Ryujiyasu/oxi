@@ -1113,7 +1113,48 @@ fn is_cjk_for_autospace(ch: char) -> bool {
 // are NOT in this set.
 ```
 
-**Caveats** (Round 53+ open):
+###### Round 53 — autoSpaceDN trigger symmetric to DE (CONFIRMED 2026-05-02)
+
+Round 52 confirmed all 3 fullwidth CJK types fire boundary with
+halfwidth letter (autoSpaceDE). Round 53 verifies the same for
+halfwidth digit (autoSpaceDN).
+
+| variant | first char | adv | matches DE? |
+|---|---|---|---|
+| V1 漢1 (kanji + digit) | 漢 | 15.0 | ✓ same as 漢a |
+| V2 あ1 (hiragana + digit) | あ | **15.0** | ✓ |
+| V3 ア1 (fullwidth katakana + digit) | ア | **15.0** | ✓ |
+| V4 1漢 | 1 | 8.5 | ✓ |
+| V5 1あ | 1 | **8.5** | ✓ |
+| V6 1ア | 1 | **8.5** | ✓ |
+
+Source: `pipeline_data/hiragana_digit.json` (6 m).
+
+**Findings**:
+
+- All 3 fullwidth CJK types (kanji/hiragana/fullwidth katakana) fire
+  autoSpaceDN identically with halfwidth digit (0-9).
+- Boundary advance values match autoSpaceDE letter test exactly:
+  - kana side: 15.0pt = 12.0 + 3.0 (boundary extra)
+  - digit side: 8.5pt = 6.0 (digit natural) + 2.5 (RSB-aware extra)
+- Confirms autoSpaceDE/DN are symmetric in CJK-side trigger; only
+  differ on Latin-side char class (letter vs digit).
+
+**Final unified rule**:
+
+```
+autoSpaceDE fires when (kana_char ↔ ascii_letter)
+autoSpaceDN fires when (kana_char ↔ ascii_digit)
+where:
+  kana_char ∈ {kanji, hiragana, fullwidth katakana}
+  ascii_letter ∈ {a-z, A-Z}
+  ascii_digit ∈ {0-9}
+```
+
+The trigger is symmetric for boundaries in both directions
+(CJK→Latin and Latin→CJK).
+
+**Caveats** (Round 54+ open):
 - Halfwidth katakana boundary with HALFWIDTH Latin (ｱa) untested.
 - Other fullwidth scripts (Greek, Cyrillic FE00-FE0F? unlikely)
   not measured.
