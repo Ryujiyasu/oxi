@@ -1312,6 +1312,68 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.14 Explicit tab stops alignment (Round 45, 2026-05-02)
+
+ECMA-376 §17.3.1.38 — `<w:tabs>` paragraph property defines explicit
+tab stops. Each `<w:tab w:val="..." w:pos="..."/>` element specifies
+alignment and absolute position from left margin (in twentieths of a pt).
+
+**Test design**: probe `"A\tBCD"` at fs=12 TNR with tab_pos=144pt.
+Right margin x = 85 + 144 = 229pt.
+
+| variant | tab advance | B at x | formula | matches |
+|---|---|---|---|---|
+| V1 left | 135.5pt | 229.0 | `tab_x` | ✓ |
+| V2 center | 123.0pt | 216.5 | `tab_x − text_width/2` | ✓ (24/2=12, 229-12=217 → 216.5) |
+| V3 right | 111.0pt | 204.5 | `tab_x − text_width` | ✓ (229-24=205 → 204.5) |
+| V4 decimal (no decimal char) | 111.0pt | 204.5 | = V3 (right) | ✓ |
+
+Source: `pipeline_data/tab_stops.json` (4 m).
+
+**Findings**:
+
+1. **left tab** (`w:val="left"`): subsequent text starts AT tab position.
+2. **center tab** (`w:val="center"`): text centered ON tab position.
+   B starts at `tab_x − (BCD_natural_width / 2)`.
+3. **right tab** (`w:val="right"`): text right-aligned TO tab position.
+   B starts at `tab_x − BCD_natural_width`.
+4. **decimal tab** (`w:val="decimal"`): with no decimal point in
+   subsequent text, behaves identically to right tab.
+   With decimal text (e.g., "1.5"), alignment would occur at the
+   decimal point (untested).
+
+5. **Tab character advance**: variable — fills space from previous
+   char's right edge to the target tab position. Computed as
+   `target_x − previous_char_right_edge_x`.
+
+**Implementation in Oxi**:
+```rust
+fn process_tab(prev_x: f32, tab: &TabStop, run_text: &str, font: &Font) -> f32 {
+    let tab_x = tab.pos_pt + page_margin;
+    let text_width = compute_natural_width(run_text, font);
+    let text_start_x = match tab.alignment {
+        TabAlign::Left => tab_x,
+        TabAlign::Center => tab_x - text_width / 2.0,
+        TabAlign::Right => tab_x - text_width,
+        TabAlign::Decimal => {
+            if let Some(decimal_pos) = run_text.find(['.', ',']) {
+                let pre_decimal = &run_text[..decimal_pos];
+                tab_x - compute_natural_width(pre_decimal, font)
+            } else {
+                tab_x - text_width  // = right
+            }
+        }
+    };
+    text_start_x  // tab character spans (prev_x .. text_start_x)
+}
+```
+
+**Caveats** (Round 46+ open):
+- Tab leader characters (`w:leader="dot"`, etc.) untested.
+- Multiple tab stops in one paragraph + multiple `\t` chars not measured.
+- Tab clear (`w:val="clear"`) for removing inherited tabs untested.
+- Decimal alignment with actual decimal text untested.
+
 ### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
 
 ECMA-376 §17.3.1.1 — `<w:adjustRightInd>` paragraph property,
