@@ -1171,6 +1171,68 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.7 topLinePunct line-start opening yak compression (Round 34, 2026-05-02)
+
+ECMA-376 §17.3.1.43 paragraph property `<w:topLinePunct>` — "specifies
+whether punctuation shall be compressed at the start of a line if
+needed to allow another character on that line".
+
+**Test design**: probe `「 + 漢×20` (Type A 「 at line start, 21 chars
+total, natural 252pt). Vary cw to bracket compression effect.
+
+| cw (pt) | right_edge | def (no setting) | val=1 (ON) | val=0 (OFF) |
+|---|---|---|---|---|
+| 252 (natural) | 337 | 「=12pt n=21 | **「=6pt** n=21 | 「=12pt n=21 |
+| 248 | 333 | n=20 wraps | **「=6pt** n=21 fits | n=20 wraps |
+| 246 | 331 | n=20 wraps | **「=6pt** n=21 fits | n=20 wraps |
+| 240 | 325 | n=20 wraps | 「=6pt n=20 (slack > 6pt, wraps) | n=20 wraps |
+
+Source: `pipeline_data/top_line_punct.json` (12 m).
+
+**Findings**:
+
+1. **Default = OFF** (`def` ≡ `off` results identical).
+
+2. **topLinePunct=ON**: line-start Type A yak (「『（) compressed
+   **unconditionally** to half-width (= fs/2). Compression fires
+   even at cw=252 where 21 chars fit at natural — saves 6pt of
+   line width regardless of need.
+
+3. ECMA's "if needed to allow another character" wording suggests
+   conditional compression, but observed behavior is unconditional —
+   the flag enables the rule globally for the paragraph, and Word
+   applies it on every line that starts with Type A yak.
+
+4. **Compression saves fs/2** of line width. When slack > fs/2,
+   wrap still occurs (cw=240, slack=12pt > 6pt save → wraps).
+
+**Visual geometry** (fs=12, cw=246):
+```
+topLinePunct=OFF (default):
+  「漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢            (20 chars on line 1)
+  漢                                              (1 char on line 2)
+  ↑ 「 = 12pt natural
+
+topLinePunct=ON:
+  「漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢          (21 chars on line 1)
+  ↑ 「 compressed to 6pt → 6pt slack reused
+```
+
+**Implementation in Oxi**:
+- Parse `<w:topLinePunct>` from pPr / style chain (Round 30 inheritance).
+- Default: OFF.
+- When applying first char of a line: if topLinePunct=ON and the char
+  is Type A opening yak (「『（［｛, etc.), render at fs/2 advance.
+  Subsequent chars positioned accordingly.
+
+**Caveats** (Round 35+ open):
+- Type A character set boundary not exhaustively tested (only 「 used).
+  Other Type A: 『、（、［、｛、〔、《 likely behave identically per
+  JIS X 4051 typology, but unverified.
+- Interaction with overflowPunct (line ending with Type B yak AND
+  starting with Type A) untested — both flags may apply.
+- Cell-internal topLinePunct not tested; assumed identical.
+
 ### 4.6.6 w:vanish (hidden text) layout effect = ZERO width (Round 33, 2026-05-02)
 
 ECMA-376 §17.3.2.43 — `<w:vanish/>` run property hides text from
