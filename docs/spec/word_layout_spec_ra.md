@@ -2270,6 +2270,57 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
+
+ECMA-376 §17.6.4 — section property `<w:cols w:num="N" w:space="..."/>`
+divides page content into N equal-width columns separated by space.
+
+**Test design**: probe 漢×60 at fs=12, content_w=400pt, varying
+column count and space.
+
+| variant | n_cols | space (tw) | x_range observed | col_w computed |
+|---|---|---|---|---|
+| V1 | 1 | 720 | 85-469 (384pt span) | 400pt content (full) |
+| V2 | 2 | 720 (36pt) | 85-253 (168pt span) | (400−36)/2 = 182pt |
+| V3 | 2 | 1440 (72pt) | 85-229 (144pt span) | (400−72)/2 = 164pt |
+| V4 | 3 | 720 (36pt) | 85-181 (96pt span) | (400−2×36)/3 = 109pt |
+
+Source: `pipeline_data/cols_layout.json` (4 m).
+
+**Column width formula** (equal-width assumption):
+```
+col_w = (content_w − (n_cols − 1) × col_space) / n_cols
+col_i_x_start = page_margin + i × (col_w + col_space)  // 0-indexed
+```
+
+**Findings**:
+1. Column width formula confirmed empirically across n_cols ∈ {1,2,3}
+   and space ∈ {720, 1440}tw.
+2. Text wraps within `col_w`, x positions stay within col 1 boundary.
+3. Probe 60 chars insufficient to fill col 1 (page content height
+   728pt allows many lines per column). Column overflow → next
+   column behavior not verified in this round.
+
+**Implementation in Oxi**:
+```rust
+fn column_layout(section: &Section) -> Vec<Column> {
+    let content_w = section.page_w - section.margin_l - section.margin_r;
+    let n = section.cols.num.max(1);
+    let space = section.cols.space_pt;
+    let col_w = (content_w - (n - 1) * space) / n;
+    (0..n).map(|i| Column {
+        x_start: section.margin_l + i * (col_w + space),
+        x_end: section.margin_l + i * (col_w + space) + col_w,
+        // ...
+    }).collect()
+}
+```
+
+**Caveats** (Round 64+ open):
+- Column overflow → next column flow not measured (need >> 60 chars).
+- Unequal column widths (`<w:col w:w="..."/>` per-col) untested.
+- `<w:cols w:sep="1"/>` separator line behavior untested.
+
 ### 5.AA w:fldSimple PAGE field — layout-transparent wrapper (Round 59, 2026-05-02)
 
 ECMA-376 §17.16 — `<w:fldSimple w:instr="...">` simple field
