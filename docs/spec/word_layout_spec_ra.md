@@ -2885,10 +2885,56 @@ Source: `pipeline_data/header_footer.json` (2 m).
 - Header/footer may have its own paragraphs, runs, fields (PAGE field
   for page numbers — Round 59).
 
-**Caveats** (Round 83+ open):
-- Different headers for odd/even pages (`w:headerReference w:type="even"`)
-  in mirror layouts untested.
-- First-page header (`w:headerReference w:type="first"`) untested.
+###### Round 83 — Header types: default / first / even
+
+ECMA-376 §17.10 + §17.6.7 (titlePg) + §17.10.6 (evenAndOddHeaders).
+Three header types accessible via `Sections[i].Headers`:
+
+| variant | primary (default) | first | even |
+|---|---|---|---|
+| V1 default only | "DefaultHdr" | empty | empty |
+| V2 default + first + titlePg | "DefaultHdr" | **"FirstHdr"** | empty |
+| V3 default + even + evenAndOddHeaders | "OddHdr" | empty | **"EvenHdr"** |
+
+Source: `pipeline_data/header_types.json` (3 m).
+
+**Findings**:
+1. **`w:headerReference w:type="default"`**: applies to all pages
+   unless overridden by first/even.
+2. **`w:headerReference w:type="first"` + `<w:titlePg/>`** in sectPr:
+   first page uses first header; subsequent pages use default.
+3. **`w:headerReference w:type="even"` + `<w:evenAndOddHeaders/>`**
+   in settings.xml: even pages use even header; odd pages use default.
+4. **Without titlePg**: even with `first` reference, first page uses
+   default header (titlePg is the activator).
+5. **Without evenAndOddHeaders**: all pages use default regardless
+   of `even` reference.
+6. Word's COM `Sections.Headers` exposes 3 entries in fixed order:
+   primary (= default), first, even.
+
+**Implementation in Oxi**:
+
+```rust
+fn select_header(page_num: u32, section: &Section, evenAndOdd: bool) -> Option<&Header> {
+    if page_num == 1 && section.title_pg {
+        section.headers.get(&HeaderType::First)
+            .or_else(|| section.headers.get(&HeaderType::Default))
+    } else if evenAndOdd && page_num % 2 == 0 {
+        section.headers.get(&HeaderType::Even)
+            .or_else(|| section.headers.get(&HeaderType::Default))
+    } else {
+        section.headers.get(&HeaderType::Default)
+    }
+}
+```
+
+The same logic applies to footers (footerReference / Footers).
+
+**Caveats** (Round 84+ open):
+- Combined: titlePg + evenAndOddHeaders + first/even/default
+  (3 types simultaneously) untested.
+- Per-section different headers when document has multiple sections
+  (each section can override) untested.
 - Header text overlap with body (when header content too large) untested.
 - Visible rendering verification (PDF/PNG) not done.
 
