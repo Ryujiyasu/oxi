@@ -6744,15 +6744,45 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
-### 13.6 First Cell First-Character Y Position (RESOLVED 2026-05-03)
+### 13.6 First Cell First-Character Y Position (RESOLVED 2026-05-03 round 2)
 
-**✅ RESOLVED 2026-05-03 — measurement reference-frame mismatch confirmed**:
+**✅ RESOLVED 2026-05-03 round 2 — Information(6) is consistent (glyph top in
+grid mode); the universal "dy=0" rule is tautological**:
 
-The §13.6 universal "Word dy=0" rule (45 tables / 14 docs) measures Word's
-**COM `Information(6)`** which reports **line-box top**. Oxi's LayoutElement.y
-stores **glyph top** (passed directly to GDI TextOutW). The two reference
-frames differ by **(line_height − natural_height) / 2 ≈ 2.5pt** for typical
-10.5pt body in 18pt grid — exactly the §3.3 / §13.4 centering offset.
+The §13.6 sweep measured `Tables(i).Range.Information(6) − Cell(1,1).Range.Characters(1).Information(6)` and found dy=0 across 45 tables in
+14 docs. **This dy=0 is tautological** — `Tables(i).Range.Information(6)` returns
+the same point as `Cell(1,1).Range.Characters(1).Information(6)` (= first
+cell first character glyph top). The "universal Word rule" was an artifact
+of measuring two equivalent COM values, not a meaningful property of
+Word's behavior.
+
+**COM Information(6) reference frame** (verified via 48-case axis-isolation
+sweep, `ra2_info6_reference_frame.py`):
+
+| Mode | Information(6) returns |
+|------|------------------------|
+| **Grid (lines or linesAndChars)** | **glyph top** = topMargin + centering offset |
+| **noGrid** | line-box top = topMargin (centering offset = 0 because no grid) |
+
+Per-font/size centering offset for grid lp=18pt:
+
+| font/size | natural lh | centering offset (single-cell) |
+|-----------|------------|-------------------------------|
+| TNR 10.5  | 12.0  | (18-12)/2 = 3.0pt |
+| TNR 12    | 14.0  | (18-14)/2 = 2.0pt |
+| TNR 14    | 16.0  | (18-16)/2 = 1.0pt |
+| Calibri 10.5 | 13.0 | 2.5pt |
+| Calibri 12  | 15.0 | 1.5pt |
+| Calibri 14  | 17.0 | 0.5pt |
+| MS Gothic/Mincho 10.5 | 13.62 | 2.0pt |
+| MS Gothic/Mincho 12   | 15.56 | 1.0pt |
+| **MS Gothic/Mincho 14** | 18.16 (>pitch=18) | (36-18.16)/2 = **9.0pt** (2 cells) |
+
+For lp=350tw=17.5pt grid (b35):
+| font/size | centering |
+|-----------|-----------|
+| MS Gothic 11 | (17.5-14.27)/2 = 1.6pt |
+| MS Gothic 12 | (17.5-15.56)/2 = 1.0pt |
 
 **Empirical verification (b35 page 1)**:
 
