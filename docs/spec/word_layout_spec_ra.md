@@ -1242,6 +1242,51 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.9 Decoration vs glyph-changing flags (Round 39, 2026-05-02)
+
+Run-property classification: which flags affect advance widths
+vs visual decoration only.
+
+**Test design**: probe "abcd" at fs=12 TNR with various run flags.
+
+| flag | a | b | c | span | width effect |
+|---|---|---|---|---|---|
+| (plain baseline) | 5.5 | 6.0 | 5.0 | 16.5pt | — |
+| `<w:strike/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:dstrike/>` (double) | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:u w:val="single"/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:u w:val="double"/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:b/>` (bold) | 6.0 | 6.5 | 5.5 | 18.0pt | **YES** (TNR Bold glyph) |
+| `<w:i/>` (italic) | 6.0 | 6.0 | 5.5 | 17.5pt | **YES** (TNR Italic glyph) |
+
+Source: `pipeline_data/strike_underline.json` (7 m).
+
+**Findings**:
+
+1. **Pure visual decoration** (no width effect):
+   - `<w:strike/>` (strikethrough)
+   - `<w:dstrike/>` (double strikethrough)
+   - `<w:u w:val="single|double|..."/>` (underline, all variants)
+
+2. **Glyph-changing flags** (different font face → different metrics):
+   - `<w:b/>` (bold) → TNR Bold typeface (~+0.5pt avg per char)
+   - `<w:i/>` (italic) → TNR Italic typeface
+   - Width changes match the actual typeface's design
+
+**Implementation in Oxi**:
+- Decoration flags: render the line/strike on top of glyphs at
+  layout time without adjusting advance widths.
+- Bold/italic flags: select the appropriate font face variant
+  (TNR Bold, TNR Italic) and use that face's glyph metrics.
+
+**Caveats** (Round 40+ open):
+- Color, highlight, shading: assumed visual-only but untested.
+- `<w:vertAlign w:val="superscript|subscript"/>`: scales font and
+  shifts baseline — likely affects advance — untested.
+- `<w:position w:val="N"/>` baseline shift: untested.
+- `<w:emboss>`, `<w:imprint>`, `<w:outline>`, `<w:shadow>` — text
+  effects, assumed visual-only.
+
 ### 4.6.8 w:caps / w:smallCaps width effect (Round 37, 2026-05-02)
 
 ECMA-376 §17.3.2.5 caps and §17.3.2.33 smallCaps run properties.
