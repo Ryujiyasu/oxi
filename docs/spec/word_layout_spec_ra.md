@@ -3108,19 +3108,93 @@ let char_grid_extra = if let Some(pitch) = grid_char_pitch {
 
 This pads **every** non-whitespace char (including half-width Latin) to a full cell, causing Oxi to fit only 36-37 chars/line where Word fits 70-200+ chars/line.
 
-**Correct rule:**
-- **Full-width chars** (CJK ideographs, kana, full-width punct): occupy 1 grid cell
-- **Half-width chars** (Latin alphanumeric, half-width punct, ASCII space): occupy `natural_char_width` (no snap to cell)
-- **autoSpaceDE boundary spacing** (§4.6.2) is added on top
-- **Yakumono compression** (§4.7) reduces certain CJK punct to half
+**Correct rule (REFINED 2026-05-02 via 224-point sweep, snap threshold REFUTED):**
 
-**Detection rule for "occupies full cell":**
-- char_width >= pitch * 0.75 → snap to 1 full cell
-- Otherwise: use natural width
+In `LayoutMode=2` (Genko / linesAndChars), Word does **NOT** snap individual
+character advances to charPitch. Each char gets its **natural advance** plus
+autoSpaceDE boundary adjustment:
 
-(threshold needs more measurement; tentative based on the 12pt MS Gothic data where Latin 6pt < 9pt threshold is clearly half-cell)
+```
+advance(char) = natural_advance(char, font, size)
+              + autoSpaceDE_extra (when neighbor triggers per §4.6.2)
+              [+ yakumono compression per §4.7 for certain CJK punct]
+```
 
-**Impact:** This is the **largest single bug** in 177-doc set. The worst-SSIM doc (b837808d0555 at 0.5366) is dominated by this. Fix expected to improve many CJK + Latin mixed docs significantly.
+`charPitch` (`charsLine` setting) controls the **line wrap point** (cells per
+line) but does NOT control individual advance values. Per-line accumulated
+width = sum(advances). Wrap when accumulated > content_width.
+
+**Evidence — 4 fonts × 4 (size, charsLine) × 14 probes = 224 datapoints
+(`measure_chargrid_halfwidth_threshold.py`):**
+
+MS Gothic 10.5pt, charsLine=40, pitch=10.632pt:
+
+| Char | Advance | adv/pitch | adv/fontSize | note |
+|---|---|---|---|---|
+| 一 (ideo)  | 10.5  | 0.988 | 1.000 | natural ppem, NOT pitch |
+| あ (kana)  | 11.0  | 1.035 | 1.048 | |
+| Ａ (fw)    | 11.0  | 1.035 | 1.048 | |
+| M, W, A, i, l, 0 | 8.0 | 0.752 | 0.762 | natural-half (5.25) + autoSpaceDE (2.5) + pixel snap |
+| `.`, `!`, ｱ | 5.5 | 0.517 | 0.524 | natural; no autoSpaceDE (not alnum) |
+
+If snap-to-pitch were active, CJK ideo `一` would be 10.632 or 11.0 (multiple
+of pitch). It's 10.5 = natural ppem. **Snap rule REFUTED.**
+
+Yu Gothic 14pt, charsLine=30, pitch=14.177pt (proportional Latin):
+
+| Char | Advance | adv/pitch |
+|---|---|---|
+| 一 ideo | 14.0 | 0.988 |
+| M | 19.0 | 1.340 |
+| W | 19.5 | 1.375 |
+| A | 15.5 | 1.093 |
+| i | 10.0 | 0.705 |
+| l | 10.0 | 0.705 |
+| 0 | 14.0 | 0.988 |
+
+Proportional widths (M ≠ i ≠ W ≠ 0) preserved — no snapping to multiples
+of pitch. Same pattern in Meiryo (M=11.5, W=13.0, A=9.5, i=5.5).
+
+**Why the 39-chars/line in 429.5pt example works** (b837808d0555 ＭＳ ゴシック
+12pt, body width 429.5pt):
+- ~32 fullwidth CJK chars × 12pt = 384pt
+- ~5 half-width Latin × 6pt = 30pt
+- ~4 autoSpaceDE +3pt boundaries = 12pt
+- Total ≈ 426pt ≤ 429.5pt ✓
+
+This matches the natural+autoSpaceDE rule exactly. The earlier "snap to
+0.75 × pitch" threshold was a fitting hypothesis to explain Latin not
+filling cells, but the actual rule is "no snap at all".
+
+**Oxi current bug** (`crates/oxidocs-core/src/layout/mod.rs:1847-1854`):
+
+```rust
+let char_grid_extra = if let Some(pitch) = grid_char_pitch {
+    if pitch > 0.0 && char_width > 0.0 && ch != ' ' && ch != '\t' && ch != '\n' {
+        let effective_cell = pitch;
+        (effective_cell - char_width).max(0.0)  // ← pads ALL non-WS to full cell
+    } else { 0.0 }
+} else { 0.0 };
+```
+
+needs to be **removed** entirely. No pitch padding should be applied. Use
+natural advance + autoSpaceDE per §4.6.2 trigger.
+
+**Impact:** This is the **largest single bug** in 177-doc set. The worst-SSIM
+doc (b837808d0555 at 0.5366) is dominated by this. Removing the bogus snap
+will produce far more accurate line widths in CJK + Latin mixed docs. Some
+current matches may regress (where the incorrect snap accidentally produced
+the right answer), so a careful canary is warranted before full baseline
+verification.
+
+**Sub-finding — kana vs ideo +0.5pt offset:** consistent across MS Gothic
+10.5/12pt and Meiryo 10.5pt: kana (あ) advance is 0.5pt larger than ideo (一).
+Possible causes: COM Information(5) pixel-snap alternation, or per-char
+proportional width difference in nominally-monospace fonts. Worth investigating
+separately but not blocking the main rule.
+
+**Source:** `tools/metrics/measure_chargrid_halfwidth_threshold.py` (224
+datapoints across 4 fonts × 4 size/charsLine combos × 14 probe chars).
 
 ### 11.3 Line Grid
 
