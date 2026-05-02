@@ -6744,12 +6744,22 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
-### 13.6 First Cell First-Character Y Position (NEW 2026-05-02)
+### 13.6 First Cell First-Character Y Position (RESEARCH-STATUS 2026-05-03)
 
-**Universal rule (8 tables across 3 docs, dy=0 for all)**:
+**⚠️ Implementation interpretation REVERTED 2026-05-03**: The "3 cumulative
+additions" interpretation from c245888 was implemented and verified — result:
+**Path A bottom-5 floor 3.2646 → 3.2221 (Δ -0.0425, 7 docs regressed)**. The
++2.5pt Oxi additions were COMPENSATING for an upstream bug (likely line-box-top
+vs glyph-top reporting mismatch), not pure error. Real fix path requires
+identifying the upstream bug. Spec entry below documents the **Word-side
+universal rule** which IS confirmed; the Oxi-side "fix recommendation" is
+RETRACTED.
+
+**Universal Word rule (45 tables across 14 docs, dy=0 for all — Word side
+ONLY)**:
 
 ```
-first_cell_first_char_y = table_top_y
+first_cell_first_char_y = table_top_y    (Word's COM Information(6) measurement)
 ```
 
 **No offset from**:
@@ -6845,20 +6855,42 @@ post-refactor positions):
    Only vAlign=center should center; default vAlign=top should give
    offset 0 (text top = line box top). **Should be vAlign-conditional.**
 
-**Fix scope** (per c245888 commit research): removing the 3 additions
-predicts SSIM gain on 13/15 bottom-bucket docs that contain tables. High
-leverage single fix.
+**Fix scope** (per c245888 commit research): predicted SSIM gain on
+bottom-bucket docs containing tables. **Empirically REFUTED 2026-05-03**:
 
-**Cross-doc baseline impact** (2026-05-02 deep-dive analysis):
-- e3c545 (rank 5, SSIM 0.6649): **17/19 dpg-shifted paragraphs are
-  inside `<w:tbl>`** — direct fix beneficiary.
+| Verification round | bottom-5 sum | Δ |
+|--------------------|--------------|---|
+| Pre-fix            | 3.2646       | — |
+| Components 1+2 removed (component 3 retained) | **3.2221** | **−0.0425** |
+
+7 docs regressed (worst: 1ec1 −0.0194, b35 −0.0117, d77a −0.0085,
+e3c545 −0.0082). 3 wins (1636d +0.0061, 34140 +0.0026, 459f +0.0019).
+Net negative. **REVERTED**.
+
+**Why the fix failed**:
+
+The +2.5pt Oxi additions are **compensating for an upstream bug**, not pure
+error. Removing them caused glyph-top to move HIGHER than table_top → worse
+alignment. The §13.6 Word rule (dy=0) is real, but the COM measurement reports
+**line-box top** while Oxi's LayoutElement Y is **glyph top** — apples-to-oranges
+comparison invalidates the "remove 3 additions" interpretation.
+
+**Open hypothesis** (untested):
+- The real fix may be: keep components 1+2, but MAKE Oxi's Y output represent
+  line-box top (not glyph top), so Information(6) measurement matches.
+- Or: remove component 3 ONLY (per-line centering inside cells), keep 1+2.
+- Or: differentiate first-cell-first-line from subsequent lines.
+
+**Cross-doc baseline impact** (Word-side ONLY, structural):
+- e3c545 (rank 5, SSIM 0.6649): 17/19 dpg-shifted paragraphs are inside
+  `<w:tbl>` — direct fix beneficiary IF the right fix is found.
 - b35123 / 2ea81a / 1ec1091: known Class A heavy-table.
-- 6+ bottom-bucket docs combined.
 
-**Source data**: `pipeline_data/cluster_a_y_offset_measurements.json`
-(cross-doc Word vs Oxi first-cell Y comparison from c245888) +
-`tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json` (e3c545
-table-position confirmation).
+**Source data**:
+- `pipeline_data/cluster_a_y_offset_measurements.json` (c245888)
+- `tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json`
+- `tools/metrics/output/ra2_first_cell_y_universality.json` (53-table sweep)
+- 2026-05-03 verify regression: memory `spec_section_13_6_fix_REVERTED_2026_05_03`.
 
 ---
 
