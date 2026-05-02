@@ -1470,11 +1470,60 @@ fn process_tab_with_stops(prev_x: f32, tab_stops: &[TabStop],
 }
 ```
 
-**Caveats** (Round 49+ open):
-- Tab clear (`w:val="clear"`) for removing inherited tabs untested.
+###### Round 49 — Tab clear removes inherited tabs (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 — `<w:tab w:val="clear" w:pos="N"/>` in a
+derived paragraph style removes the inherited tab at position N.
+
+**Test design**: Normal style with tab @100pt, Custom basedOn Normal
+with various tabs configurations. Probe `A\tB\tC`.
+
+| variant | Custom tabs | A | B | C | finding |
+|---|---|---|---|---|---|
+| V1 inherits | (no override) | 85 | **185** (= 85+100 inherited) | 211 | Normal's tab inherited |
+| V2 adds | add @200pt | 85 | 185 (inherited 100pt) | **285** (Custom 200pt) | both active |
+| V3 clears | clear @100pt + add @200pt | 85 | **285** (NOT 185!) | 295 | inherited tab REMOVED |
+
+Source: `pipeline_data/tab_clear.json` (3 m).
+
+**Findings**:
+
+1. **`<w:tab w:val="clear" w:pos=N>` correctly removes the inherited
+   tab at position N** from the parent style.
+
+2. Only the new tabs from the derived style remain active after clear.
+
+3. **Anomaly**: V3 second `\t` advances only 2pt (B's right_x=293 →
+   C=295). Default tab step normally 18pt. This is an edge case —
+   Word's behavior when no defined tabs remain after a clear may
+   differ from the standard default fallback (Round 48). Likely
+   compat-mode or implementation-specific quirk; not a stable rule.
+
+**Implementation in Oxi**:
+
+```rust
+fn resolve_tab_stops(parent_tabs: &[TabStop], own_tabs: &[TabStop]) -> Vec<TabStop> {
+    let mut result: Vec<TabStop> = parent_tabs.iter().cloned().collect();
+    for own_tab in own_tabs {
+        if own_tab.alignment == TabAlign::Clear {
+            // Remove inherited tab at this position
+            result.retain(|t| t.pos_pt != own_tab.pos_pt);
+        } else {
+            // Replace existing or add
+            result.retain(|t| t.pos_pt != own_tab.pos_pt);
+            result.push(own_tab.clone());
+        }
+    }
+    result.sort_by_key(|t| (t.pos_pt * 100.0) as i64);
+    result
+}
+```
+
+**Caveats** (Round 50+ open):
 - Comma decimal vs period decimal — locale-dependent? untested.
 - Tab in middle of run (run boundary at \t) vs separate run-per-piece
   may differ — only single-run probes tested.
+- V3 anomalous 2pt default after clear — edge case, not a rule.
 
 ### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
 
