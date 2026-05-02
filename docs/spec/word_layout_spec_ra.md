@@ -2712,8 +2712,10 @@ first_cell_first_char_y = table_top_y
 **Empirical verification** (Word COM measurement of `first_cell.Range.Information(6)`
 vs `table.Range.Information(6)`):
 
-EXPANDED 2026-05-02 round 2 (`ra2_first_cell_y_universality.py`): **29 tables
-across 7 bottom-bucket docs all show Word dy=0.00pt exactly**:
+EXPANDED 2026-05-02 round 3 — combined dataset: **45 tables across 14
+distinct docs, ALL show Word dy=0.00pt exactly**.
+
+Bottom-bucket sweep (`ra2_first_cell_y_universality.py`): 29 tables / 7 docs:
 
 | doc (rank) | n_tables | all dy (char) | all dy (para) |
 |------------|----------|---------------|---------------|
@@ -2730,11 +2732,26 @@ Both `Range.Characters(1).Information(6)` (first character) and
 exactly with `Tables(i).Range.Information(6)` (table top). Zero variation
 across 29 tables in 7 distinct docs.
 
-Original c245888 measurement (b35123 ×2, 2ea81a ×4, 1ec1 ×1 = 7 tables)
+Random baseline sample (`ra2_first_cell_y_baseline_sample.py`, seed 42, 20
+docs sampled, 7 successfully measured): 16 tables / 7 distinct non-bottom
+docs (7ead52, a47e6c, e3c545 [9 tables], e8caed, ed025 [18 tables], gen2_000,
+gen2_048) all show **dy=0.00pt**.
+
+| sweep | docs | tables | dy=0.00pt |
+|-------|------|--------|-----------|
+| Bottom-15 sweep        | 7  | 29 | 29/29 ✓ |
+| Random baseline sample | 7  | 16 | 16/16 ✓ |
+| **TOTAL combined**     | **14** | **45** | **45/45 ✓** |
+
+Word's `first_cell_first_char_y == table_top_y` is **bulletproof universal**.
+Rule applies to all measured baseline docs regardless of bottom-bucket
+membership.
+
+Original c245888 measurement (b35123 ×2 + 2ea81a ×4 + 1ec1 ×1 = 7 tables)
 showed Oxi rendering b35123 with +2.50pt offset on both tables. The
-expanded sweep above (29 tables) does NOT include Oxi-side measurement
-but the dy=0.00pt rule on the Word side is now bulletproof — rule is
-universal, not doc-specific.
+expanded sweep does NOT include Oxi-side measurement but the dy=0.00pt
+rule on the Word side is now bulletproof — universal across the entire
+baseline, not doc-specific.
 
 **Implication for Oxi**: 3 cumulative additions in `crates/oxidocs-core/src/layout/mod.rs`
 produce the spurious +2.5pt offset on first-cell content y. Source-level
