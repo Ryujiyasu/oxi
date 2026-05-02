@@ -2587,6 +2587,49 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
+### 13.6 First Cell First-Character Y Position (NEW 2026-05-02)
+
+**Universal rule (8 tables across 3 docs, dy=0 for all)**:
+
+```
+first_cell_first_char_y = table_top_y
+```
+
+**No offset from**:
+- `cellMar.top` (default 0tw, but even when set, doesn't affect first
+  character Y)
+- Top border width (Y-axis analog of §13.3 X-axis RETRACT)
+- vAlign default (vAlign=top means text top = cell top, no centering)
+
+**Empirical verification** (Word COM measurement of `first_cell.Range.Information(6)`
+vs `table.Range.Information(6)`):
+
+| doc | table | Word dy | Oxi dy |
+|-----|-------|---------|--------|
+| b35123 | tbl 1 (p.1) | **0.00** | +2.50 |
+| b35123 | tbl 2 (p.2) | **0.00** | +2.50 |
+| 2ea81a | 4 tables | **0.00** (all) | (not measured here) |
+| 1ec1091 | 1 table | **0.00** | (not measured here) |
+
+**Implication for Oxi**: 3 cumulative additions in `crates/oxidocs-core/src/layout/mod.rs`
+produce the spurious +2.5pt offset on first-cell content y:
+
+1. **`cursor_y += top_bw`** when table has border (line ~5420-5423):
+   contradicts §13.3 (X) and this §13.6 (Y) — border has zero effect on
+   text position. **Should be REMOVED.**
+2. **`pad_t = bw` default** when topPadding=0 + border (line ~5444-5447, 5606-5609):
+   topPadding default is 0pt per §13.1, NOT border_width. **Should be REMOVED.**
+3. **`cell_text_y_off = (lh - cell_max_fs)/2`** unconditional centering
+   (line ~5965-5973): only vAlign=center should center. Default vAlign=top
+   should give offset 0. **Should be vAlign-conditional.**
+
+**Fix scope** (per c245888 commit research): removing the 3 additions
+predicts SSIM gain on 13/15 bottom-bucket docs that contain tables. High
+leverage single fix.
+
+**Source data**: `pipeline_data/cluster_a_y_offset_measurements.json`
+(cross-doc Word vs Oxi first-cell Y comparison).
+
 ---
 
 ## 15. Indent Inheritance (indent_inheritance)
