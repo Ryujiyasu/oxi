@@ -3133,6 +3133,67 @@ column geometry, or anchor character x as appropriate.
 Raw data: `tools/metrics/output/ra2_position_h_formula.json`. Source:
 `tools/metrics/ra2_position_h_formula.py`.
 
+### 17.6 roundRect TextBox Corner Inset — NEW 2026-05-02 (SHIPPED)
+
+For shape `prst="roundRect"` (DML) or `<v:roundrect>` (VML) with corner
+radius `r`, text content is inscribed inside the rounded corner clip
+region. The text-safe rectangle clears the quarter-circle corner curve
+at the **45° tangent point**:
+
+```
+corner_inset_per_side = r × (1 − cos45°)
+                     = r × (1 − √2/2)
+                     ≈ 0.293 × r
+
+Adjusted inner_x = abs_x + inset_l + corner_inset
+Adjusted inner_width = width − inset_l − inset_r − 2 × corner_inset
+```
+
+Where `r` is the rendered corner radius:
+- DML: `corner_radius = adj × min(width, height) / 100000`
+  (adj from `<a:prstGeom><a:avLst><a:gd name="adj" fmla="val N"/>`,
+  fallback `name="adj"` directly on prstGeom; default 16667 for roundRect
+  giving ~16.67% radius)
+- VML: `<v:roundrect arcsize="N">` (different scale; needs separate
+  parser path verification)
+
+**Geometric derivation**:
+
+The rounded corner is a quarter-circle of radius `r`. The inscribed
+rectangle clears the curve by setting its corner at the 45° tangent
+point — the diagonally-furthest point from the corner where the curve
+is tangent to a straight line at 45°. That point sits at distance
+`r·cos(45°) ≈ 0.707r` from the corner along each axis. So the
+unusable border per side is `r − 0.707r = r × (1 − √2/2) ≈ 0.293r`.
+
+**Empirical confirmation** (1ec1091177b1 minimal repros, memory
+`session_50_phase3_box_glyph_breakthrough` + `session_51_roundrect_corner_inset_shipped`):
+
+- **V_L0** (Shape 35 clone, `adj=8396`, ext 523.5×130.5pt, lIns=7.20pt):
+  predicted advance with corner_inset = 35.90 + 7.20 + 3.22 = 46.32pt.
+  1ec1 actual = 46.08pt. Δ = 0.24pt (sub-pt rendering noise).
+- **V_L4** (same dimensions but `prst=rect`): advance = 43.08pt.
+  Swapping `rect` ↔ `roundRect` shifts +3.24pt (matches predicted
+  3.22pt — independent of any LSB / DirectWrite metric).
+- **Shape 9** (1ec1, `adj=4015`, r ≈ 9.58pt, inset ≈ 2.81pt):
+  the previously-attributed "+2.4pt LSB residual" was 0pt LSB +
+  2.81pt corner_inset. Phase 4 model bundled the two; the corner
+  attribution is correct.
+
+**Single-page baseline impact** (per `feedback_single_page_docs_first`):
+- 1ec1 p.1 SSIM: 0.6667 → 0.6794 (+0.0127) on ship of corner_inset rule
+  (commit 04cc22d-era / Session 51 Task 1)
+- 2ea81a (2-page roundRect doc) deferred per single-page rule until
+  pagination correctness is in scope.
+
+**Vertical axis (top/bottom inset)**: same formula likely applies for
+cursor_y / inner_height, but NOT yet implemented in Oxi (conservative
+pass-through). Needs separate canary before extending.
+
+**Reference**: ECMA-376 §20.1.9.18 `prstGeom` + DrawingML preset shapes;
+the quarter-circle inscribed rectangle is a standard geometric result,
+not a Word-specific quirk.
+
 ---
 
 ## 11. Character Grid (docGrid type="linesAndChars")
