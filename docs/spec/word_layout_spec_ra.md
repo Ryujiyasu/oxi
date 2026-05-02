@@ -3128,6 +3128,73 @@ fn render_break(br: &Break, layout: &mut Layout) {
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
 - Column break in 1-col layout: probably treated as line break or page break.
 
+### 5.II Separate-XML auxiliary content pattern (Headers/Footnotes/Comments — Round 82-85)
+
+Word's docx separates auxiliary content into independent XML parts
+referenced from the main document. All follow the same pattern:
+
+| auxiliary content | XML part | reference element | COM API |
+|---|---|---|---|
+| Header (default/first/even) | `header*.xml` | `<w:headerReference w:type="..." r:id="..."/>` | `Sections[i].Headers[j].Range` |
+| Footer | `footer*.xml` | `<w:footerReference w:type="..." r:id="..."/>` | `Sections[i].Footers[j].Range` |
+| Footnote | `footnotes.xml` | `<w:footnoteReference w:id="..."/>` | `d.Footnotes(i).Range` |
+| Endnote | `endnotes.xml` | `<w:endnoteReference w:id="..."/>` | `d.Endnotes(i).Range` |
+| Comment | `comments.xml` | `<w:commentReference w:id="..."/>` (+ rangeStart/End) | `d.Comments(i).Range` |
+
+**Common pattern (Rounds 82-85, ~10 measurements total)**:
+
+1. **Body character enumeration excludes auxiliary content**:
+   `d.Range().Characters` returns only body text. Reference markers
+   (`headerReference`, `footnoteReference`, `commentReference`,
+   `commentRangeStart`/`End`) do NOT contribute body characters.
+
+2. **Auxiliary content accessible via separate API**: each part type
+   has its own COM API endpoint. Returns count + text per item.
+
+3. **Auxiliary content stored in separate XML parts**:
+   referenced from main `document.xml` via relationships.
+
+4. **Visual rendering location** (per ECMA spec):
+   - Header: `pgMar.header` zone (above body, within top margin)
+   - Footer: `pgMar.footer` zone (below body, within bottom margin)
+   - Footnote: bottom of page (above footer zone)
+   - Endnote: end of section/document
+   - Comment: typically right margin (Word's review pane) or balloons
+
+**Implementation in Oxi**:
+
+```rust
+struct Document {
+    body: Vec<Paragraph>,
+    headers: HashMap<HeaderId, Header>,  // keyed by relationship id
+    footers: HashMap<FooterId, Footer>,
+    footnotes: HashMap<NoteId, Footnote>,
+    endnotes: HashMap<NoteId, Endnote>,
+    comments: HashMap<CommentId, Comment>,
+}
+
+fn parse_body_run(run: &Run, doc: &mut Document) {
+    for elem in run.elements {
+        match elem {
+            RunElement::FootnoteReference { id } => {
+                // Render superscript number; resolve text from doc.footnotes[id]
+            }
+            RunElement::CommentReference { id } => {
+                // Render comment indicator; comment text in doc.comments[id]
+            }
+            // ... HeaderReference (resolved at section level)
+            RunElement::Text(t) => layout.render_text(t),
+        }
+    }
+}
+```
+
+**Caveats** (Round 86+ open):
+- Endnote content rendering at end of section/document not separately tested.
+- Comment range visual highlight (which part of body to underline)
+  not directly verified via COM.
+- Visible rendering verification (PDF/PNG) not done.
+
 ### 5.HH Footnote/Endnote rendering (Round 84, 2026-05-03)
 
 ECMA-376 §17.11 — footnotes/endnotes in separate XML parts
