@@ -2712,12 +2712,29 @@ first_cell_first_char_y = table_top_y
 **Empirical verification** (Word COM measurement of `first_cell.Range.Information(6)`
 vs `table.Range.Information(6)`):
 
-| doc | table | Word dy | Oxi dy |
-|-----|-------|---------|--------|
-| b35123 | tbl 1 (p.1) | **0.00** | +2.50 |
-| b35123 | tbl 2 (p.2) | **0.00** | +2.50 |
-| 2ea81a | 4 tables | **0.00** (all) | (not measured here) |
-| 1ec1091 | 1 table | **0.00** | (not measured here) |
+EXPANDED 2026-05-02 round 2 (`ra2_first_cell_y_universality.py`): **29 tables
+across 7 bottom-bucket docs all show Word dy=0.00pt exactly**:
+
+| doc (rank) | n_tables | all dy (char) | all dy (para) |
+|------------|----------|---------------|---------------|
+| 04b88e (8)  | 7 | 0.00 ✓ | 0.00 ✓ |
+| 6514f (12)  | 6 | 0.00 ✓ | 0.00 ✓ |
+| d4d126 (9)  | 5 | 0.00 ✓ | 0.00 ✓ |
+| 459f (11)   | 2 | 0.00 ✓ | 0.00 ✓ |
+| 2ea81a (4)  | 6 | 0.00 ✓ | 0.00 ✓ |
+| b35123 (6)  | 2 | 0.00 ✓ | 0.00 ✓ |
+| 1ec1091 (7) | 1 | 0.00 ✓ | 0.00 ✓ |
+
+Both `Range.Characters(1).Information(6)` (first character) and
+`Range.Paragraphs(1).Range.Information(6)` (first paragraph) align
+exactly with `Tables(i).Range.Information(6)` (table top). Zero variation
+across 29 tables in 7 distinct docs.
+
+Original c245888 measurement (b35123 ×2, 2ea81a ×4, 1ec1 ×1 = 7 tables)
+showed Oxi rendering b35123 with +2.50pt offset on both tables. The
+expanded sweep above (29 tables) does NOT include Oxi-side measurement
+but the dy=0.00pt rule on the Word side is now bulletproof — rule is
+universal, not doc-specific.
 
 **Implication for Oxi**: 3 cumulative additions in `crates/oxidocs-core/src/layout/mod.rs`
 produce the spurious +2.5pt offset on first-cell content y. Source-level
