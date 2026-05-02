@@ -202,28 +202,53 @@ fn mixed_line_height_grid(runs, grid_pitch) -> f32:
 | Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
 | Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
 
-**Conclusion (preliminary):**
+**Conclusion (REFINED 2026-05-02 v2 with Word-native fixtures):**
 
-- **noGrid: simple max rule confirmed** across 8 font pairs × 4 size combos =
-  16 fixtures, all match within ±0.5pt rounding.
-- **Grid mode: max rule INSUFFICIENT.** 11/16 fixtures fail. The mixed line
-  height under grid does NOT equal `grid_snap(max(line_h_a, line_h_b),
-  grid_pitch)`. Possible factors (not yet pinned down):
-  - Per-run line-spacing rule (Multiple 1.15 default in python-docx fixtures)
-    interacts with grid snap differently for mixed runs.
-  - The `space_after` default in Normal style may contribute to per-paragraph
-    line gap when grid is active, but be suppressed in mixed lines.
-  - Mixed-run baseline alignment may use a different metric (max ascent +
-    max descent across runs, not just max(asc+desc)).
+- **noGrid: simple max rule CONFIRMED.** Both python-docx (16/16) and
+  Word-native (10/10) fixtures match within ±0.6pt across 4 font pairs ×
+  4 size combos.
+- **Grid mode: max rule FAILS regardless of fixture authoring method.**
+  Word-native fixtures (Single line spacing, sa=0, sb=0) show 9/10
+  failures — confirming this is NOT a python-docx Normal-style artifact.
+  The Multiple 1.15 hypothesis was wrong.
 
-**Status:** noGrid path **CONFIRMED**. Grid path **HYPOTHESIS-IN-FLUX**.
-Implementation should use the noGrid `max` formula and treat grid-mode
-mixed lines as a known approximation gap pending pure-COM measurement
-(not python-docx fixtures, which embed Normal style defaults).
+**v2 Word-native grid measurement** (Single LH, sa=sb=0, 10 fixtures
+completed before RPC error):
 
-**Source:** `tools/metrics/build_mixed_font_fixtures.py` +
-`measure_mixed_font_fixtures.py` (32 fixtures: 4 font pairs × 4 size combos
-× 2 grid configs).
+| font_a/font_b      | sizes  | grid | gap_a | gap_b | gap_mix | max(a,b) | mix - max |
+|--------------------|--------|------|-------|-------|---------|----------|-----------|
+| Calibri/MS Mincho  | 8/8    | 18pt | 17.5  | 17.5  | 18.5    | 17.5     | **+1.0**  |
+| Calibri/MS Mincho  | 11/14  | 18pt | 25.0  | 35.5  | 28.5    | 35.5     | **-7.0**  |
+| Calibri/MS Mincho  | 14/11  | 18pt | 19.5  | 16.0  | 18.0    | 19.5     | **-1.5**  |
+| Calibri/MS Mincho  | 18/24  | 18pt | 31.0  | 36.0  | 40.0    | 36.0     | **+4.0**  |
+| TNR/MS Gothic      | 8/8    | 18pt | 17.0  | 17.5  | 19.0    | 17.5     | **+1.5**  |
+| TNR/MS Gothic      | 11/14  | 18pt | 24.5  | 35.5  | 29.0    | 35.5     | **-6.5**  |
+| TNR/MS Gothic      | 14/11  | 18pt | 19.0  | 16.5  | 18.0    | 19.0     | **-1.0**  |
+| TNR/MS Gothic      | 18/24  | 18pt | 30.5  | 36.0  | 40.5    | 36.0     | **+4.5**  |
+| Yu Mincho/Yu Gothic| 8/8    | 18pt | 18.0  | 17.5  | 18.0    | 18.0     | 0.0 ✓     |
+| Yu Mincho/Yu Gothic| 11/14  | 18pt | 33.0  | 36.0  | 38.0    | 36.0     | **+2.0**  |
+
+Patterns observed (errors are sign-mixed, not systematic):
+- Same size + similar fonts (Yu Mincho/Yu Gothic 8/8): exact match
+- Size mismatch with smaller A: `mix < max` (4 cases, -1 to -7pt)
+- Size mismatch with larger A: `mix < max` (2 cases, -1 to -1.5pt)
+- Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
+
+The grid + mixed-run interaction is NOT captured by simple max-then-snap.
+Word likely computes mixed_line_natural_h via per-run ascender + descender
+(max ascent across runs + max descent across runs), then applies grid snap
+with a different rule for mixed than pure-font lines. Exact formula needs
+per-run ascent/descent measurement.
+
+**Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
+simple max rule** — not a python-docx artifact, real Word behavior. Needs
+ascent/descent per-run analysis for closed-form. Implementation should use
+the noGrid `max` for noGrid + treat grid-mode mixed lines as a known
+approximation gap (typical error ±1-7pt depending on size mismatch).
+
+**Source:** `tools/metrics/build_mixed_font_fixtures.py` (python-docx,
+32 fixtures) + `tools/metrics/ra2_mixed_font_grid_v2.py` (Word-native,
+20 fixtures).
 
 ---
 
