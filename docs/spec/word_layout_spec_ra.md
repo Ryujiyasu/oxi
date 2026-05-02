@@ -2403,9 +2403,55 @@ Rounds 33, 59-61 are metadata-only:
 Oxi parser should treat all as transparent wrappers — render only
 the inner content runs.
 
-**Caveats** (Round 62+ open):
-- Field types other than PAGE (DATE, TIME, TOC, REF, NUMPAGES, etc.)
-  may have different cached-text conventions.
+###### Round 62 — Field types differ in auto-update behavior
+
+Round 59 found PAGE field uses cached content (no auto-evaluation
+at open). Round 62 reveals NOT all field types behave this way.
+
+| variant | cached | rendered | auto-evaluated? |
+|---|---|---|---|
+| V1 plain "X" | — | "X" | (control, n=1) |
+| V2 DATE "2026/05/02" | — | "5/2/2026" (8 chars) | **YES** (current date) |
+| V3 TIME "10:30" | — | "11:21 PM" (8 chars) | **YES** (current time) |
+| V4 NUMPAGES "10" | — | "10" (or "1" — n=2) | possibly (page count) |
+| V5 REF "ABC" | — | "ABC" (3 chars) | NO (cached used) |
+
+Source: `pipeline_data/field_types.json` (5 m).
+
+**Findings**:
+- **DATE / TIME**: auto-evaluated at document open. Cached value
+  in XML is overwritten with current date/time.
+- **PAGE (Round 59)**: NOT auto-evaluated; cached used.
+- **REF**: cached used (when target bookmark missing).
+- **NUMPAGES**: possibly evaluates to actual page count.
+
+**Implication**: Field type-specific behavior. For Oxi to render
+faithfully:
+- **Cached content suffices** for stable fields (PAGE, REF, etc.)
+  in static documents.
+- **DATE / TIME / volatile fields** need re-evaluation at render
+  time (or accept cached as best-effort).
+- Most baseline docs render fine using cached values; live update
+  is a Word-only behavior at open/print/refresh time.
+
+**Implementation strategy**:
+```rust
+fn render_field(field: &Field, layout: &mut Layout) {
+    // Default: use cached content (works for most fields)
+    for run in field.cached_runs {
+        layout.render_run(run);
+    }
+    // Optional live-evaluation:
+    // match field.instr_type {
+    //     "DATE" => render_current_date(layout),
+    //     "TIME" => render_current_time(layout),
+    //     ...
+    // }
+}
+```
+
+**Caveats** (Round 63+ open):
+- The exact list of auto-evaluating field types not enumerated.
 - Nested fields (field within field) untested.
 - Other XML structures: `<w:moveFromRangeStart>`, `<w:commentRangeStart>`,
   `<w:rangeMarkupElement>` — assumed transparent but untested.
