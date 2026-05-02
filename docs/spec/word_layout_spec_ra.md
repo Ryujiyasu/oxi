@@ -822,7 +822,19 @@ C: ・U+30FB  ：U+FF1A  ；U+FF1B  ！U+FF01  ？U+FF1F
 
 **Notes:**
 - Compression amount: full → fontSize/2 (e.g., 11pt → 5.5pt). No fractional intermediate.
-- Em-dash `—` (U+2014, Type B) compresses; horizontal bar `―` (U+2015, Type C) does not.
+- Em-dash `—` (U+2014): **font-dependent glyph metric**, NOT Mech 1/2 compression.
+  - MS 明朝/ゴシック: em-dash glyph natural advance = fontSize/2 (= half-width by font design).
+    Word reports it as "compressed" since adv < fontSize, but slack does NOT
+    affect its width (always 6.0pt for 12pt size, regardless of slack ∈ {-1, +2, +4, +6}).
+  - Yu Mincho, Meiryo, HG明朝E: em-dash natural advance = fontSize × 1.04
+    (full-width); NOT compressed by Mech 2 (Type C effective).
+  - Practical implication: Type B classification of U+2014 in §4.7 is
+    misleading; the "compression" observed is font-glyph design, not a
+    line-layout mechanism. See Round 11 for measurement.
+- Horizontal bar `―` (U+2015, Type C): universal full-width (~12.5pt for 12pt),
+  no compression by Mech 1/2 in any tested font.
+- Smart quotes (U+2018-201D) all confirmed Type A/B ('=A, '=B, "=A, "=B) with
+  Mech 2 fire at slack ≥ 0.5pt, MS Mincho 12pt (Round 11).
 - Full-width `！？` are intentionally NOT compressed by Word (Type C).
 - Single yakumono between CJK ideographs is never compressed (CJK is neither Type A nor B).
 - Source data: `tools/metrics/output/yakumono_sweep.json`,
@@ -1470,7 +1482,72 @@ This formula is universal — no per-N, per-font, or per-size branching
 needed in implementation.
 
 `pipeline_data/n1_cap_fillers.json` (26 measurements).
-   to nail down.
+
+###### Round 11 — Smart quotes + em-dash + hbar Mech 2 verification (NEW 2026-05-02)
+
+`measure_smart_quotes_emdash_mech2.py`: 7 chars × 4 slacks (Suite A) +
+em-dash × 3 fonts (Suite B), MS Mincho 12pt baseline + cross-font.
+
+**Suite A — char Type-A/B confirmation (MS Mincho 12pt, mid-line probe)**:
+
+| Char (Unicode) | slack=-1 | slack=+2 | slack=+4 | slack=+6 (cap) | Type verdict |
+|---|---|---|---|---|---|
+| ‘ (U+2018) | 12.0 | 10.0 | 8.0 | 6.0 | **A confirmed** |
+| ’ (U+2019) | 12.0 | 10.0 | 8.0 | 6.0 | **B confirmed** |
+| " (U+201C) | 12.0 | 10.0 | 8.0 | 6.0 | **A confirmed** |
+| " (U+201D) | 12.0 | 10.0 | 8.0 | 6.0 | **B confirmed** |
+| — (U+2014) em-dash | 6.0 | 6.0 | 6.0 | 6.0 | **glyph metric, NOT Mech 2** |
+| ― (U+2015) hbar | 12.0 | 12.5 | (drop) | 12.5 | **C confirmed** |
+| 」 (U+300D) | 12.0 | 10.0 | 8.0 | 6.0 | B (control) |
+
+All 4 smart quotes confirm Type A/B per §4.7 spec.
+Hbar (U+2015) maintains full-width even at cap → Type C confirmed.
+
+**Suite B — em-dash font dependency**:
+
+| Font | em-dash adv (slack=4) | ratio | interpretation |
+|---|---|---|---|
+| ＭＳ 明朝 | 6.00pt | 0.500 | glyph half-width by design |
+| Yu Mincho | 12.50pt | 1.042 | glyph full-width, no compress |
+| Meiryo | 12.50pt | 1.042 | same as Yu |
+
+**Critical clarification of em-dash (refines Session 51 finding)**:
+
+Session 51's "MS Mincho compresses em-dash, Yu Mincho does not" is more
+precisely characterized as:
+
+- **MS 明朝/ゴシック em-dash glyph is HALF-WIDTH BY DESIGN**.
+  Natural advance = 6.0pt for 12pt size, regardless of slack
+  (verified slack=-1/+2/+4/+6 all give 6.0pt).
+  This is a **font glyph metric**, NOT a line-compression mechanism.
+- **Yu Mincho / Meiryo em-dash glyph is FULL-WIDTH** (~12.5pt for 12pt).
+  Mech 2 does NOT compress it.
+
+**Implementation guidance**:
+
+```rust
+fn em_dash_natural_width(font: &Font, font_size: f32) -> f32 {
+    if font.is_ms_branded() {       // MS 明朝, MS ゴシック
+        font_size / 2.0              // half-width by design
+    } else {
+        font_size * 1.04             // full-width (~12.5pt for 12pt)
+    }
+}
+
+// For Mech 2 candidate selection:
+fn is_mech2_compressible(ch: char) -> bool {
+    if ch == '\u{2014}' /* em-dash */ { return false; }   // glyph metric, not Mech 2
+    if ch == '\u{2015}' /* hbar */ { return false; }      // Type C
+    is_yakumono_typeAB(ch)
+}
+```
+
+`pipeline_data/quotes_emdash_mech2.json` (31 measurements: 28 Suite A
++ 3 Suite B).
+
+###### Open questions / refinements remaining
+
+1.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
    characterized. Possibly: Word tries N, then N-1, then N-2; takes
