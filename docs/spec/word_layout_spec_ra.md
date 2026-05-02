@@ -202,28 +202,70 @@ fn mixed_line_height_grid(runs, grid_pitch) -> f32:
 | Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
 | Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
 
-**Conclusion (preliminary):**
+**Conclusion (REFINED 2026-05-02 v2 with Word-native fixtures):**
 
-- **noGrid: simple max rule confirmed** across 8 font pairs × 4 size combos =
-  16 fixtures, all match within ±0.5pt rounding.
-- **Grid mode: max rule INSUFFICIENT.** 11/16 fixtures fail. The mixed line
-  height under grid does NOT equal `grid_snap(max(line_h_a, line_h_b),
-  grid_pitch)`. Possible factors (not yet pinned down):
-  - Per-run line-spacing rule (Multiple 1.15 default in python-docx fixtures)
-    interacts with grid snap differently for mixed runs.
-  - The `space_after` default in Normal style may contribute to per-paragraph
-    line gap when grid is active, but be suppressed in mixed lines.
-  - Mixed-run baseline alignment may use a different metric (max ascent +
-    max descent across runs, not just max(asc+desc)).
+- **noGrid: simple max rule CONFIRMED.** Both python-docx (16/16) and
+  Word-native (10/10) fixtures match within ±0.6pt across 4 font pairs ×
+  4 size combos.
+- **Grid mode: max rule FAILS regardless of fixture authoring method.**
+  Word-native fixtures (Single line spacing, sa=0, sb=0) show 9/10
+  failures — confirming this is NOT a python-docx Normal-style artifact.
+  The Multiple 1.15 hypothesis was wrong.
 
-**Status:** noGrid path **CONFIRMED**. Grid path **HYPOTHESIS-IN-FLUX**.
-Implementation should use the noGrid `max` formula and treat grid-mode
-mixed lines as a known approximation gap pending pure-COM measurement
-(not python-docx fixtures, which embed Normal style defaults).
+**v2 Word-native grid measurement** (Single LH, sa=sb=0, 10 fixtures
+completed before RPC error):
 
-**Source:** `tools/metrics/build_mixed_font_fixtures.py` +
-`measure_mixed_font_fixtures.py` (32 fixtures: 4 font pairs × 4 size combos
-× 2 grid configs).
+| font_a/font_b      | sizes  | grid | gap_a | gap_b | gap_mix | max(a,b) | mix - max |
+|--------------------|--------|------|-------|-------|---------|----------|-----------|
+| Calibri/MS Mincho  | 8/8    | 18pt | 17.5  | 17.5  | 18.5    | 17.5     | **+1.0**  |
+| Calibri/MS Mincho  | 11/14  | 18pt | 25.0  | 35.5  | 28.5    | 35.5     | **-7.0**  |
+| Calibri/MS Mincho  | 14/11  | 18pt | 19.5  | 16.0  | 18.0    | 19.5     | **-1.5**  |
+| Calibri/MS Mincho  | 18/24  | 18pt | 31.0  | 36.0  | 40.0    | 36.0     | **+4.0**  |
+| TNR/MS Gothic      | 8/8    | 18pt | 17.0  | 17.5  | 19.0    | 17.5     | **+1.5**  |
+| TNR/MS Gothic      | 11/14  | 18pt | 24.5  | 35.5  | 29.0    | 35.5     | **-6.5**  |
+| TNR/MS Gothic      | 14/11  | 18pt | 19.0  | 16.5  | 18.0    | 19.0     | **-1.0**  |
+| TNR/MS Gothic      | 18/24  | 18pt | 30.5  | 36.0  | 40.5    | 36.0     | **+4.5**  |
+| Yu Mincho/Yu Gothic| 8/8    | 18pt | 18.0  | 17.5  | 18.0    | 18.0     | 0.0 ✓     |
+| Yu Mincho/Yu Gothic| 11/14  | 18pt | 33.0  | 36.0  | 38.0    | 36.0     | **+2.0**  |
+
+Patterns observed (errors are sign-mixed, not systematic):
+- Same size + similar fonts (Yu Mincho/Yu Gothic 8/8): exact match
+- Size mismatch with smaller A: `mix < max` (4 cases, -1 to -7pt)
+- Size mismatch with larger A: `mix < max` (2 cases, -1 to -1.5pt)
+- Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
+
+The grid + mixed-run interaction is NOT captured by simple max-then-snap.
+
+**v3 hypothesis test** (`ra2_mixed_font_asc_desc.py`): tested
+`mixed_line_h = grid_snap(max-asc-across-runs + max-desc-across-runs)`
+against 8 v2 measurement points. Per-font asc/desc obtained via Win32
+GDI `GetTextMetricsW`. Result: **REFUTED** — only 2/8 pairs match exactly,
+6 pairs show errors of +0.5 to +11pt:
+
+| pair | mix observed | maxAsc + maxDesc → grid_snap pred | err |
+|---|---|---|---|
+| Calibri 11 / MS Mincho 14 | 28.5 | 18.0 | **+10.5** |
+| Calibri 18 / MS Mincho 24 | 40.0 | 36.0 | +4.0 |
+| TNR 11 / MS Gothic 14 | 29.0 | 18.0 | **+11.0** |
+| Yu Mincho 11 / Yu Gothic 14 | 38.0 | 36.0 | +2.0 |
+| ... (4 more) | | | |
+
+Word's actual rule remains UNCONFIRMED. Possible factors not yet tested:
+- CJK 83/64 multiplier applied per-run, then max — vs applied only on
+  pure-font lines and absent on mixed
+- Word treats mixed line differently when one run's effective_lh > pitch
+  (multi-cell run interaction with single-cell run)
+- Per-run grid-snap then max (instead of max then grid-snap)
+
+**Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
+simple max rule** — not a python-docx artifact, real Word behavior. Needs
+ascent/descent per-run analysis for closed-form. Implementation should use
+the noGrid `max` for noGrid + treat grid-mode mixed lines as a known
+approximation gap (typical error ±1-7pt depending on size mismatch).
+
+**Source:** `tools/metrics/build_mixed_font_fixtures.py` (python-docx,
+32 fixtures) + `tools/metrics/ra2_mixed_font_grid_v2.py` (Word-native,
+20 fixtures).
 
 ---
 
@@ -1011,20 +1053,44 @@ in one step (19 → 17, skipping 18). This happens when N-1 chars'
 natural width still exceeds cw, forcing Word to skip down to the next
 "natural fit" length.
 
-**Observation 3 (per-yak cap)**: At cw=206 (19 chars, slack=22), Word
-fits 19 chars with 22pt total compression across 9 yak (2.44pt avg).
-At cw=205 (slack=23), 19 chars cannot fit and Word drops. So per-yak
-multi-distribution cap ≈ 22.5pt / 9 = 2.5pt = fontSize × 5/24.
+**Observation 3 (REVISED 2026-05-02 round 5 — line-level cap not per-yak)**:
 
-| Yak count | Total cap observed | Per-yak cap |
+Earlier rounds inferred a per-yak cap formula (`fontSize × 5/24`).
+Round 5 reveals this was wrong: the actual rule is a
+**line-level total cap = fontSize/2** that is then divided across yak.
+
+`measure_per_yak_cap_sweep.py` (5 N values × 16 cw values × jc=both,
+controlled cSC=compressPunctuation): 24-char probe, N yakumono evenly
+distributed (not at line-start), sweep cw to find drop boundary.
+
+| N | slack=6 → n_chars / total_comp | slack=7 → n_chars (drop) | line-level cap | per-yak cap |
+|---|---|---|---|---|
+| 3 | 24 / 6.0pt | 23 (drop) | **6pt** | **2.0pt** = 6/3 |
+| 4 | 24 / 6.0pt | 23 (drop) | **6pt** | **1.5pt** = 6/4 |
+| 5 | 24 / 6.0pt | 23 (drop) | **6pt** | **1.2pt** = 6/5 |
+| 7 | 24 / 6.0pt | 23 (drop) | **6pt** | **0.857pt** = 6/7 |
+| 2 | (anomaly: line-end yak) | (anomaly) | (special) | (TBD) |
+
+The line-level cap is **uniformly 6pt = fontSize/2 for N ∈ {3, 4, 5, 7}**.
+Per-yak cap is computed by dividing by N. The previously-observed
+"5/24" was a coincidence with N=9 in a different regime (line-drop
+already applied; further compression of remaining yak in shorter line).
+
+**Reconciliation with Round 3 finding**:
+- Round 3 P_yak12 (22 chars, 9 yak) drop at cw=205 with slack=23,
+  19 chars line. The 22pt total compression observed there was on the
+  **post-drop 19-char line**, not the original 22-char line. The 19-char
+  line natural width ≈ 228pt, content_w = 205, line-slack=23. With 8 yak
+  in 19-char line, per-yak ratio = 23/8 = 2.875pt. Doesn't match 6pt
+  line cap directly — suggests **multi-line / post-drop scenario uses
+  different cap**, possibly larger total cap.
+- Round 5 (this finding) is the clean "1-line, 1-drop boundary" cap.
+
+| Regime | Line cap | Per-yak cap |
 |---|---|---|
-| 1 (single, P_1para_Y50 from §4.7b round 1) | 4pt | **4pt = fontSize/3** |
-| 9 (multi, P_yak12) | 22pt | **~2.5pt = fontSize × 5/24** |
-
-The **single-yak cap (4pt) is HIGHER than multi-yak cap (2.5pt)**.
-Hypothesis: Word uses different distribution rules:
-- 1 yak: absorb all slack up to `fontSize/3` (single-char cap)
-- N yak: distribute slack in 0.5pt steps with per-yak cap ≈ 2.5pt
+| **Single-line, before drop (N≥3)** | **fontSize / 2** | **fontSize/(2N)** |
+| Single yak (N=1) | fontSize / 3 | fontSize / 3 (single-yak special) |
+| Post-drop / heavy compression | (TBD, larger) | up to fontSize × 2/3 floor |
 
 ###### Inferred wrap algorithm
 
@@ -1050,13 +1116,15 @@ fn word_wrap_one_line(chars[], content_w, fontSize):
         new_natural = sum(natural_widths[0..candidate_n])
         new_slack = new_natural - content_w
         if new_slack <= 0: extend_n = candidate_n; continue   # fits natural
-        # Mech 2 budget check
+        # Mech 2 budget check (Round 5 REVISED)
         compressible = count_yak_in(chars[0..candidate_n], skip_pos1=True)
         if compressible == 0: break
-        per_yak_cap = (fontSize / 3.0) if compressible == 1
-                      else (fontSize * 5 / 24)
-        total_cap = compressible * per_yak_cap
-        if new_slack > total_cap or new_slack >= fontSize:
+        # Line-level cap = fontSize/2 (3 ≤ N), N=1 special (fontSize/3)
+        if compressible == 1:
+            total_cap = fontSize / 3.0
+        else:
+            total_cap = fontSize / 2.0    # line-level, divided across N
+        if new_slack > total_cap:
             break    # cannot absorb; stop extending
         extend_n = candidate_n
 
@@ -1080,17 +1148,16 @@ fn try_extend_with_mech2(
     content_w: f32,
     font_size: f32,
     alignment: Alignment,
+    csc_compress: bool,    // §4.7c trigger
 ) -> bool {
-    if alignment != Alignment::Justify { return false; }
+    if !csc_compress { return false; }
+    // alignment is irrelevant per round 4 finding; but keep param for clarity
 
     // Compute candidate natural width
     let cand_natural: f32 = line_chars.iter().map(|c| c.width).sum::<f32>()
                           + next_char.width;
     let new_slack = cand_natural - content_w;
     if new_slack <= 0.0 { return true; }    // fits naturally
-
-    // Drop-threshold: ~1 fontSize total compression per line
-    if new_slack >= font_size { return false; }
 
     // Count compressible yak (skip line-start position 1)
     let compressible: Vec<usize> = line_chars.iter().enumerate()
@@ -1102,13 +1169,12 @@ fn try_extend_with_mech2(
         .collect();
     if compressible.is_empty() { return false; }
 
-    // Per-yak cap
-    let per_yak_cap = if compressible.len() == 1 {
-        font_size / 3.0
+    // Round 5 REVISED: line-level cap, not per-yak product
+    let total_cap = if compressible.len() == 1 {
+        font_size / 3.0    // single-yak special
     } else {
-        font_size * 5.0 / 24.0
+        font_size / 2.0    // line-level cap for N≥2 (multi-yak)
     };
-    let total_cap = (compressible.len() as f32) * per_yak_cap;
     new_slack <= total_cap
 }
 
@@ -1142,10 +1208,17 @@ fn distribute_mech2(
 }
 ```
 
-###### Open questions / refinements needed
+###### Round 5 closes per-yak cap question
 
-1. **Per-yak cap exact value** — observed 2.5pt for 9 yak, 4pt for
-   1 yak. Linear interpolation? Stepped function? Test 2/3/4/5 yak
+Round 5 (`measure_per_yak_cap_sweep.py`) confirms the line-level cap
+of `fontSize/2` is constant for N ∈ {3, 4, 5, 7}. Per-yak cap is
+derived = `(fontSize/2) / N`. The earlier `fontSize × 5/24` formula
+is REPLACED by this simpler line-level model.
+
+###### Open questions / refinements remaining
+
+1. **N=2 anomaly**: line-end yak placement causes non-monotonic drop
+   pattern. Need probe with both yak in mid-line to clarify.
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
@@ -2202,11 +2275,48 @@ glyph-advance position where section 1's last text ended (e.g., 99.5pt for
 first y=146.5 (gap=36, blank line)" was misinterpreted; the 36pt gap there was
 likely 2× line-height in a CJK-grid doc, not an extra-blank-line semantic.
 
-### 11.2 nextPage Section Break
+### 11.2 nextPage Section Break (REFINED 2026-05-02, `ra2_nextpage_section.py`)
 
-- Forced page break + section change
-- Section 2 starts from the beginning of the new page
-- Margin change: Section 2 leftMargin=108pt -> x=108pt (applied immediately)
+```
+fn s2_first_para_position(s2_topMargin, s2_leftMargin, body_grid_offset) -> (f32, f32):
+    # nextPage section break = full page reset + s2's PageSetup applied.
+    # Body first y follows §8.2 grid-offset formula (NOT inherited from s1).
+    final_y = s2_topMargin + body_grid_offset
+    final_x = s2_leftMargin
+    return (final_y, final_x)
+```
+
+Where `body_grid_offset` is per §8.2:
+- noGrid: 0
+- LineGrid: `max(0, (pitch - ceil(body_nat_lh)) / 2)`
+
+**COM measurement confirmed via 9 fixtures** (s1: Calibri 11pt 3 paras,
+s2: Calibri 11pt 3 paras, default Japanese-locale grid pitch ≈ 18pt):
+
+| Variant                         | s2.tm | s2.lm | s2 first y | s2 first x | y - tm | x - lm |
+|---------------------------------|-------|-------|------------|------------|--------|--------|
+| baseline                        | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108                | 108   | 72    | 110.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=144                | 144   | 72    | 146.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=36                 | 36    | 72    | 38.5       | 72.0       | +2.5   | 0      |
+| s2 leftMargin=144               | 72    | 144   | 74.5       | 144.0      | +2.5   | 0      |
+| s2 headerDistance=72            | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 columns=2                    | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108 leftMargin=144 | 108   | 144   | 110.5      | 144.0      | +2.5   | 0      |
+
+**Key observations:**
+- The +2.5pt offset is **constant across all topMargin values** — confirming
+  it's the body's grid offset (per §8.2), independent of section.
+- s2.leftMargin applies to s2 body x **exactly** (no offset).
+- s2.headerDistance change (36→72) **has no effect on body y** (no header
+  overflow case in this sweep — see §8.2 for tall-header pushdown).
+- s2 column count change is honored but doesn't shift first paragraph y.
+- s1's PageSetup is **completely irrelevant** to s2's positioning — each
+  section's body starts fresh based on its own PageSetup + the active
+  page's docGrid.
+
+**Source:** `tools/metrics/ra2_nextpage_section.py` (9 fixtures: baseline +
+6 single-property variants + 1 multi-property combo + 1 page-size).
 
 ### 11.3 Continuous + Column Change (CONFIRMED 2026-05-02)
 
@@ -2248,6 +2358,47 @@ effect immediately at the section break boundary on the **same page**:
 | Fixture                                 | s1_last (y,x) | break-mark (y,x) | s2_first (y,x)  |
 |-----------------------------------------|---------------|-------------------|------------------|
 | n_s1=2, s1.lm=72, s2.lm=144, Calibri 11 | (87.5, 72)    | (87.5, 99.5)      | (103.0, **144**) |
+
+### 11.5 evenPage / oddPage Section Break (NEW 2026-05-02, `ra2_even_odd_page_break.py`)
+
+`<w:type val="evenPage"/>` (wdSectionBreakEvenPage = 4) and
+`<w:type val="oddPage"/>` (wdSectionBreakOddPage = 5) force section 2 to
+start on the next even or odd page respectively. Word inserts a **blank
+page** when the parity is wrong.
+
+```
+fn s2_start_page(s1_end_page, break_type) -> int:
+    next_page = s1_end_page + 1
+    match break_type:
+        nextPage:    return next_page
+        evenPage:    return next_page if next_page % 2 == 0 else next_page + 1
+        oddPage:     return next_page if next_page % 2 == 1 else next_page + 1
+```
+
+**COM measurement confirmed via 5 fixtures** (s1: N Calibri 11pt paragraphs,
+break, s2: 3 paragraphs):
+
+| Variant       | n_s1 | break    | s1_last | s2_first | total | blank |
+|---------------|------|----------|---------|----------|-------|-------|
+| nextPage      | 3    | nextPage | p1 (odd)| p2       | 2     | none  |
+| nextPage      | 50   | nextPage | p2      | p3       | 3     | none  |
+| **oddPage**   | 3    | oddPage  | p1 (odd)| **p3**   | **3** | **p2 blank** |
+| oddPage       | 50   | oddPage  | p2      | p3       | 3     | none  |
+| evenPage      | 3    | evenPage | p1 (odd)| p2       | 2     | none  |
+| (evenPage)    | 50   | evenPage | p2      | (pred p4)| (pred 4) | (pred p3 blank) |
+
+The 6th case (evenPage with s1=50) failed COM with RPC error but the rule
+is mechanically unambiguous: s1 ends on even p2, evenPage break needs s2
+on next even page (p4) → blank p3 inserted.
+
+**Implementer note:** Blank pages inserted by even/oddPage breaks have no
+body content but DO increment the page counter (visible in pgNumType
+tracking) and inherit headers/footers from the closest section. When
+counting total pages or rendering page numbers, the blank-page insertion
+rule above must be applied at section boundaries.
+
+**Source:** `tools/metrics/ra2_even_odd_page_break.py` (5 fixtures measured
++ 1 predicted from rule).
 
 s2_first.x = sec2.leftMargin (144pt = 2in) immediately. Y handoff is identical
 to §11.1 (= s1_last_y + line_h_body).
@@ -2644,6 +2795,8 @@ padding only shifts row1_y, not the inner-table offset within the cell.
 | 1 (margin) | 1 (margin) | Margin top-left |
 | 2 (column) | 2 (paragraph) | Column / anchor paragraph |
 
+(Detailed integer-to-XML enum mapping: §17.3 for V, §17.5 for H.)
+
 ### 17.2 Text Flow Effect of Wrap Types (REFINED 2026-05-02, `ra2_shape_wrap.py`)
 
 ```
@@ -2777,6 +2930,53 @@ Raw data: `pipeline_data/sp_position_v_measurements.json`,
 `tools/metrics/build_sp_position_v.py` + `measure_sp_position_v.py`,
 `tools/metrics/build_sp_relative_from.py` + `measure_sp_relative_from.py`,
 `tools/metrics/scan_baseline_shape_positioning.py`.
+
+### 17.5 positionH / posOffset Formula — NEW 2026-05-02 (counterpart of §17.3)
+
+For a shape with `<wp:positionH relativeFrom="X"><wp:posOffset>N</wp:posOffset>`:
+
+```
+Shape.Left (pt, COM) = N / 12700           (EMU → pt, exact linear)
+absolute_X_pt        = ref_origin_X(relativeFrom) + Shape.Left
+```
+
+Where `ref_origin_X` depends on `relativeFrom`:
+
+| relativeFrom (XML) | wdRelativeHorizontalPosition (COM int) | ref_origin_X |
+|---|---|---|
+| **`margin`** | **0** | **left page margin** |
+| `page` | 1 | page left edge (= 0pt) |
+| `column` | 2 | current column left edge |
+| `character` | 3 | anchor character x position |
+| `leftMargin` | 4 | left margin region |
+| `rightMargin` | 5 | right margin region |
+| `insideMargin` | 6 | (mirror page binding-side margin) |
+| `outsideMargin` | 7 | (mirror page non-binding-side margin) |
+
+The integer mapping (COM `Shape.RelativeHorizontalPosition` ↔ XML
+`relativeFrom`) was confirmed by 30 fixtures
+(`tools/metrics/ra2_position_h_formula.py`):
+
+| relativeFrom | COM int | posOffset 0pt | 5pt | 100pt | 200pt | 300pt |
+|---|---|---|---|---|---|---|
+| page         | 1 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| margin       | 0 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| column       | 2 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| character    | 3 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| leftMargin   | 4 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| rightMargin  | 5 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+
+`Shape.Left` = `posOffset / 12700` exactly across all 6 relativeFrom values
+× 5 posOffset values = 30/30 records. Linearity confirmed; absolute X
+requires adding the per-frame ref_origin_X (varies per section/page/column).
+
+**Symmetric to §17.3 positionV**: COM normalizes both Shape.Top and
+Shape.Left to "offset from reference" (NOT page-absolute). Real layout
+needs the implementer to compute the reference origin from section margins,
+column geometry, or anchor character x as appropriate.
+
+Raw data: `tools/metrics/output/ra2_position_h_formula.json`. Source:
+`tools/metrics/ra2_position_h_formula.py`.
 
 ---
 
