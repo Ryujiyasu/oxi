@@ -2461,8 +2461,51 @@ fn apply_paragraph_border(para: &Paragraph, layout: &mut Layout) {
 }
 ```
 
-**Caveats** (Round 71+ open):
-- `<w:between>` border (between consecutive same-style paragraphs) untested.
+###### Round 74 — w:between border fires regardless of style match
+
+ECMA-376 §17.3.1.24 `<w:between>` sub-element. Spec says "between
+identical paragraphs" but Word's implementation does NOT enforce
+style match.
+
+| variant | gap1 | gap2 | configuration |
+|---|---|---|---|
+| V1 plain (no border) | 16.0 | 15.5 | reference (LH only) |
+| V2 same style MyStyle + between | **25.5** | **25.0** | between fires |
+| V3 mixed StyleA/B/A + between | **25.5** | **25.0** | **between fires too (style-independent)** |
+
+Source: `pipeline_data/between_border.json` (3 m).
+
+**Findings**:
+
+1. **Style match NOT required**: V3 (alternating styles) produces same
+   gaps as V2 (same style). Word's between fires whenever the border
+   is defined, regardless of style ID match.
+
+2. **gap formula**: `LH + thickness + 2 × space`
+   - thickness = w:sz / 8 = 12/8 = 1.5pt
+   - space applied both above AND below the border line
+   - V2 gap = 16 (LH) + 1.5 (border) + 2 × 4 (space) = 25.5 ✓
+
+3. **Distinct from top+bottom borders**: Round 70 used top + bottom
+   on each paragraph (4 border lines for 3 paragraphs). Between uses
+   1 border line per gap (2 lines for 3 paragraphs).
+
+**Implementation in Oxi**:
+
+```rust
+fn paragraph_gap_with_between(p_curr: &Paragraph, p_next: &Paragraph) -> f32 {
+    let mut gap = standard_gap(p_curr, p_next);  // LH + collapse(sa, sb)
+    if let Some(between) = p_curr.borders.between {
+        gap += between.thickness_pt() + 2.0 * between.space_pt;
+    }
+    gap
+}
+```
+
+The between border applies between p_curr and p_next regardless of
+style — but only ONCE per pair (use p_curr's between, not p_next's).
+
+**Caveats** (Round 75+ open):
 - Multi-line paragraphs with borders — top/bottom space applied once
   per paragraph, not per line (assumed but unverified).
 - Border styles other than `single` (double, dashed, dotted, wave, etc.)
