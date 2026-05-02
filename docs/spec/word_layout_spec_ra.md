@@ -1399,8 +1399,31 @@ The decimal-tab rule is essentially "right-align the part BEFORE the
 decimal point AT tab_pos". When no decimal present, the entire text
 is treated as "before-decimal", giving right-tab behavior.
 
-**Caveats** (Round 47+ open):
-- Tab leader characters (`w:leader="dot"`, etc.) untested.
+###### Round 47 — Tab leaders are visual-only (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 `<w:tab w:leader="...">` attribute. Tested:
+none / dot / hyphen / underscore / middleDot.
+
+| variant | A x | tab adv | B x | n_chars |
+|---|---|---|---|---|
+| none | 85.0 | 135.5 | 229.0 | 3 |
+| dot | 85.0 | 135.5 | 229.0 | 3 |
+| hyphen | 85.0 | 135.5 | 229.0 | 3 |
+| underscore | 85.0 | 135.5 | 229.0 | 3 |
+| middleDot | 85.0 | 135.5 | 229.0 | 3 |
+
+Source: `pipeline_data/tab_leader.json` (5 m).
+
+**Findings**:
+- All 5 variants produce IDENTICAL char counts and positions.
+- Leader characters are drawn during rendering as pure visual fill;
+  they are NOT added to the document character stream.
+- Tab character advance unchanged (135.5pt in all variants).
+- For Oxi: parse `w:leader` for rendering hints (draw leader glyphs
+  in tab gap), but layout calculations (advance, wrap, etc.) are
+  unaffected — treat identically to no leader.
+
+**Caveats** (Round 48+ open):
 - Multiple tab stops in one paragraph + multiple `\t` chars not measured.
 - Tab clear (`w:val="clear"`) for removing inherited tabs untested.
 - Comma decimal vs period decimal — locale-dependent? untested.
