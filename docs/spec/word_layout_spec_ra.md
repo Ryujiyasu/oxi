@@ -2365,10 +2365,50 @@ fn render_paragraph(para: &Paragraph, layout: &mut Layout) {
 The `> layout.section.margin_t` guard implements V3's optimization:
 don't advance when already at top of page.
 
-**Caveats** (Round 67+ open):
+###### Round 67 — w:br soft line break (default = textWrapping)
+
+ECMA-376 §17.3.3.1 — `<w:br/>` without `w:type` defaults to
+`textWrapping` (soft line break). Confirms within-paragraph
+line break.
+
+| variant | n_paras | n_lines | y values |
+|---|---|---|---|
+| V1 "HelloWorld" plain | 1 | 1 | 56.5 |
+| V2 "Hello<br/>World" | 1 | 2 | 56.5, 70.5 |
+| V3 "Hello<br/>World<br/>!" | 1 | 3 | 56.5, 70.5, 84.0 |
+| V4 explicit textWrapping | 1 | 2 | 56.5, 70.5 (= V2) |
+
+Source: `pipeline_data/soft_break.json` (4 m).
+
+**Findings**:
+1. `<w:br/>` ≡ `<w:br w:type="textWrapping"/>` (default type confirmed).
+2. Soft break stays in same paragraph (n_paras=1 invariant).
+3. Line height = 14pt for TNR fs=12 (y diff 70.5-56.5).
+4. Each break advances y by line_height; x resets to left margin.
+5. NO paragraph sa/sb spacing applied between soft-break lines
+   (it's all one paragraph).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_break(br: &Break, layout: &mut Layout) {
+    match br.kind {
+        BreakKind::TextWrapping | BreakKind::Default => {
+            // Soft break: advance to next line in same paragraph
+            layout.cursor_y += layout.current_line_height;
+            layout.cursor_x = layout.section.left_margin + layout.current_indent;
+        }
+        BreakKind::Page => layout.advance_to_next_page(),
+        BreakKind::Column => layout.advance_to_next_column(),
+    }
+}
+```
+
+Soft break is the simplest type and most common in plain-text-style
+content (line breaks within a single thought).
+
+**Caveats** (Round 68+ open):
 - `<w:br w:type="column"/>` (column break) untested in single-col context.
-- `<w:br w:type="textWrapping"/>` (soft line break) — should NOT trigger
-  page change; behavior implicit from Round 43.
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
 
 ### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
