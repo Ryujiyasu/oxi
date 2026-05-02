@@ -1242,6 +1242,59 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.11 w:position baseline shift = NO width effect (Round 41, 2026-05-02)
+
+ECMA-376 §17.3.2.24 — `<w:position w:val="N"/>` shifts text by N
+half-points (positive = up, negative = down). Distinct from vertAlign:
+position does NOT change font size.
+
+**Test design**: probe "abc" + "DEF" run with various position values
++ "ghi" at fs=12 TNR. Compare DEF advances and y-positions.
+
+| variant | DEF advances | y |
+|---|---|---|
+| V1 baseline (def lowercase, no position) | d=6.0, e=5.5 | 56.5 |
+| V2 position=12 (6pt up) | D=9.0, E=7.0, F=7.0 | 56.5 |
+| V3 position=-12 (6pt down) | D=9.0, E=7.0, F=7.0 | 56.5 |
+| V4 position=24 (12pt up) | D=9.0, E=7.0, F=7.0 | 56.5 |
+
+Source: `pipeline_data/position_shift.json` (4 m).
+
+**Findings**:
+
+1. **w:position does NOT affect advance widths**: V2/V3/V4 produce
+   identical DEF advances regardless of shift magnitude or direction.
+
+2. **Y-shift exists in rendering but not detectable via Information(6)**
+   (line top return). The visual baseline shift would be visible in
+   pixel-rendered output.
+
+3. **Distinct from vertAlign**:
+   - vertAlign: scales font (~0.7×) AND shifts baseline; advance reduced
+   - w:position: shifts baseline only; advance unchanged
+
+The DEF advance values (9.0, 7.0, 7.0) differ from V1's def (6.0,
+5.5, ?) because the variants use uppercase letters (D vs d) — not
+because of position effect.
+
+**Implementation in Oxi**:
+```rust
+fn apply_position_shift(run: &Run, glyph_y: f32) -> f32 {
+    let shift_pt = run.position_half_pt as f32 * 0.5;
+    glyph_y - shift_pt  // positive position → glyph rendered higher
+}
+```
+
+The shift applies only to the y rendering coordinate; advance widths,
+line wrap, and Mech 2 calculations remain unaffected.
+
+**Caveats** (Round 42+ open):
+- Line-height interaction with large positive position (e.g., 24
+  half-pts = 12pt up) — does line height grow to accommodate the
+  shifted glyph above the natural ascender? Not measured.
+- Combination with vertAlign — likely position adds on top of
+  vertAlign's auto-shift, but untested.
+
 ### 4.6.10 vertAlign super/subscript (Round 40, 2026-05-02)
 
 ECMA-376 §17.3.2.42 — `<w:vertAlign w:val="superscript|subscript"/>`
