@@ -2741,9 +2741,54 @@ fn effective_margin_r(page_num: u32, section: &Section, mirror: bool) -> f32 {
 
 Applied at page-rendering boundary using current page number.
 
-**Caveats** (Round 79+ open):
+###### Round 79 — w:gutter binding margin alternates with mirror
+
+ECMA-376 §17.6.11 — `<w:pgMar w:gutter="..."/>` adds extra margin
+for book binding.
+
+| variant | page 1 first_x | page 2 first_x | analysis |
+|---|---|---|---|
+| V1 no gutter | 85 | 85 | reference |
+| V2 gutter=36pt no mirror | **121** | **121** | always on left (=85+36) |
+| V3 gutter=36pt + mirror | **121** | **85** | alternates per page |
+
+Source: `pipeline_data/gutter.json` (3 m).
+
+**Findings**:
+
+1. **gutter without mirror**: added to LEFT margin on every page.
+2. **gutter + mirror**: added to BINDING side (alternates):
+   - Page 1 (odd, "right page" in book layout): gutter on left
+   - Page 2 (even, "left page" in book layout): gutter on right
+3. Book/binding layout: gutter is extra space for the binding edge
+   (where pages are stitched/glued together).
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_left_margin(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    let base_l = if mirror && page_num % 2 == 0 {
+        section.margin_r  // mirror swap
+    } else {
+        section.margin_l
+    };
+    let gutter_left = if !mirror || (page_num % 2 == 1) {
+        section.gutter
+    } else {
+        0.0  // gutter on right side for even pages with mirror
+    };
+    base_l + gutter_left
+}
+```
+
+Combined with mirror (Round 78), this implements full book/print
+layout: page 1 has binding-side margin = margin_l + gutter, page 2
+has binding-side margin = margin_r + gutter (mirror swaps L/R, then
+gutter applies to the new binding side).
+
+**Caveats** (Round 80+ open):
+- `<w:gutterAtTop/>` setting (gutter on top instead of left) untested.
 - evenPage/oddPage section break blank-page insertion not verified.
-- `<w:gutter>` (binding margin) interaction with mirror untested.
 - Header/footer mirror behavior (different odd/even headers) untested.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
