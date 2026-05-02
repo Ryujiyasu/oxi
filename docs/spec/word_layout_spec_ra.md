@@ -968,14 +968,27 @@ Tested 12 yakumono chars × 10 neighbor pair configs → all 12 compress.
 Type C chars (`― ・ ： ；` etc.) do NOT compress under Mech 2.
 Em-dash `―` (U+2015) confirmed Type C across all measurements.
 
-##### Position rule (line-start exemption)
+##### Position rule (line-start AND line-end exemption — UPDATED Round 17)
 
-Mech 2 compression skips yakumono at **line position 1** (very first char
-of the line). All other positions (2..N) compress.
+Mech 2 compression skips yakumono at **both line edges**:
+- **Line-start (position 1)**: confirmed Round 6 (20-position sweep,
+  `measure_m2_position_sweep.py`).
+- **Line-end (last position)**: confirmed Round 17
+  (`measure_kinsoku_remeasure.py`).
 
-Confirmed by 20-position sweep (`measure_m2_position_sweep.py`):
-`「漢漢…漢` (yak at position 1) → line drops a char.
-`漢「漢…漢` (yak at position 2..19) → 「 advance = 8.0pt (compressed).
+Mech 2 candidates = yakumono at line positions [2, n-1] only.
+
+Confirmed by Round 17 cw=284 vs cw=294 contrast:
+- cw=294 (slack=6 = cap): 」 at pos 24 of 25-char line (**mid-line**)
+  → adv=6.0pt (cap reached), line fits cleanly
+- cw=284 (slack=4 hypothetically absorbable): 」 at pos 24 of 24-char
+  line (**line-end** — kinsoku retreat case) → adv=12.0pt (NO Mech 2
+  compression), line w=290pt = visible overflow +6pt past content_w.
+
+The line-end exemption is consistent with the line-start one:
+both edges have no "next char" to space against, so Mech 2 doesn't
+fire. This refines the "skip line-start (pos 1)" rule first stated
+in Round 6.
 
 This matches JIS X 4051 line-start prohibition (行頭禁則) for closing
 yakumono; for opening yakumono Word's behavior is to skip Mech 2
@@ -1697,6 +1710,38 @@ fn mech2_distribute_proportional(
 ```
 
 Source: `pipeline_data/mixed_cjk_sizes.json` (23 measurements).
+
+###### Cross-validation with P13 (RESOLVED Round 18, 2026-05-02)
+
+`measure_cap_45char.py` synthesizes a 45-char probe matching P13 L2's
+yak positions (「pos2, 」pos9, 、pos33) at MS Mincho 10.5pt with
+cSC=compressPunctuation. Result confirms **cap = 5.0pt** (= Round 6/14
+formula prediction):
+
+| slack | n_chars | total_comp | yak advances |
+|---|---|---|---|
+| 0 | 45 | 0.0 | all 10.5pt |
+| 1 | 45 | 1.0 | partial |
+| 3 | 45 | 3.0 | 1.0pt each |
+| 4 | 45 | 4.0 | (1.5+1.0+1.5) |
+| **5** | **45** | **5.0pt** | **cap reached** |
+| **5.5** | **44 (drop)** | — | — |
+
+Cap = 5.0pt at fs=10.5 N=3, **line-length INVARIANT** (24-char and
+45-char probes both confirm).
+
+The earlier "P13 L2 = 7.5pt over cap" claim was an attribution error:
+P13's natural width estimation didn't account for Latin "14" half-
+width chars. With proper accounting, P13 L2's slack and compression
+match the 5.0pt formula.
+
+Cap formula `floor(sz_val/2) × 0.5` is now confirmed across:
+- N: 1, 2, 3, 4, 5, 7
+- fs: 10.5, 11, 12, 14, 16, 18 pt
+- font: MS 明朝/ゴシック, Yu Mincho, Meiryo, HG明朝E
+- **line length: 24 chars AND 45 chars**
+
+Source: `pipeline_data/cap_45char.json` (16 measurements).
 
 ###### Round 16 — Cap source disambiguation + uniform-gap distribution (NEW 2026-05-02)
 
