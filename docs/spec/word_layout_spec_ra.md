@@ -2123,18 +2123,47 @@ continuous-only § 11.1 cases × {n_s1, font, size} + 4 continuous-with-columns
 - **Cell-level takes priority**
 - COM confirmed: tbl=10, cell(1,1)=20 -> R1C1 text_x is 10pt right of R2C1
 
-### 13.3 Border Width Effect on Text Position
+### 13.3 Border Width Effect on Text Position (REFUTED 2026-05-02, `ra2_cell_border_absorption_v2`)
+
+**CORRECTED FORMULA** (border has NO effect on text x position):
 
 ```
-fn text_position_in_cell(cell_x, padding, border_width) -> f32:
-    return cell_x + padding + border_width / 2.0
+fn text_position_in_cell(cell_x, padding) -> f32:
+    return cell_x + padding   # border_width is NOT a factor
 ```
 
-**COM measurement confirmed:**
-- border=0: text_x=77.0
-- border=4halfpt(2pt): text_x=77.0 (no difference? absorbed into padding)
-- border=12halfpt(6pt): text_x=77.5 (+0.5pt)
-- border=24halfpt(12pt): text_x=78.5 (+1.5pt)
+**COM measurement confirmed via 40 fixtures** (4 paddings × 10 border widths,
+fixtures built directly via Word COM `cell.Borders(1).LineWidth = wdLineWidthN`):
+
+| Padding | text_x (with border 0..6pt — all 10 widths) |
+|---------|---------------------------------------------|
+| 0.0pt   | 72.0pt (= margin) for all widths            |
+| 1.0pt   | 73.0pt for all widths                       |
+| 2.5pt   | 74.5pt for all widths                       |
+| 4.95pt  | 77.0pt for all widths                       |
+
+The diff between row 1 (with border applied) and row 2 (no border) is
+**0.00pt for every combination**. Word renders the border within the
+padding area (or overlapping with cell edge); text x is unaffected.
+
+**Old spec entry RETRACTED** — the previous claim:
+```
+fn text_position_in_cell = cell_x + padding + border_width / 2
+```
+with measurement points "border=6pt → +0.5pt, border=12pt → +1.5pt" was
+incorrect. Possibly a different Word version, padding setup, or measurement
+method. Modern Word (compat=15, COM-confirmed): **border width has no
+effect on text x position.**
+
+**Source:** `tools/metrics/build_cell_border_via_com.py` (40 fixtures via
+direct Word COM, padding ∈ {0, 1.0, 2.5, 4.95pt} × border ∈ {0, 0.25, 0.5,
+0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0pt}) +
+`tools/metrics/measure_cell_border_v2.py`.
+
+Note: an earlier python-docx-authored fixture sweep failed because Word
+did not interpret python-docx's `<w:tcBorders>` XML as an active border
+(`Borders(1).LineStyle=0` reported despite `w:val="single"` in XML). The
+v2 build via COM avoids this and produces unambiguous data.
 
 ### 13.4 Cell Vertical Alignment (vAlign)
 
