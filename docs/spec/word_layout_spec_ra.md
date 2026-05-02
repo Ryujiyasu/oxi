@@ -1238,7 +1238,32 @@ in the "Japanese side" detection. Current code may miss the ｱa
 boundary because it treats halfwidth katakana as outside the
 Japanese-side check.
 
-**Caveats** (Round 55+ open):
+###### Round 55 — w:lang does NOT affect autoSpaceDE (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.2.20 `<w:lang>` run property tested for boundary
+gating. 6 variants × probe 漢a:
+
+| variant | w:lang | 漢 adv |
+|---|---|---|
+| V1 no lang | — | 15.0 ✓ |
+| V2 val=ja-JP | ja-JP | 15.0 |
+| V3 val=en-US | en-US | 15.0 |
+| V4 eastAsia=ja-JP | ja-JP | 15.0 |
+| V5 eastAsia=en-US | en-US | 15.0 |
+| V6 combined | val=en, eastAsia=ja | 15.0 |
+
+Source: `pipeline_data/lang_effect.json` (6 m).
+
+**Findings**: All 6 variants produce identical boundary firing (漢=15.0).
+The `w:lang` attribute does NOT gate autoSpaceDE; trigger is purely
+character-class based (Japanese-domain ↔ Latin-domain per Round 54).
+
+**Implementation**: Oxi need not check `w:lang` for autoSpaceDE
+boundary decisions. Lang affects spell-check/font-substitution
+selection, but layout-level boundary spacing is character-class
+based only.
+
+**Caveats** (Round 56+ open):
 - Other fullwidth scripts (Greek, Cyrillic) untested but unlikely
   to occur in practice.
 - Halfwidth digit (e.g., U+FF10 ０) ↔ halfwidth Latin behavior:
