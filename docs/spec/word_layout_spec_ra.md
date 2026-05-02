@@ -2316,10 +2316,60 @@ fn column_layout(section: &Section) -> Vec<Column> {
 }
 ```
 
-**Caveats** (Round 64+ open):
-- Column overflow → next column flow not measured (need >> 60 chars).
+###### Round 64 — Column overflow flow confirmed
+
+Probe 漢×1000 with 1/2/3-col layouts at content_w=400pt verifies
+text flow direction:
+
+| variant | n_chars | x_range observed | last char | finding |
+|---|---|---|---|---|
+| V1 1 col | 1000 | 85-469 | x=193, y=523.5 | line wraps within col 1 |
+| V2 2 col, space=36pt | 1000 | 85-471 | x=411, y=368 | reaches col 2 (x ≥ 303) |
+| V3 3 col, space=36pt | 1000 | 85-471.5 | x=375.5, y=352 | reaches col 3 (x ≥ 349) |
+
+Source: `pipeline_data/cols_overflow.json` (3 m).
+
+**Findings**:
+1. **Column flow direction**: text fills col 1 top-to-bottom first,
+   then flows to col 2 top-to-bottom, then col 3, etc.
+2. Column boundary positions match Round 63 formula:
+   - 2 col, space=36: col 1 = 85-267, col 2 = 303-485
+   - 3 col, space=36: col 1 = 85-194, col 2 = 230-339, col 3 = 375-484
+3. Within each column, text wraps at `col_w` boundary (line break
+   when char would exceed col_w).
+4. Text reaches deeper columns when prior columns are vertically full.
+
+**Implementation in Oxi**:
+
+```rust
+fn flow_text_through_columns(text: &[Char], section: &Section, layout: &mut Layout) {
+    let cols = compute_column_layout(section);  // Round 63 formula
+    let col_height = section.page_h - section.margin_t - section.margin_b;
+    let mut current_col = 0;
+    let mut cursor_y = section.margin_t;
+    
+    for ch in text {
+        if cursor_y + line_height > section.margin_t + col_height {
+            // Column full, advance to next column
+            current_col += 1;
+            cursor_y = section.margin_t;
+            if current_col >= cols.len() {
+                // Page full, advance to next page (cols cycle from col 0)
+                current_col = 0;
+                // ... new page logic
+            }
+        }
+        let col = &cols[current_col];
+        // Place char within col bounds [col.x_start, col.x_end]
+        // ...
+    }
+}
+```
+
+**Caveats** (Round 65+ open):
 - Unequal column widths (`<w:col w:w="..."/>` per-col) untested.
 - `<w:cols w:sep="1"/>` separator line behavior untested.
+- Page-to-page column flow (col cycle) not separately verified.
 
 ### 5.AA w:fldSimple PAGE field — layout-transparent wrapper (Round 59, 2026-05-02)
 
