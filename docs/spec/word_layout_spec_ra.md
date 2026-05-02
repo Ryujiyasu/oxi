@@ -2645,10 +2645,59 @@ fn render_paragraph_in_section(para: &Paragraph, section: &Section, layout: &mut
 margins) followed by body (large margins for binding) leverage
 per-section margins.
 
-**Caveats** (Round 77+ open):
-- Per-section page sizes (`<w:pgSz>` differing) not tested.
-- Per-section orientation (portrait → landscape) not tested.
+###### Round 77 — Per-section page sizes and orientation independent
+
+ECMA-376 §17.6.7 — `<w:pgSz w:w="..." w:h="..." w:orient="..."/>`
+per section. Each section's pgSz / orient applied independently.
+
+| variant | sections detected via PageSetup |
+|---|---|
+| V1 single | [w=425pt, h=841.9pt, portrait] |
+| V2 portrait + landscape | S1 [425×841.9 portrait], **S2 [841.9×425 landscape]** |
+| V3 small + large | S1 [300pt wide], **S2 [600pt wide]** |
+
+Source: `pipeline_data/section_page_size.json` (3 m).
+
+**Findings**:
+
+1. **Per-section pgSz**: Word's `Sections.PageSetup` API reports each
+   section's individual page dimensions. Sections in same document
+   can have different sizes.
+2. **`w:orient` attribute**: `portrait` (default) or `landscape`.
+   Combined with pgSz it sets the visual page orientation.
+3. **First paragraph of each section**: starts at section's own
+   margins (Round 76 confirmed).
+4. **Combined with section break = page break (Round 69)**: each
+   section starts on a fresh page with its own dimensions.
+
+**Implementation in Oxi**:
+```rust
+struct Section {
+    page_w_pt: f32,
+    page_h_pt: f32,
+    orientation: Orientation,  // Portrait or Landscape
+    margins: Margins,
+    cols: ColumnLayout,
+    // ...
+}
+
+fn render_document(doc: &Document, layout: &mut Layout) {
+    for section in &doc.sections {
+        layout.start_new_page_with_section(section);
+        for para in &section.paragraphs {
+            layout.render_paragraph(para, section);
+        }
+    }
+}
+```
+
+**Use cases**: documents with different sections (cover landscape +
+body portrait, mixed-size pages for technical drawings, etc.) common
+in real Word documents.
+
+**Caveats** (Round 78+ open):
 - evenPage/oddPage blank-page-insertion behavior not directly verified.
+- `<w:gutter>` (binding margin) and odd/even mirror margins not tested.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
