@@ -2218,11 +2218,57 @@ fn empty_paragraph_height_pt(para: &Paragraph, doc_default: &RPr) -> f32 {
 This matches existing memo entry "empty para ppr_rpr (2026-04-14)"
 which observed ppr_rpr drives raw_spaced_tw computation.
 
-**Caveats** (Round 57+ open):
-- Inheritance via style chain (pStyle → pPr.rPr) not separately tested
-  but expected to follow standard 4-level chain (Round 30/35 pattern).
-- Line-spacing override (`<w:spacing w:line="...">`) untested for
-  empty paragraph.
+###### Round 57 — w:line / w:lineRule semantics (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.33 — `<w:spacing w:line="..." w:lineRule="...">`
+controls line height. Three rule values: auto, exact, atLeast.
+
+**Test design**: empty P1 with various line/lineRule overrides;
+P2 = "あ" at 12pt baseline. Measure gap.
+
+| variant | line (tw), rule | gap (P1 height) | formula |
+|---|---|---|---|
+| V1 default | (no override) | 16.0pt | natural LH at 12pt |
+| V2 240, auto | 12pt × multiplier | 16.0pt | line/240 × natural_LH |
+| V3 480, auto | 24pt × multiplier | 31.5pt | 2 × natural_LH (= 32pt ~) |
+| V4 240, exact | 12pt fixed | **12.0pt** | line/20pt EXACTLY |
+| V5 480, exact | 24pt fixed | **24.0pt** | line/20pt EXACTLY |
+| V6 240, atLeast | min 12pt | 16.0pt | max(natural 16, min 12) |
+| V7 480, atLeast | min 24pt | 24.0pt* | max(natural 16, min 24) |
+
+*V7 COM reports gap=15.5 due to baseline-shifted Y position
+(para_ys[0]=65.0 not 56.5). Actual P2 at 80.5 confirms total
+P1 height = 80.5 − 56.5 = 24.0pt.
+
+Source: `pipeline_data/empty_para_spacing.json` (7 m).
+
+**Three lineRule formulas confirmed**:
+
+```rust
+fn line_height_pt(line_tw: u32, rule: LineRule, natural_lh: f32) -> f32 {
+    match rule {
+        LineRule::Auto => natural_lh * (line_tw as f32 / 240.0),
+        LineRule::Exact => line_tw as f32 / 20.0,
+        LineRule::AtLeast => natural_lh.max(line_tw as f32 / 20.0),
+    }
+}
+```
+
+- **auto**: multiplier semantics. line=240 means 1× (single spacing),
+  line=480 means 2× (double), line=360 means 1.5×.
+- **exact**: literal pt value, OVERRIDES natural LH (can be smaller).
+- **atLeast**: minimum guarantee, allows growing for taller content.
+
+**Implementation note for Oxi**: empty paragraph height per Round 56
+is `font_line_height(pPr.rPr.sz)` ONLY when `w:line` is unset (default
+auto with 240). With explicit override, apply the formula above. The
+font's natural_lh is the input.
+
+**Caveats** (Round 58+ open):
+- Inheritance via style chain (pStyle → pPr) not separately tested
+  but expected to follow Round 30/35 4-level chain.
+- Multi-character paragraph with mixed font sizes + each lineRule
+  (interaction with Mixed Font §1.7) not specifically tested.
 
 ### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
 
