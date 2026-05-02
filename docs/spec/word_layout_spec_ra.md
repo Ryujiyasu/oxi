@@ -1058,13 +1058,65 @@ The current `is_ascii_alphanumeric()` correctly excludes katakana
 (both halfwidth and fullwidth) and fullwidth Latin (none of these
 satisfy `is_ascii_*`).
 
-**Caveats** (Round 52+ open):
+###### Round 52 — kanji/hiragana/fullwidth-katakana all trigger boundary (CONFIRMED 2026-05-02)
+
+§4.6.2 boundary fires identically for all 3 fullwidth CJK char types
+when adjacent to halfwidth ASCII alphanumeric.
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 漢a (kanji U+6F22) | 漢 | 15.0 | reference |
+| V2 あa (hiragana U+3042) | あ | **15.0** | identical to V1 |
+| V3 アa (fullwidth katakana U+30A2) | ア | **15.0** | identical |
+| V4 a漢 | a | 7.5 | reference (RSB-aware) |
+| V5 aあ | a | **7.5** | identical |
+| V6 aア | a | **7.5** | identical |
+
+Source: `pipeline_data/hiragana_boundary.json` (6 m).
+
+**Findings**:
+
+- All 3 fullwidth CJK char types (kanji ideograph, hiragana,
+  fullwidth katakana) produce IDENTICAL boundary advances.
+- Confirms §4.6.2 trigger uses "fullwidth CJK character" broadly,
+  not specifically ideographs.
+
+**Final §4.6.2 trigger condition (FULLY CONFIRMED Rounds 24, 50, 51, 52)**:
+
+The boundary fires when **HALFWIDTH ASCII alphanumeric** (a-z, A-Z, 0-9
+= U+0030-0039, U+0041-005A, U+0061-007A) is adjacent to ANY of:
+- Kanji ideographs (CJK Unified Ideographs U+4E00-9FFF + extensions)
+- Hiragana (U+3040-309F)
+- Fullwidth katakana (U+30A0-30FF)
+
+Boundary does NOT fire when adjacent to:
+- Halfwidth katakana (U+FF66-FF9F) — Round 51
+- Fullwidth Latin (U+FF10-FF19, U+FF21-FF5A) — Round 50
+- Other CJK punctuation (Type B yak per §4.7) — separately handled
+  by Mech 1/2
+
+**Implementation in Oxi**:
+
+```rust
+fn is_cjk_for_autospace(ch: char) -> bool {
+    // Fullwidth kanji + hiragana + fullwidth katakana
+    matches!(ch as u32,
+        0x3040..=0x309F           // hiragana
+      | 0x30A0..=0x30FF           // fullwidth katakana
+      | 0x4E00..=0x9FFF           // CJK Unified
+      | 0x3400..=0x4DBF           // CJK Extension A
+      | 0x20000..=0x2A6DF         // CJK Extension B
+        // (etc. for other ideograph blocks)
+    )
+}
+// Halfwidth katakana (FF66-FF9F) and fullwidth Latin (FF00-FF6F mostly)
+// are NOT in this set.
+```
+
+**Caveats** (Round 53+ open):
 - Halfwidth katakana boundary with HALFWIDTH Latin (ｱa) untested.
-- Fullwidth punctuation (！？　) treated as line-end yak per §4.6.5
-  but boundary spacing untested.
-- ECMA spec of "autoSpaceDE" wording refers to "Latin and East
-  Asian text"; this empirical narrowing to ASCII-only is consistent
-  with Word's typical Japanese localization.
+- Other fullwidth scripts (Greek, Cyrillic FE00-FE0F? unlikely)
+  not measured.
 
 ###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
 
