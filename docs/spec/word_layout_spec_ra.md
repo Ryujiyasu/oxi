@@ -155,19 +155,42 @@ fn grid_snap(lh, pitch) -> f32:
 - CJK 83/64 is applied
 - **spacing reset: none (follows style inheritance chain, same as table cells)** (COM confirmed 2026-03-29)
 
-### 1.7 Mixed Font Run (CJK + Latin mixed line) (REFINED 2026-05-02, `ra2_mixed_font.py`)
+### 1.7 Mixed Font Run (CJK + Latin mixed line) (CONFIRMED 2026-05-02 round 3, `ra2_mixed_font_grid_clean.py`)
 
 ```
-fn mixed_line_height_noGrid(runs) -> f32:
-    # noGrid: simple max rule holds across all measured combinations
-    return max(word_line_height(run.font_metrics, run.font_size) for run in runs)
-
-fn mixed_line_height_grid(runs, grid_pitch) -> f32:
-    # CAVEAT: grid + multiple-spacing + space-after interactions are NOT
-    # captured by simple max-then-snap. See per-case data below.
-    lh = max(word_line_height(run.font, run.size) for run in runs)
-    return grid_snap(lh, grid_pitch)  # APPROXIMATE — fails in 11/16 measured cases
+fn mixed_line_height(runs, grid_pitch_or_None) -> f32:
+    # Simple max rule holds in BOTH noGrid and grid modes within ±0.5pt
+    # rounding tolerance. The previous "fails 11/16 in grid" claim was a
+    # measurement-interpretation error (see "v2 retraction" note below).
+    return max(pure_line_height(run.font, run.size, grid_pitch) for run in runs)
 ```
+
+**Status**: CONFIRMED across 64 cases (4 font pairs × 4 size combos × 4 grid
+configs). 38/64 exact match, 26/64 off by ±0.5pt rounding only. **0/64
+errors > 0.5pt** in either noGrid or grid mode.
+
+**v2 retraction**: `ra2_mixed_font_grid_v2.py` reported 11/16 grid cases
+fail simple max rule. The v2 fixture had P1=pure-A, P2=pure-B, P3=mixed,
+P4=pure-A, and computed `gap_a = Y(P2) - Y(P1)`, `gap_b = Y(P3) - Y(P2)`,
+`gap_mix = Y(P4) - Y(P3)`. These cross-paragraph distances depend on
+Word's grid alignment of BOTH adjacent paragraphs, NOT on either
+paragraph's line height in isolation. When the rule was tested with
+adjacent same-font pairs (P1,P2 pure-A; P3,P4 pure-B; P5,P6 mixed) the
+simple max rule holds cleanly.
+
+Concrete v2 vs clean comparison for Calibri 11 / MS Mincho 14 grid 360tw:
+- v2 gap_mix=28.5pt (Y(pure-A_after_mixed) − Y(mixed)): cross-paragraph
+  distance between a 2-cell mixed paragraph and a 1-cell pure-A paragraph.
+- Clean gap_mix=36.0pt (Y(mixed_2) − Y(mixed_1)): true mixed line height,
+  matches `max(pure_a=18, pure_b=36) = 36`.
+
+**Note on cross-paragraph distance**: when Word transitions between
+paragraphs with different cell-counts (e.g., 1-cell Calibri 11 → 2-cell
+MS Mincho 14), the inter-paragraph gap (`Y(next) − Y(current)`) is NOT
+equal to the current paragraph's line height. It is a function of grid
+alignment between the two paragraphs. This is a separate phenomenon
+from line height itself and is currently uncharacterized — but it does
+not affect mixed line height per se.
 
 **Phase A — noGrid (16 fixtures, 100% match max rule):**
 
@@ -183,89 +206,72 @@ fn mixed_line_height_grid(runs, grid_pitch) -> f32:
 | Yu Mincho / Yu Gothic | 18/24   | 34.5  | 46.5  | 46.0 | 46.5 | ✓ (-0.5) |
 | ... (all 16 cases match within ±0.5pt rounding) |||||| |
 
-**Phase B — grid 360tw=18pt (16 fixtures, 11 FAIL the simple max rule):**
+**Phase B — Word-native clean fixtures (4 font pairs × 4 size combos × 4 grid configs = 64 cases):**
 
-| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
-|----------------------|------------------|----------|----------|-----|-----|-------|
-| Calibri / MS Mincho   | 11/14   | 26.0  | 36.0  | **30.5** | 36.0 | FAIL (-5.5) |
-| Calibri / MS Mincho   | 14/11   | 22.0  | 19.5  | **21.0** | 22.0 | FAIL (-1.0) |
-| Calibri / Yu Mincho   | 11/14   | 23.5  | 36.0  | **33.0** | 36.0 | FAIL (-3.0) |
-| Calibri / Yu Mincho   | 14/11   | 28.0  | 35.5  | **29.5** | 35.5 | FAIL (-6.0) |
-| Calibri / MS Mincho   | 18/24   | 31.5  | 36.0  | **40.5** | 36.0 | FAIL (+4.5) |
-| Calibri / Yu Mincho   | 18/24   | 36.0  | 54.0  | 54.0     | 54.0 | ✓ |
-| Calibri / MS Mincho   |  8/ 8   | 20.0  | 21.0  | 21.0     | 21.0 | ✓ |
-| Calibri / Yu Mincho   |  8/ 8   | 18.5  | 21.0  | **22.5** | 21.0 | FAIL (+1.5) |
-| TNR / MS Gothic       | 11/14   | 25.5  | 36.0  | **31.0** | 36.0 | FAIL (-5.0) |
-| TNR / MS Gothic       | 14/11   | 21.0  | 20.0  | 21.0     | 21.0 | ✓ |
-| TNR / MS Gothic       | 18/24   | 31.0  | 36.0  | **41.0** | 36.0 | FAIL (+5.0) |
-| Yu Mincho / Yu Gothic | 11/14   | 33.5  | 36.0  | **38.5** | 36.0 | FAIL (+2.5) |
-| Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
-| Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
+`tools/metrics/ra2_mixed_font_grid_clean.py` builds fixtures with adjacent
+same-font paragraph pairs to isolate each line height:
 
-**Conclusion (REFINED 2026-05-02 v2 with Word-native fixtures):**
+```
+P1, P2: pure font_a   → gap_pure_a = Y(P2) - Y(P1) = pure font_a line height
+P3, P4: pure font_b   → gap_pure_b = Y(P4) - Y(P3) = pure font_b line height
+P5, P6: mixed (A+B+A) → gap_mix    = Y(P6) - Y(P5) = mixed line height
+```
 
-- **noGrid: simple max rule CONFIRMED.** Both python-docx (16/16) and
-  Word-native (10/10) fixtures match within ±0.6pt across 4 font pairs ×
-  4 size combos.
-- **Grid mode: max rule FAILS regardless of fixture authoring method.**
-  Word-native fixtures (Single line spacing, sa=0, sb=0) show 9/10
-  failures — confirming this is NOT a python-docx Normal-style artifact.
-  The Multiple 1.15 hypothesis was wrong.
+Result: `mix == max(pure_a, pure_b)` in **0/64 errors > 0.5pt**.
+- 38/64 (59.4%) exact match
+- 26/64 (40.6%) off by ±0.5pt rounding only
+- noGrid (16 cases) signed mean +0.16pt; grid (48 cases) signed mean −0.13pt
 
-**v2 Word-native grid measurement** (Single LH, sa=sb=0, 10 fixtures
-completed before RPC error):
+Selected verification samples (grid 360tw=18pt):
 
-| font_a/font_b      | sizes  | grid | gap_a | gap_b | gap_mix | max(a,b) | mix - max |
-|--------------------|--------|------|-------|-------|---------|----------|-----------|
-| Calibri/MS Mincho  | 8/8    | 18pt | 17.5  | 17.5  | 18.5    | 17.5     | **+1.0**  |
-| Calibri/MS Mincho  | 11/14  | 18pt | 25.0  | 35.5  | 28.5    | 35.5     | **-7.0**  |
-| Calibri/MS Mincho  | 14/11  | 18pt | 19.5  | 16.0  | 18.0    | 19.5     | **-1.5**  |
-| Calibri/MS Mincho  | 18/24  | 18pt | 31.0  | 36.0  | 40.0    | 36.0     | **+4.0**  |
-| TNR/MS Gothic      | 8/8    | 18pt | 17.0  | 17.5  | 19.0    | 17.5     | **+1.5**  |
-| TNR/MS Gothic      | 11/14  | 18pt | 24.5  | 35.5  | 29.0    | 35.5     | **-6.5**  |
-| TNR/MS Gothic      | 14/11  | 18pt | 19.0  | 16.5  | 18.0    | 19.0     | **-1.0**  |
-| TNR/MS Gothic      | 18/24  | 18pt | 30.5  | 36.0  | 40.5    | 36.0     | **+4.5**  |
-| Yu Mincho/Yu Gothic| 8/8    | 18pt | 18.0  | 17.5  | 18.0    | 18.0     | 0.0 ✓     |
-| Yu Mincho/Yu Gothic| 11/14  | 18pt | 33.0  | 36.0  | 38.0    | 36.0     | **+2.0**  |
+| font_a/font_b           | sizes | pure_a | pure_b | mix  | max(a,b) | err |
+|-------------------------|-------|--------|--------|------|----------|-----|
+| Calibri / MS Mincho     | 11/14 | 18.0   | 36.0   | 36.0 | 36.0     | 0.0 |
+| Calibri / MS Mincho     | 14/11 | 17.5   | 18.0   | 18.0 | 18.0     | 0.0 |
+| Times NR / MS Gothic    | 11/14 | 18.0   | 36.0   | 36.0 | 36.0     | 0.0 |
+| Yu Mincho / Yu Gothic   | 11/14 | 35.5   | 35.5   | 35.5 | 35.5     | 0.0 |
+| Yu Mincho / Yu Gothic   | 18/24 | 35.5   | 53.5   | 53.5 | 53.5     | 0.0 |
+| Calibri / Yu Mincho     | 18/24 | 35.5   | 53.5   | 53.5 | 53.5     | 0.0 |
 
-Patterns observed (errors are sign-mixed, not systematic):
-- Same size + similar fonts (Yu Mincho/Yu Gothic 8/8): exact match
-- Size mismatch with smaller A: `mix < max` (4 cases, -1 to -7pt)
-- Size mismatch with larger A: `mix < max` (2 cases, -1 to -1.5pt)
-- Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
+**v2 retraction details**: the earlier `ra2_mixed_font_grid_v2.py` table
+showing 9/10 grid failures was an interpretation error. v2's "gap_a" /
+"gap_b" / "gap_mix" were `Y(P_next) − Y(P_current)` measured between
+paragraphs of DIFFERENT fonts (P1=pure-A, P2=pure-B, P3=mixed, P4=pure-A).
+Such cross-paragraph distances are governed by Word's grid alignment of
+both adjacent paragraphs (cell-count transition gap), not by either
+paragraph's line height. When measured against properly-isolated pure-font
+line heights (clean test above), the simple max rule holds.
 
-The grid + mixed-run interaction is NOT captured by simple max-then-snap.
+Concrete demonstration — Calibri 11 / MS Mincho 14 grid 360tw fixture:
+- v2 gap_mix = 28.5pt: actually `Y(P4_pure_A) − Y(P3_mixed)`, the
+  cross-paragraph distance from a 2-cell mixed paragraph to a 1-cell
+  pure-A paragraph. NOT the mixed line height.
+- Clean gap_mix = 36.0pt: `Y(P6_mixed) − Y(P5_mixed)`, the true mixed
+  line height. Equals `max(pure_a=18, pure_b=36) = 36`. Max rule ✓.
 
-**v3 hypothesis test** (`ra2_mixed_font_asc_desc.py`): tested
-`mixed_line_h = grid_snap(max-asc-across-runs + max-desc-across-runs)`
-against 8 v2 measurement points. Per-font asc/desc obtained via Win32
-GDI `GetTextMetricsW`. Result: **REFUTED** — only 2/8 pairs match exactly,
-6 pairs show errors of +0.5 to +11pt:
+**v3 hypothesis (max-asc + max-desc) was REFUTED** for the wrong reason:
+v3 was comparing predictions against v2's "mix observed" values, which
+were themselves cross-paragraph distances, not mixed line heights. v3 is
+not the right rule, but the data points it was tested against weren't
+the right signal either.
 
-| pair | mix observed | maxAsc + maxDesc → grid_snap pred | err |
-|---|---|---|---|
-| Calibri 11 / MS Mincho 14 | 28.5 | 18.0 | **+10.5** |
-| Calibri 18 / MS Mincho 24 | 40.0 | 36.0 | +4.0 |
-| TNR 11 / MS Gothic 14 | 29.0 | 18.0 | **+11.0** |
-| Yu Mincho 11 / Yu Gothic 14 | 38.0 | 36.0 | +2.0 |
-| ... (4 more) | | | |
+**Status:** noGrid path **CONFIRMED** (16/16 within ±0.5pt). Grid path
+**CONFIRMED** (48/48 within ±0.5pt) using the same simple max rule.
 
-Word's actual rule remains UNCONFIRMED. Possible factors not yet tested:
-- CJK 83/64 multiplier applied per-run, then max — vs applied only on
-  pure-font lines and absent on mixed
-- Word treats mixed line differently when one run's effective_lh > pitch
-  (multi-cell run interaction with single-cell run)
-- Per-run grid-snap then max (instead of max then grid-snap)
+**Implementation note** — Oxi `line_height_for_line_inner` (layout/mod.rs:4890):
+- noGrid path: uses `max(per-run no_grid_lh)` (correct).
+- Grid path: uses only `run_base = max_asc(across runs) + max_desc(across runs)`
+  (the `no_grid_max` lookup is gated on `grid_pitch.is_none()`). This is the
+  v3 max-asc + max-desc rule, which is NOT what Word does. Symptom: when
+  one run has natural_lh > pitch and the other ≤ pitch, Oxi computes a
+  ~1-cell value where Word produces 2 cells. Concrete: Calibri 11 + MS
+  Mincho 14 grid 18pt, Oxi ≈ 18pt (1 cell), Word = 36pt (2 cells), Δ −18pt
+  per affected line.
 
-**Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
-simple max rule** — not a python-docx artifact, real Word behavior. Needs
-ascent/descent per-run analysis for closed-form. Implementation should use
-the noGrid `max` for noGrid + treat grid-mode mixed lines as a known
-approximation gap (typical error ±1-7pt depending on size mismatch).
-
-**Source:** `tools/metrics/build_mixed_font_fixtures.py` (python-docx,
-32 fixtures) + `tools/metrics/ra2_mixed_font_grid_v2.py` (Word-native,
-20 fixtures).
+**Source:** `tools/metrics/ra2_mixed_font_grid_clean.py` (Word-native,
+64 fixtures, this round). Earlier `ra2_mixed_font_grid_v2.py` and
+`ra2_mixed_font_asc_desc.py` retained for trace but their conclusions
+are superseded by the clean test above.
 
 ---
 
