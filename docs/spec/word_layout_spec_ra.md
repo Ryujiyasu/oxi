@@ -2407,9 +2407,58 @@ fn render_break(br: &Break, layout: &mut Layout) {
 Soft break is the simplest type and most common in plain-text-style
 content (line breaks within a single thought).
 
-**Caveats** (Round 68+ open):
-- `<w:br w:type="column"/>` (column break) untested in single-col context.
+###### Round 68 — w:br w:type="column" column break
+
+ECMA-376 §17.3.3.1 — `<w:br w:type="column"/>` forces advance to
+next column in multi-column layout.
+
+**Test design**: 2-col layout (col_w=182pt, space=36pt → col 2 starts
+at x=303). Probe "Col1Text" + break + "Col2Text".
+
+| variant | "Col2Text" first char position |
+|---|---|
+| V1 no break | x=145 in col 1 (continues line) |
+| V2 col break | **x=303**, y=56.5 (col 2 start) |
+| V3 page break (control) | x=85 page 2 (new page col 1) |
+
+Source: `pipeline_data/column_break.json` (3 m).
+
+**Findings**:
+1. Column break advances to next column at same vertical y (top of
+   next column = page top margin).
+2. Column 2 start x = `page_margin + col_w + col_space` = 85 + 182 + 36 = 303.
+3. Distinct from page break: column break stays on SAME page;
+   page break advances to NEW PAGE's column 1.
+4. Column flow direction confirmed (col 1 → col 2 → ... → next page).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_break(br: &Break, layout: &mut Layout) {
+    match br.kind {
+        BreakKind::TextWrapping | BreakKind::Default => {
+            layout.cursor_y += layout.current_line_height;
+            layout.cursor_x = layout.section.left_margin + layout.current_indent;
+        }
+        BreakKind::Page => layout.advance_to_next_page(),
+        BreakKind::Column => {
+            // Skip to next column on same page (or next page if last col)
+            if layout.current_col_idx + 1 < layout.cols.len() {
+                layout.current_col_idx += 1;
+                layout.cursor_y = layout.section.margin_t;
+                layout.cursor_x = layout.cols[layout.current_col_idx].x_start;
+            } else {
+                layout.advance_to_next_page();
+                layout.current_col_idx = 0;
+            }
+        }
+    }
+}
+```
+
+**Caveats** (Round 69+ open):
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
+- Column break in 1-col layout: probably treated as line break or page break.
 
 ### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
 
