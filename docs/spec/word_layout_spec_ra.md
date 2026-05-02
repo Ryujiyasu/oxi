@@ -2602,12 +2602,53 @@ Source: `pipeline_data/section_break.json` (5 m).
 - For pixel rendering, treat continuous as visual section continuation
   with potentially different per-section properties (margins, columns).
 
-**Caveats** (Round 70+ open):
-- Visible rendering verification needs PNG/PDF comparison, not COM.
-- evenPage/oddPage blank-page-insertion behavior not directly
-  verified.
-- Section properties differing between sections (different margins,
-  page sizes) not separately tested.
+###### Round 76 — Per-section page margins applied independently
+
+ECMA-376 §17.6.11 — `<w:pgMar>` per section. Confirmed each
+section uses its own pgMar values.
+
+| variant | S1 left margin | S1 first_x |
+|---|---|---|
+| V1 single section margin=85 | 85pt | x=85.0 ✓ |
+| V2 S1=85, S2=120 | S1=85 | x=85.0 ✓ |
+| V3 S1=120, S2=85 | S1=120 | **x=120.0 ✓** |
+
+Source: `pipeline_data/section_margins.json` (3 m).
+
+**Findings**:
+
+1. **Per-section margins applied independently**: V3's S1 starts at
+   x=120 (= S1's left margin), even though V1/V2 start at x=85.
+2. Each section uses its OWN `<w:pgMar>` values from its `<w:sectPr>`.
+3. Combined with section break (Round 69 forces page break), different
+   pages in the same document can have completely different layouts.
+
+**Implementation in Oxi**:
+
+```rust
+struct Section {
+    page_w_pt: f32, page_h_pt: f32,
+    margin_t: f32, margin_b: f32,
+    margin_l: f32, margin_r: f32,
+    cols: ColumnLayout,
+    // ... other section properties
+}
+
+fn render_paragraph_in_section(para: &Paragraph, section: &Section, layout: &mut Layout) {
+    // Each section has its own margins; cursor_x starts at section.margin_l + indent
+    layout.cursor_x = section.margin_l + para.indent.left_pt;
+    // ... render
+}
+```
+
+**Practical use**: real documents with cover page (centered, small
+margins) followed by body (large margins for binding) leverage
+per-section margins.
+
+**Caveats** (Round 77+ open):
+- Per-section page sizes (`<w:pgSz>` differing) not tested.
+- Per-section orientation (portrait → landscape) not tested.
+- evenPage/oddPage blank-page-insertion behavior not directly verified.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
