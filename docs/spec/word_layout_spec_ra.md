@@ -2318,12 +2318,62 @@ fn render_field_simple(field: &FieldSimple, layout: &mut Layout) {
 }
 ```
 
-**Caveats** (Round 60+ open):
-- Complex fields (`<w:fldChar w:fldCharType="begin">...</w:fldChar>`)
-  use a different XML structure (begin/separator/end markers around
-  runs). Layout behavior may be similar but untested.
+###### Round 60 — Complex field (fldChar begin/separate/end) also layout-transparent
+
+ECMA-376 §17.16.18-19 — complex field XML structure:
+```
+<w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText>PAGE</w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r>
+<w:r><w:t>1</w:t></w:r>           ← cached result
+<w:r><w:fldChar w:fldCharType="end"/></w:r>
+```
+
+Verified layout-transparent like fldSimple (Round 59):
+
+| variant | n_chars | content |
+|---|---|---|
+| V1 plain "Page 1" | 6 | reference |
+| V2 complex PAGE cached '1' | 1 | '1' only |
+| V3 'Page ' + complex PAGE | 6 | identical to V1 |
+
+Source: `pipeline_data/field_complex.json` (3 m).
+
+**Findings**:
+- `<w:fldChar>` markers (begin/separate/end) do NOT contribute to
+  visible chars — they're metadata.
+- `<w:instrText>` (instruction text) is also NOT rendered — internal
+  representation only.
+- **Only the cached result run** (between separator and end) is
+  rendered.
+
+**Implementation in Oxi**:
+```rust
+fn render_runs_with_fields(runs: &[Run], layout: &mut Layout) {
+    let mut in_field_instr = false;
+    for run in runs {
+        for elem in &run.elements {
+            match elem {
+                RunElement::FldChar(FldCharType::Begin) => in_field_instr = true,
+                RunElement::FldChar(FldCharType::Separate) => in_field_instr = false,
+                RunElement::FldChar(FldCharType::End) => {} // back to normal
+                RunElement::InstrText(_) => continue,  // skip instruction text
+                RunElement::Text(t) if !in_field_instr => layout.render_text(t),
+                _ => continue,
+            }
+        }
+    }
+}
+```
+
+Both fldSimple (Round 59) and complex fldChar (Round 60) handled
+uniformly — render only the cached/inner runs; skip wrappers and
+instruction text.
+
+**Caveats** (Round 61+ open):
 - Field types other than PAGE (DATE, TIME, TOC, REF, NUMPAGES, etc.)
   may have different cached-text conventions.
+- Nested fields (field within field) untested.
 - Header/footer field rendering with auto-update at print time not
   separately measured.
 
