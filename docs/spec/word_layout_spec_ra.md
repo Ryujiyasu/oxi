@@ -3189,11 +3189,77 @@ fn parse_body_run(run: &Run, doc: &mut Document) {
 }
 ```
 
-**Caveats** (Round 86+ open):
+###### Round 86 — Track changes ins/del are inline (NOT separate-XML)
+
+ECMA-376 §17.13.5.x — `<w:ins>` (insertion) and `<w:del>`
+(deletion) wrappers around runs in body XML. Distinct from
+the separate-XML pattern of headers/footnotes/comments.
+
+| variant | n_chars (body) | first_chars | Revisions count |
+|---|---|---|---|
+| V1 plain | 10 | "HelloWorld" | 0 |
+| V2 with ins | **18** | "HelloInsertedWorld" | 1 |
+| V3 with del | **17** | "HelloDeletedWorld" | 1 |
+
+Source: `pipeline_data/track_changes.json` (3 m).
+
+**Findings**:
+1. **`<w:ins>` inserted text contributes to body chars**: V2's 18
+   = 5 (Hello) + 8 (Inserted) + 5 (World).
+2. **`<w:del>` deleted text ALSO contributes**: V3's 17 = 5 + 7 + 5.
+   Word's default view shows all tracked changes.
+3. **`d.Revisions.Count` exposes pending revision count**: 1 each
+   for V2 and V3.
+4. **Distinct from separate-XML pattern (Round 85)**: ins/del are
+   inline wrappers that affect body character enumeration directly,
+   not stored in a separate XML part.
+
+**Implementation in Oxi**:
+
+```rust
+enum TrackingMode { ShowAll, Accept, Reject, AcceptInsRejectDel }
+
+fn parse_run_with_track(elem: &XmlElement, mode: TrackingMode, runs: &mut Vec<Run>) {
+    match elem.name {
+        "w:ins" => match mode {
+            TrackingMode::ShowAll | TrackingMode::Accept => {
+                // Keep inserted runs
+                parse_inner_runs(elem, runs);
+            }
+            TrackingMode::Reject => {
+                // Skip inserted runs (they were not present pre-edit)
+            }
+            _ => parse_inner_runs(elem, runs),
+        },
+        "w:del" => match mode {
+            TrackingMode::ShowAll => {
+                // Render with strikethrough; w:delText becomes visible
+                parse_inner_runs(elem, runs);  // mark as deleted-rendered
+            }
+            TrackingMode::Accept => {
+                // Skip deleted runs (they were removed)
+            }
+            TrackingMode::Reject => {
+                // Keep deleted runs (revert to original)
+                parse_inner_runs(elem, runs);
+            }
+            _ => parse_inner_runs(elem, runs),
+        },
+        "w:r" => parse_run(elem, runs),
+        // ...
+    }
+}
+```
+
+Default mode for static rendering: `ShowAll` (matches Word's
+default view) or `Accept` (final state).
+
+**Caveats** (Round 87+ open):
+- `<w:moveFrom>` / `<w:moveTo>` (move tracking) untested.
+- Property-level changes (`<w:rPrChange>`, `<w:pPrChange>`) untested.
 - Endnote content rendering at end of section/document not separately tested.
 - Comment range visual highlight (which part of body to underline)
   not directly verified via COM.
-- Visible rendering verification (PDF/PNG) not done.
 
 ### 5.HH Footnote/Endnote rendering (Round 84, 2026-05-03)
 
