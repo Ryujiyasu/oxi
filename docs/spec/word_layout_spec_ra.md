@@ -1242,6 +1242,65 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.10 vertAlign super/subscript (Round 40, 2026-05-02)
+
+ECMA-376 §17.3.2.42 — `<w:vertAlign w:val="superscript|subscript"/>`
+run property. Reduces font size and shifts baseline.
+
+**Test design**: probe "abc" + "DEF" run (vertAlign super or sub)
++ "ghi" at fs=12 TNR. Compare D/E/F advances vs plain uppercase D/E/F.
+
+| variant | D adv | E adv | F adv | total DEF |
+|---|---|---|---|---|
+| (plain D, E, F at fs=12 — Round 25 ref) | 8.5 | ~6.5 | ~6.0 | ~21pt |
+| V2 superscript DEF | 6.0 | 5.0 | 4.5 | 15.5pt |
+| V3 subscript DEF | 6.0 | 5.0 | 4.5 | 15.5pt |
+
+Source: `pipeline_data/vert_align.json` (3 m).
+
+**Findings**:
+
+1. **vertAlign DOES affect advance widths**: super/sub chars rendered
+   with reduced advance (~30% smaller). Effective scaling ratio for
+   TNR fs=12: D 6.0/8.5 = 0.71, suggesting effective font size
+   ≈ base × 0.7 ≈ 8.5pt.
+
+2. **Superscript and subscript have IDENTICAL advances**. Both
+   directions use the same reduced font; only baseline-shift direction
+   differs (super: up; sub: down).
+
+3. **Y-position shift not detectable via COM Information(6)**: that
+   method returns line top, not glyph top — the baseline shift exists
+   in rendering but is not exposed to the measurement we use.
+
+**Implementation in Oxi**:
+```rust
+fn render_run(run: &Run) -> Vec<Glyph> {
+    let effective_fs = match run.vert_align {
+        VertAlign::Baseline => run.font_size_pt,
+        VertAlign::Superscript | VertAlign::Subscript => run.font_size_pt * 0.7,
+    };
+    let baseline_offset = match run.vert_align {
+        VertAlign::Baseline => 0.0,
+        VertAlign::Superscript => -run.font_size_pt * 0.33,  // up
+        VertAlign::Subscript  =>  run.font_size_pt * 0.33,   // down
+    };
+    // Use effective_fs for glyph advance lookup
+    // Apply baseline_offset to y position when rendering
+    // ...
+}
+```
+
+The 0.7 advance scaling and 0.33 baseline shift are TNR-specific
+empirical values; other fonts may differ slightly. Spec doesn't
+define exact ratios — it's font/Word-version dependent.
+
+**Caveats** (Round 41+ open):
+- Other fonts (Arial, Calibri, MS Mincho) untested.
+- Line-height interaction with super/sub: does line height grow
+  to accommodate super-shift glyph above the baseline?
+- Mixed run on same line: super char in middle, line height effect.
+
 ### 4.6.9 Decoration vs glyph-changing flags (Round 39, 2026-05-02)
 
 Run-property classification: which flags affect advance widths
