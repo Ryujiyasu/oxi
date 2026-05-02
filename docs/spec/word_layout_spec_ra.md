@@ -2270,6 +2270,59 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.DD Section break types — null finding via COM (Round 69, 2026-05-03)
+
+ECMA-376 §17.6.21 defines 5 `<w:sectPr><w:type w:val="..."/></w:sectPr>`
+section break types: continuous, nextPage (default), nextColumn,
+evenPage, oddPage.
+
+**Test design**: 2 paragraphs in 2 sections, vary inline sectPr type.
+
+| variant | break type | P1 page | P2 page |
+|---|---|---|---|
+| V1 continuous | continuous | 1, y=56.5 | **2**, y=56.5 |
+| V2 nextPage | nextPage | 1, y=56.5 | 2, y=56.5 |
+| V3 evenPage | evenPage | 1, y=56.5 | 2, y=56.5 |
+| V4 oddPage | oddPage | 1, y=56.5 | 2, y=56.5 |
+| V5 default | (none) | 1, y=56.5 | 2, y=56.5 |
+
+Source: `pipeline_data/section_break.json` (5 m).
+
+**Findings (unexpected)**:
+
+1. **All 5 types produce identical results via COM measurement** —
+   even `continuous` (which spec says should keep next section on
+   same page) puts P2 on page 2.
+
+2. **Possible explanations**:
+   - COM `Information(3)` (page number) may not distinguish "same
+     page logical section" from "page break section".
+   - Modern Word (compat=15) may have deprecated or normalized
+     section types.
+   - P1 text contains `\x0c` (form feed) — Word's section break
+     model uses form-feed regardless of type.
+
+3. **Visible rendering difference** (between continuous and nextPage)
+   would only appear in a rendered PDF/PNG, not via COM character
+   position queries.
+
+**Implementation guidance for Oxi**:
+- Parse `<w:sectPr>` per paragraph (inline) or document end.
+- Section type affects PAGE BREAK behavior at section boundary:
+  - `continuous`: section_2 starts on same page (continued layout)
+  - `nextPage` / default: section_2 starts on new page
+  - `evenPage` / `oddPage`: section_2 starts on next even/odd page
+    (insert blank page if needed)
+- For pixel rendering, treat continuous as visual section continuation
+  with potentially different per-section properties (margins, columns).
+
+**Caveats** (Round 70+ open):
+- Visible rendering verification needs PNG/PDF comparison, not COM.
+- evenPage/oddPage blank-page-insertion behavior not directly
+  verified.
+- Section properties differing between sections (different margins,
+  page sizes) not separately tested.
+
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
 ECMA-376 §17.3.3.1 — `<w:br w:type="page"/>` forces a page break.
