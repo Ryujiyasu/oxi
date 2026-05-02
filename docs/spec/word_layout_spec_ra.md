@@ -719,6 +719,210 @@ C: ・U+30FB  ：U+FF1A  ；U+FF1B  ！U+FF01  ？U+FF1F
 - Source data: `tools/metrics/output/yakumono_sweep.json`,
   `pipeline_data/ra_manual_measurements.json`
 
+#### 4.7b Mech 2 — Justify-time Slack Distribution ("reactive absorb") — NEW 2026-05-02
+
+**Mechanism**: independent of and orthogonal to Mech 1 (Type A/B/C above).
+Mech 2 fires at **paragraph layout time** (NOT line-break time) and is the
+"reactive absorb" referenced in commit 1f8b5f2.
+
+##### Trigger conditions (gate)
+
+ALL must hold for Mech 2 to fire on a given line:
+
+1. **Alignment = `jc=both`** (justify). `jc=left/center/right` → no Mech 2.
+   Confirmed: identical probe with `jc=left` produced no compression
+   (line dropped chars instead).
+2. **Line natural width > content_w** (overflow / "slack" available).
+   `slack = sum(natural_widths) - content_w > 0`.
+3. **At least one compressible yakumono is present at line position > 1**
+   (i.e., not at line start). Single line-start yakumono → Word drops a
+   char and re-fits, NOT Mech 2.
+
+When all 3 conditions hold, Mech 2 distributes `slack` across the
+compressible yakumono on the line.
+
+##### Compressible character set
+
+Identical to **Type A + Type B** of Mech 1 (no Type C):
+
+```
+A (open):   （ 「 『 【 〔 ｛ 〈 《 ［ " '
+B (close):  ） 」 』 】 〕 ｝ 〉 》 ］ 、 。 ， ． " ' —
+```
+
+Confirmed compresses for any pair `[yak, X]` or `[X, yak]` where `X` is
+any non-yakumono (CJK ideograph, Latin letter, ASCII punct) — Mech 2 is
+**adjacent-context-blind** (unlike Mech 1's Type A/B/C neighbor rule).
+Tested 12 yakumono chars × 10 neighbor pair configs → all 12 compress.
+
+Type C chars (`― ・ ： ；` etc.) do NOT compress under Mech 2.
+Em-dash `―` (U+2015) confirmed Type C across all measurements.
+
+##### Position rule (line-start exemption)
+
+Mech 2 compression skips yakumono at **line position 1** (very first char
+of the line). All other positions (2..N) compress.
+
+Confirmed by 20-position sweep (`measure_m2_position_sweep.py`):
+`「漢漢…漢` (yak at position 1) → line drops a char.
+`漢「漢…漢` (yak at position 2..19) → 「 advance = 8.0pt (compressed).
+
+This matches JIS X 4051 line-start prohibition (行頭禁則) for closing
+yakumono; for opening yakumono Word's behavior is to skip Mech 2
+rather than compressing.
+
+The "mid-line" terminology in Session 51 R0 / commit 1f8b5f2 is
+operationally equivalent to **`position > 1`** — there is no `% of line
+length` threshold, only "is yakumono at line-start or not".
+
+##### Compression algorithm
+
+```
+fn mech2_compress(line, content_w, fontSize):
+    if alignment != jc=both: return None
+    natural = sum(natural_widths)
+    slack = natural - content_w
+    if slack <= 0: return None       # no overflow
+
+    yak_set = TypeA ∪ TypeB    # see §4.7
+    candidates = [c for c in line[1:]   # skip position 1 (line-start)
+                  if c.char in yak_set]
+    if not candidates:
+        return DROP_AND_REFIT      # cannot compress; drop a char upstream
+
+    # Per-yak minimum width (cap on compression)
+    min_yak_width = fontSize * 2 / 3        # 8.0pt for 12pt font
+                                            # 7.0pt for 10.5pt font
+    max_total_compression = len(candidates) * (fontSize - min_yak_width)
+    if slack > max_total_compression:
+        return DROP_AND_REFIT      # over-cap; drop a char and re-fit
+
+    # Distribute slack across candidates in 0.5pt steps;
+    # total reduction == slack EXACTLY (rounding accommodated)
+    return distribute_slack_in_half_pt_steps(candidates, slack)
+```
+
+##### Compression amounts
+
+For 12pt MS Mincho with 1 candidate yakumono and `slack ∈ {0, 2, 4, 8}`:
+
+| slack | yak advance | n_chars on line |
+|---|---|---|
+| 0 (cw=240=natural) | 12.0pt | 20 |
+| 2 (cw=238) | 10.0pt | 20 |
+| 4 (cw=236) | **8.0pt** | 20 |
+| 8 (cw=232) | (line dropped, n=19) | — |
+
+The `8.0pt = fontSize × 2/3` minimum holds across all 12 tested yakumono
+chars at slack=4.
+
+**Multiple-yakumono distribution** (per `session_51_mechanism2_slack_algorithm.md`,
+27-char probe with 6 yakumono at MS Mincho 12pt):
+
+| slack | per-yak compressions | sum |
+|---|---|---|
+| 4pt | (.5, .5, 1.0, .5, 1.0, .5) | 4.0pt ✓ |
+| 2pt | (.5, .5, 0, .5, 0, .5) | 2.0pt ✓ |
+| 10pt | (1.5, 1.5, 2.0, 1.5, 2.0, 1.5) | 10.0pt ✓ |
+
+The 0.5pt-step distribution is deterministic per Word; total reduction
+= slack exactly.
+
+##### Mech 1 vs Mech 2 interaction (REFINED 2026-05-02 round 2)
+
+Confirmed via dedicated 9-slack precedence sweep
+(`measure_m1_m2_precedence.py`). Probe `漢漢漢」）漢漢「漢漢漢` at MS Mincho 12pt:
+- `」` followed by `）` (Type B → B): Mech 1 fires → 」=6.0pt
+- `）` preceded by `」` but followed by 漢 (CJK): Mech 1 does NOT fire (B→CJK)
+- `「` between CJK ideographs: Mech 1 does NOT fire (single A in CJK)
+
+After Mech 1: post-Mech1 line natural width = 11×12 − 6 = 126pt.
+
+| content_w | post-Mech1 slack | 」 (M1-compressed) | ） (uncomp) | 「 (uncomp) |
+|---|---|---|---|---|
+| 200.0 | −74 (no overflow) | 6.0pt | 12.0 | 12.0 |
+| 126.0 | 0 (exact natural) | 6.0pt | 12.0 | 12.0 |
+| 125.0 | +1 | 6.0pt | 11.5 | 11.5 |
+| 124.0 | +2 | 6.0pt | 11.0 | 11.0 |
+| 123.0 | +3 | 6.0pt | 10.5 | 10.5 |
+| 122.0 | +4 | 6.0pt | 10.0 | 10.0 |
+| 120.0 | +6 | 6.0pt | 9.0 | 9.0 |
+| 118.0 | +8 | 6.0pt | 8.0 | 8.0 (floor) |
+
+**Confirmed rules**:
+
+1. **Mech 2 NEVER touches Mech-1-compressed yakumono.** `」=6.0pt`
+   constant across ALL 9 slack values from −74 to +8. Mech 1's output is
+   final for those chars.
+
+2. **Mech 2 redistributes ONLY across uncompressed yakumono.** `）` and
+   `「` each absorb `slack / n_uncomp_candidates`, in 0.5pt steps, sum =
+   slack EXACTLY.
+
+3. **"Residuals" = char-level set, not line-level slack.** The
+   "residual" set Mech 2 operates on is the subset of yakumono on the
+   line that Mech 1 did NOT compress.
+
+4. **Mech 2 floor still applies:** at slack=+8 with 2 uncomp candidates,
+   each compresses to 8.0pt = `fontSize × 2/3`. Beyond that → drop char.
+
+##### Mech 1 alignment dependency (NEW 2026-05-02)
+
+Confirmed via 5-alignment matrix (`measure_m1_alignment.py`,
+`build_m1_alignment_test.py`). Probe `漢）（漢` (B→A trigger) with kern
+ON / OFF, page width way larger than line natural (no overflow → Mech 2
+cannot fire).
+
+| Setting | jc=both | jc=left | jc=center | jc=right | (no jc) |
+|---|---|---|---|---|---|
+| **kern OFF** | 10.5pt | 10.5pt | 10.5pt | 10.5pt | 10.5pt |
+| **kern ON** | **5.5pt** | **5.5pt** | 5.0pt | 5.0pt | **5.5pt** |
+
+**Mech 1 is alignment-agnostic** — fires under any `<w:jc>` value
+including `(no jc)`/inherited default. Only `<w:kern>` (per session 51
+finding) gates Mech 1.
+
+Note: jc=center / jc=right give 5.0pt vs 5.5pt for jc=both/left — minor
+fractional difference (`fontSize/2 ± 0.25pt`) likely an Information(5)
+measurement artifact at non-left-aligned glyph origins, not a separate
+mechanism.
+
+**Implication for §4.7 / Oxi gate**:
+- `<w:kern>` presence in `docDefaults.rPr` is the SOLE gate for Mech 1.
+- Alignment is irrelevant to Mech 1 (whereas Mech 2 requires jc=both).
+- ed025_p1's R17 big_loser case (Word compressed via Mech 1 in
+  jc=center/right paragraph) is now explained: Mech 1 fired despite
+  non-justify alignment because kern was on at docDefaults level.
+
+##### The 8.0 / 7.5 / 5.5pt observation
+
+Question from Session 51 R0: "8.0/7.5/5.5pt の使い分け基準?"
+
+| Value | Mechanism | Source |
+|---|---|---|
+| **5.5pt** | Mech 1 Type A/B/C half-width | fontSize 11pt × 1/2 = 5.5pt |
+| **6.0pt** | Mech 1 half-width | fontSize 12pt × 1/2 = 6.0pt |
+| **7.0pt** | Mech 2 floor | fontSize 10.5pt × 2/3 = 7.0pt |
+| **7.5pt** | Mech 2 distributed | non-floor partial reduction |
+| **8.0pt** | Mech 2 floor | fontSize 12pt × 2/3 = 8.0pt |
+| **10.0–11.5pt** | Mech 2 partial compression | within slack budget |
+
+So:
+- 5.5/6.0pt = Mech 1 fontSize/2 half-width ("compressed to half")
+- 7.0/8.0pt = Mech 2 floor (fontSize × 2/3 minimum)
+- 7.5/8.5pt etc = Mech 2 partial in 0.5pt-step distribution
+
+##### Source data
+
+- Round 1 (10 trigger pairs × 4 slacks): `pipeline_data/m2_trigger_pairs.json`,
+  `tools/metrics/measure_m2_trigger_pairs.py`
+- Round 2 (position×alignment + 16-char extended set):
+  `pipeline_data/m2_position_charset.json`,
+  `tools/metrics/measure_m2_position_and_charset.py`
+- Round 3 (position sweep 1..20): `pipeline_data/m2_position_sweep.json`,
+  `tools/metrics/measure_m2_position_sweep.py`
+- Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
+
 ---
 
 ## 5. Page Break (page_break)
