@@ -1423,10 +1423,58 @@ Source: `pipeline_data/tab_leader.json` (5 m).
   in tab gap), but layout calculations (advance, wrap, etc.) are
   unaffected — treat identically to no leader.
 
-**Caveats** (Round 48+ open):
-- Multiple tab stops in one paragraph + multiple `\t` chars not measured.
+###### Round 48 — Multi-tab consumption + default tab fallback (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 — multiple `<w:tab>` stops in one paragraph
+are consumed in order by successive `\t` characters in text.
+
+**Test design**: probes with 2-3 tab stops + corresponding `\t` chars.
+
+| variant | tab stops (pt) | text | A | B | C | D |
+|---|---|---|---|---|---|---|
+| V1 | 100, 200 | A\tB\tC | 85 | 185 (= 85+100) | 285 (= 85+200) | — |
+| V2 | 50, 150, 250 | A\tB\tC\tD | 85 | 135 (= 85+50) | 235 | 335 |
+| V3 | 100 only (2 tabs in text) | A\tB\tC | 85 | 185 (= tab1) | 211 (= 193 + 18pt fallback) | — |
+
+Source: `pipeline_data/multi_tabs.json` (3 m).
+
+**Findings**:
+
+1. **Multiple stops consumed in order**: each `\t` advances to the next
+   defined stop (V1: 2 stops, 2 tabs perfectly align; V2: 3 stops, 3 tabs).
+
+2. **Default tab fallback**: when stops are exhausted, additional `\t`
+   uses the default tab interval (settings.xml `<w:defaultTabStop>`,
+   default 360tw = 18pt for Japanese-localized Word; fallback is
+   relative to current x position).
+
+3. **V3 C position**: B's right edge at x=193, second `\t` advances 18pt
+   (default step) → C at x=211. Confirms default step kicks in only
+   after defined stops are consumed.
+
+**Implementation in Oxi**:
+```rust
+fn process_tab_with_stops(prev_x: f32, tab_stops: &[TabStop],
+                           consumed: usize, default_step_pt: f32,
+                           run_text: &str) -> (f32, usize) {
+    if consumed < tab_stops.len() {
+        let stop = &tab_stops[consumed];
+        // Apply alignment formula (Round 45-46)
+        let text_start_x = compute_text_start(prev_x, stop, run_text);
+        (text_start_x, consumed + 1)
+    } else {
+        // Default tab fallback
+        let next_default = ((prev_x - page_margin) / default_step_pt).ceil() * default_step_pt + page_margin;
+        (next_default, consumed)
+    }
+}
+```
+
+**Caveats** (Round 49+ open):
 - Tab clear (`w:val="clear"`) for removing inherited tabs untested.
 - Comma decimal vs period decimal — locale-dependent? untested.
+- Tab in middle of run (run boundary at \t) vs separate run-per-piece
+  may differ — only single-run probes tested.
 
 ### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
 
