@@ -773,42 +773,71 @@ One-quarter em rounded to nearest 0.5pt, half rounded up.
 
 **Impact on 49-doc set:** `japanese_font_mixing_baseline.docx` (12pt, single CJK→Latin boundary) — Oxi's L1 has 0.5pt extra room → fits 1 extra char (W=54, O=55, |dch|=1.0). This is the **last residual** in the 49-doc bottleneck list as of 2026-04-08.
 
-### 4.6.3 CJK-Adjacent Space Width — eastAsia attribute dependent (2026-04-08 COM確定)
+### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
-The Latin space (U+0020) widening when adjacent to CJK characters (the "5.0/5.5pt half-em" rule from `cjk_space_width_spec.md` memory) is **NOT universally applied**. It depends on whether the run's `<w:rFonts>` element has an explicit `w:eastAsia` attribute.
+**Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
+does NOT widen Latin spaces adjacent to CJK characters. Spaces always render
+at their natural Latin font width regardless of rPr structure.
 
-**Verified via `japanese_font_mixing_baseline.docx` vs runtime-saved equivalent (same text, fonts, page setup, all chars langFE=1033):**
+**Refutation evidence — 14 independent measurements** (`measure_easia_hint_attribute.py`
++ `measure_easia_multirun.py` + `measure_jfmb_disk_vs_runtime.py`):
 
-| Doc | rPr w:rFonts | eastAsia source | `' '→日` adv | `は→M` extra |
-|---|---|---|---|---|
-| jfmb (on-disk) | `ascii="..." hAnsi="..."` (no eastAsia) | theme (`minorEastAsia` → ＭＳ 明朝) | **3.5pt** (natural TNR) | +3.0pt ✓ |
-| runtime saved | `ascii="..." eastAsia="..." hAnsi="..."` | run-explicit | **6.0pt** (half-em) | +3.0pt ✓ |
+7 OOXML-direct variants varying `<w:rFonts>` attributes — same probe
+"Foo は M" with TNR / ＭＳ 明朝 12pt:
 
-**Two independent autoSpaceDE mechanisms confirmed:**
+| Variant | rFonts |
+|---|---|
+| V1 | `ascii hAnsi` (no eastAsia) |
+| V2 | `ascii eastAsia hAnsi` (explicit eastAsia) |
+| V3 | `ascii eastAsiaTheme hAnsi` |
+| V4 | `ascii hAnsi hint=eastAsia` |
+| V5 | `ascii hAnsi hint=default` |
+| V6 | `ascii eastAsia hAnsi hint=eastAsia` |
+| V7 | `ascii eastAsia="ＭＳ 明朝, Yu Mincho" hAnsi` |
 
-1. **kana/ideo ↔ Latin alnum boundary spacing** (covered in §4.6.2):
-   - Always applied regardless of rPr structure
-   - extra = `floor(font_size/2 + 0.5) * 0.5` on the left-side char
-   - Trigger: kana or ideograph immediately adjacent to Latin alphanumeric
+**All 7 variants produce IDENTICAL advances:**
+- ' ' (space) = **3.0pt** (TNR natural; half-em would be 6.0pt)
+- は = 12.0pt; F = 6.5pt; o = 6.0pt
 
-2. **CJK-adjacent space widening** (this section):
-   - Applied **only when the run's `<w:rFonts>` has an explicit `w:eastAsia` attribute**
-   - When the space's adjacent CJK char is rendered via theme-fallback eastAsia font, NO widening
-   - When applied: space width → ≈ font_size / 2 (per-font, the 5.0/5.5/6.0 values from memory cjk_space_width_spec.md table)
+V2 has explicit `w:eastAsia="ＭＳ 明朝"` — no widening. The earlier rule
+"Applied only when the run's `<w:rFonts>` has an explicit `w:eastAsia`
+attribute" is REFUTED.
 
-**Implication for Oxi:** The c45c1fc fix unconditionally widens space-before-CJK, which over-applies for docs with theme-fallback eastAsia. For jfmb and similar, the space should remain at natural Latin width.
+6 multi-run variants (run-boundary at Latin/CJK transition, eastAsia
+on CJK-only run, etc.) — all 6 measure 3.0pt space advance.
 
-**Detection in OOXML parser:**
-- Parse `<w:rFonts>` for explicit `w:eastAsia` attribute
-- Track per-run `has_explicit_east_asia: bool`
-- Apply space-widening only when this flag is true
-- Theme-fallback `eastAsiaTheme="..."` does NOT count (verified in jfmb which has `eastAsiaTheme="minorEastAsia"` in docDefaults)
-- `w:hint="eastAsia"` attribute behavior: untested
+`japanese_font_mixing_baseline.docx` on-disk vs runtime-saved comparison:
+- on-disk space-before-日 = 3.5pt
+- runtime-saved space-before-日 = 3.5pt (IDENTICAL)
 
-**Open questions (defer to next sweep):**
-- Does the rule depend on multi-name list vs single-name eastAsia?
-- Does `w:hint="eastAsia"` substitute for missing eastAsia attribute?
-- Test corpus needed for combinations of eastAsia/eastAsiaTheme/hint
+The earlier "runtime saved → 6.0pt half-em" claim that originally seeded
+this section was a misreading. Both versions actually measure the same
+3.5pt natural Latin width.
+
+**Surviving autoSpaceDE mechanism (§4.6.2 only):**
+
+The kana/ideo ↔ Latin alphanumeric boundary spacing from §4.6.2 IS real
+and stands. It's a separate mechanism from "space widening" — autoSpaceDE
+adds `floor(font_size/2 + 0.5) * 0.5` to the left-side char of a CJK↔Latin
+boundary, NOT to a space character. The earlier "two mechanisms" framing
+in this section was wrong; only one mechanism (§4.6.2 boundary) exists.
+
+**Implication for Oxi:** The c45c1fc fix should be **REVERTED** entirely
+(NOT gated on explicit eastAsia, as previously suggested). Word does not
+widen Latin spaces adjacent to CJK in any rPr configuration. Removing
+the widening logic restores correct space rendering.
+
+**The earlier `cjk_space_width_spec.md` "5.0/5.5/6.0pt half-em" memory
+table** likely measured a different phenomenon (autoSpaceDE on a CJK
+char preceding a space, where the autoSpaceDE got attributed to the
+space) or was a one-shot misread. Subsequent measurements consistently
+show no space widening.
+
+**Source:**
+- `tools/metrics/measure_easia_hint_attribute.py` (7 OOXML variants)
+- `tools/metrics/measure_easia_multirun.py` (6 multi-run variants)
+- `tools/metrics/measure_jfmb_disk_vs_runtime.py` (jfmb disk vs saved)
+- All 3 sources concordant: no widening in any tested configuration.
 
 ### 4.7 Yakumono Adjacency Compression (約物連続詰め)
 
