@@ -2328,6 +2328,47 @@ effect immediately at the section break boundary on the **same page**:
 |-----------------------------------------|---------------|-------------------|------------------|
 | n_s1=2, s1.lm=72, s2.lm=144, Calibri 11 | (87.5, 72)    | (87.5, 99.5)      | (103.0, **144**) |
 
+### 11.5 evenPage / oddPage Section Break (NEW 2026-05-02, `ra2_even_odd_page_break.py`)
+
+`<w:type val="evenPage"/>` (wdSectionBreakEvenPage = 4) and
+`<w:type val="oddPage"/>` (wdSectionBreakOddPage = 5) force section 2 to
+start on the next even or odd page respectively. Word inserts a **blank
+page** when the parity is wrong.
+
+```
+fn s2_start_page(s1_end_page, break_type) -> int:
+    next_page = s1_end_page + 1
+    match break_type:
+        nextPage:    return next_page
+        evenPage:    return next_page if next_page % 2 == 0 else next_page + 1
+        oddPage:     return next_page if next_page % 2 == 1 else next_page + 1
+```
+
+**COM measurement confirmed via 5 fixtures** (s1: N Calibri 11pt paragraphs,
+break, s2: 3 paragraphs):
+
+| Variant       | n_s1 | break    | s1_last | s2_first | total | blank |
+|---------------|------|----------|---------|----------|-------|-------|
+| nextPage      | 3    | nextPage | p1 (odd)| p2       | 2     | none  |
+| nextPage      | 50   | nextPage | p2      | p3       | 3     | none  |
+| **oddPage**   | 3    | oddPage  | p1 (odd)| **p3**   | **3** | **p2 blank** |
+| oddPage       | 50   | oddPage  | p2      | p3       | 3     | none  |
+| evenPage      | 3    | evenPage | p1 (odd)| p2       | 2     | none  |
+| (evenPage)    | 50   | evenPage | p2      | (pred p4)| (pred 4) | (pred p3 blank) |
+
+The 6th case (evenPage with s1=50) failed COM with RPC error but the rule
+is mechanically unambiguous: s1 ends on even p2, evenPage break needs s2
+on next even page (p4) → blank p3 inserted.
+
+**Implementer note:** Blank pages inserted by even/oddPage breaks have no
+body content but DO increment the page counter (visible in pgNumType
+tracking) and inherit headers/footers from the closest section. When
+counting total pages or rendering page numbers, the blank-page insertion
+rule above must be applied at section boundaries.
+
+**Source:** `tools/metrics/ra2_even_odd_page_break.py` (5 fixtures measured
++ 1 predicted from rule).
+
 s2_first.x = sec2.leftMargin (144pt = 2in) immediately. Y handoff is identical
 to §11.1 (= s1_last_y + line_h_body).
 
