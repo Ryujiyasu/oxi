@@ -2270,6 +2270,68 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.GG firstLine vs hanging indent (Round 73, 2026-05-03)
+
+ECMA-376 §17.3.1.12 — `<w:ind>` paragraph indent attributes:
+- `w:left` — uniform left indent
+- `w:right` — right indent
+- `w:firstLine` — additional first-line indent (positive shifts line 1 right)
+- `w:hanging` — hanging indent (positive shifts line 1 LEFT relative to lines 2+)
+
+`firstLine` and `hanging` are mutually exclusive within a single
+ind element (use one or the other).
+
+**Test design**: 20-char probe at content_w=200pt forcing wrap.
+Verify via line-break char count (Information(5) reports margin x
+regardless of indent — only line-break point reveals effective width).
+
+| variant | line 1 chars | predicted | formula |
+|---|---|---|---|
+| V1 plain | 16 | 200/12 = 16.67 → 16 | full content |
+| V2 firstLine=20pt | 15 | (200−20)/12 = 15 | line 1 width − firstLine |
+| V3 hanging=20pt | 18 | (200+20)/12 = 18.33 → 18 | line 1 width + hanging |
+| V4 left=20 + firstLine=10 | 14 | (200−20−10)/12 = 14.17 → 14 | content − left − firstLine |
+| V5 left=20 + hanging=10 | 15 | line 1 effective indent = 10, (200−10)/12 = 15.83 → 15 | content − (left − hanging) |
+
+Source: `pipeline_data/first_line_ind.json` (5 m).
+
+**Formulas**:
+
+```rust
+fn line_width_pt(line_idx: usize, ind: &Indent, content_w: f32) -> f32 {
+    let base_indent = ind.left_pt + ind.right_pt;
+    let line_extra = if line_idx == 0 {
+        // First line gets additional firstLine OR negative hanging
+        ind.first_line_pt - ind.hanging_pt
+    } else {
+        0.0
+    };
+    content_w - base_indent - line_extra
+}
+
+fn first_x_for_line(line_idx: usize, ind: &Indent, page_margin: f32) -> f32 {
+    let base = page_margin + ind.left_pt;
+    if line_idx == 0 {
+        base + ind.first_line_pt - ind.hanging_pt
+    } else {
+        base
+    }
+}
+```
+
+**COM measurement caveat**: `Information(5)` returns the page-margin
+x (= 85pt in tests) regardless of indent value. The visual rendered
+position is `page_margin + effective_line_indent` but COM doesn't
+expose it. Verification must be done via:
+1. Line-break point (chars per line varies with effective width)
+2. Pixel-rendered output (PNG comparison)
+
+**Caveats** (Round 74+ open):
+- Char-grid + indent interaction not separately tested.
+- `<w:ind>` chars-based attributes (firstLineChars, hangingChars,
+  leftChars) tested elsewhere; numeric (twip) priority confirmed
+  in §15 memo.
+
 ### 5.FF Paragraph shading — purely visual, no layout effect (Round 71, 2026-05-03)
 
 ECMA-376 §17.3.5.31 — `<w:shd w:val="..." w:fill="..." w:color="..."/>`
