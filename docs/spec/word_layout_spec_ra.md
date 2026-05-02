@@ -1368,11 +1368,42 @@ fn process_tab(prev_x: f32, tab: &TabStop, run_text: &str, font: &Font) -> f32 {
 }
 ```
 
-**Caveats** (Round 46+ open):
+###### Round 46 — Decimal tab with actual decimal char (CONFIRMED 2026-05-02)
+
+Round 45 caveat resolved. With decimal tab + text containing `.`,
+Word aligns the `.` character EXACTLY at tab_pos.
+
+| variant | text | '.' at x | target | offset |
+|---|---|---|---|---|
+| V1 "12.34" | (decimal middle) | 229.0 | 229.0 | **0.0** ✓ |
+| V2 "1.234" | (decimal early) | 229.0 | 229.0 | **0.0** ✓ |
+| V3 "1234.5" | (decimal late) | 229.0 | 229.0 | **0.0** ✓ |
+| V4 "1234" | (no decimal) | — | — | text right-aligned to tab_pos |
+
+Source: `pipeline_data/decimal_tab.json` (4 m).
+
+**Refined formula** for decimal tab:
+```rust
+if text.contains(['.', ',']) {
+    let decimal_pos = text.find_decimal_char();
+    let pre_decimal = &text[..decimal_pos];
+    let pre_width = compute_natural_width(pre_decimal, font);
+    text_start_x = tab_x - pre_width  // decimal char lands at tab_x
+} else {
+    let text_width = compute_natural_width(text, font);
+    text_start_x = tab_x - text_width  // = right tab behavior
+}
+```
+
+The decimal-tab rule is essentially "right-align the part BEFORE the
+decimal point AT tab_pos". When no decimal present, the entire text
+is treated as "before-decimal", giving right-tab behavior.
+
+**Caveats** (Round 47+ open):
 - Tab leader characters (`w:leader="dot"`, etc.) untested.
 - Multiple tab stops in one paragraph + multiple `\t` chars not measured.
 - Tab clear (`w:val="clear"`) for removing inherited tabs untested.
-- Decimal alignment with actual decimal text untested.
+- Comma decimal vs period decimal — locale-dependent? untested.
 
 ### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
 
