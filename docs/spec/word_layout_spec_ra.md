@@ -2270,6 +2270,72 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.EE Paragraph borders — y shift formula (Round 70, 2026-05-03)
+
+ECMA-376 §17.3.1.24 — `<w:pBdr>` paragraph border element with
+sub-elements `<w:top>`, `<w:bottom>`, `<w:left>`, `<w:right>`,
+`<w:between>`, `<w:bar>`. Each has `w:sz` (1/8 pt), `w:space` (pt),
+`w:val` (single/double/etc.), `w:color`.
+
+**Test design**: 2 paragraphs at fs=12 MS Mincho. P1 has border,
+P2 plain. Vary border thickness/space.
+
+| variant | P1 first_y | P2 first_y | y shift analysis |
+|---|---|---|---|
+| V1 no border | 56.5 | 72.5 | reference |
+| V2 top 1.5pt + 4pt space | **62.0** | 78.0 | top: 5.5pt (= 1.5 + 4) |
+| V3 all 4 sides 1.5pt + 4pt | 62.0 | **83.5** | top + bottom: 11pt |
+| V4 6pt all + 12pt space | **74.5** | **108.5** | top + bottom: 36pt (= 18 each) |
+
+Source: `pipeline_data/para_borders.json` (4 m).
+
+**Formula**:
+```
+y_offset_top = border_top.thickness_pt + border_top.space_pt
+y_offset_bottom = border_bottom.thickness_pt + border_bottom.space_pt
+para_text_y = base_paragraph_y + y_offset_top
+next_para_y = current_para_text_end + y_offset_bottom
+```
+
+Where:
+- `thickness_pt = w:sz / 8.0`  (w:sz in 1/8 pt units)
+- `space_pt = w:space`  (w:space directly in pt)
+
+**Findings**:
+
+1. **Top/bottom borders shift Y**: text content moves down by
+   thickness + space. Subsequent paragraph also pushed by bottom side.
+
+2. **Left/right borders do NOT shift X**: text remains at
+   `page_margin + indent_left`. Borders are drawn within the margin
+   area or overlapping the text edge — they do not push text inward.
+
+3. **Linear** in border thickness and space.
+
+**Implementation in Oxi**:
+
+```rust
+fn apply_paragraph_border(para: &Paragraph, layout: &mut Layout) {
+    if let Some(top) = para.borders.top {
+        let offset_pt = (top.size_8th_pt as f32 / 8.0) + top.space_pt;
+        layout.cursor_y += offset_pt;
+    }
+    // x unchanged (left/right borders don't push text)
+    // ... render content ...
+    if let Some(bottom) = para.borders.bottom {
+        let offset_pt = (bottom.size_8th_pt as f32 / 8.0) + bottom.space_pt;
+        layout.cursor_y += offset_pt;  // applied AFTER content rendering
+    }
+}
+```
+
+**Caveats** (Round 71+ open):
+- `<w:between>` border (between consecutive same-style paragraphs) untested.
+- Multi-line paragraphs with borders — top/bottom space applied once
+  per paragraph, not per line (assumed but unverified).
+- Border styles other than `single` (double, dashed, dotted, wave, etc.)
+  may have different visual rendering but identical layout impact.
+
 ### 5.DD Section break types — null finding via COM (Round 69, 2026-05-03)
 
 ECMA-376 §17.6.21 defines 5 `<w:sectPr><w:type w:val="..."/></w:sectPr>`
