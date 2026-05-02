@@ -2270,6 +2270,66 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
+
+ECMA-376 §17.3.3.1 — `<w:br w:type="page"/>` forces a page break.
+
+**Test design**: 3 variants of page break placement.
+
+| variant | configuration | result |
+|---|---|---|
+| V1 plain | 2 paragraphs, no break | both on page 1 (y=56.5, y=72.5) |
+| V2 inline break | 1 paragraph with break in middle | text = "Page1\\x0cPage2"; paragraph spans pages 1-2 |
+| V3 separate break para | 3 paragraphs, middle has only break | P1 page 1 y=56.5; P2 (empty break) page 1 y=72.5; **P3 page 2 y=56.5** |
+
+Source: `pipeline_data/page_break.json` (3 m).
+
+**Findings**:
+
+1. **`<w:br w:type="page"/>` corresponds to `\x0c` (form feed)** in
+   Word's text representation.
+
+2. **Inline break (V2)**: paragraph spans both pages. Content
+   before the break is on the current page; content after the break
+   is on the next page. COM reports the paragraph as on page 2
+   (final position).
+
+3. **Standalone break paragraph (V3)**: the break-only paragraph
+   itself occupies a line on the current page (y=72.5 = next line
+   after preceding content). The FOLLOWING paragraph starts on the
+   new page (y=56.5).
+
+4. **New page Y position**: paragraph after break starts at
+   `top_margin = 56.5pt`, which corresponds to `pgMar.top` (1134tw
+   = 56.7pt with 0.2pt rounding to 56.5).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_run(run: &Run, layout: &mut Layout) {
+    for elem in run.elements {
+        match elem {
+            RunElement::Break(BreakType::Page) => {
+                layout.advance_to_next_page();  // resets cursor_y to top margin
+            }
+            RunElement::Text(t) => {
+                layout.render_text(t);
+            }
+            // ...
+        }
+    }
+}
+```
+
+`<w:br>` without `w:type` (or `w:type="textWrapping"`) is a soft
+line break (not page break) — handled separately.
+
+**Caveats** (Round 66+ open):
+- `<w:br w:type="column"/>` (column break) untested in single-col context.
+- `<w:br w:type="textWrapping"/>` (soft line break) — should NOT trigger
+  page change; behavior already implicit from Round 43 (doNotExpandShiftReturn).
+- `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
+
 ### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
 
 ECMA-376 §17.6.4 — section property `<w:cols w:num="N" w:space="..."/>`
