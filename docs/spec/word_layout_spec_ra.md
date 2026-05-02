@@ -1053,20 +1053,44 @@ in one step (19 → 17, skipping 18). This happens when N-1 chars'
 natural width still exceeds cw, forcing Word to skip down to the next
 "natural fit" length.
 
-**Observation 3 (per-yak cap)**: At cw=206 (19 chars, slack=22), Word
-fits 19 chars with 22pt total compression across 9 yak (2.44pt avg).
-At cw=205 (slack=23), 19 chars cannot fit and Word drops. So per-yak
-multi-distribution cap ≈ 22.5pt / 9 = 2.5pt = fontSize × 5/24.
+**Observation 3 (REVISED 2026-05-02 round 5 — line-level cap not per-yak)**:
 
-| Yak count | Total cap observed | Per-yak cap |
+Earlier rounds inferred a per-yak cap formula (`fontSize × 5/24`).
+Round 5 reveals this was wrong: the actual rule is a
+**line-level total cap = fontSize/2** that is then divided across yak.
+
+`measure_per_yak_cap_sweep.py` (5 N values × 16 cw values × jc=both,
+controlled cSC=compressPunctuation): 24-char probe, N yakumono evenly
+distributed (not at line-start), sweep cw to find drop boundary.
+
+| N | slack=6 → n_chars / total_comp | slack=7 → n_chars (drop) | line-level cap | per-yak cap |
+|---|---|---|---|---|
+| 3 | 24 / 6.0pt | 23 (drop) | **6pt** | **2.0pt** = 6/3 |
+| 4 | 24 / 6.0pt | 23 (drop) | **6pt** | **1.5pt** = 6/4 |
+| 5 | 24 / 6.0pt | 23 (drop) | **6pt** | **1.2pt** = 6/5 |
+| 7 | 24 / 6.0pt | 23 (drop) | **6pt** | **0.857pt** = 6/7 |
+| 2 | (anomaly: line-end yak) | (anomaly) | (special) | (TBD) |
+
+The line-level cap is **uniformly 6pt = fontSize/2 for N ∈ {3, 4, 5, 7}**.
+Per-yak cap is computed by dividing by N. The previously-observed
+"5/24" was a coincidence with N=9 in a different regime (line-drop
+already applied; further compression of remaining yak in shorter line).
+
+**Reconciliation with Round 3 finding**:
+- Round 3 P_yak12 (22 chars, 9 yak) drop at cw=205 with slack=23,
+  19 chars line. The 22pt total compression observed there was on the
+  **post-drop 19-char line**, not the original 22-char line. The 19-char
+  line natural width ≈ 228pt, content_w = 205, line-slack=23. With 8 yak
+  in 19-char line, per-yak ratio = 23/8 = 2.875pt. Doesn't match 6pt
+  line cap directly — suggests **multi-line / post-drop scenario uses
+  different cap**, possibly larger total cap.
+- Round 5 (this finding) is the clean "1-line, 1-drop boundary" cap.
+
+| Regime | Line cap | Per-yak cap |
 |---|---|---|
-| 1 (single, P_1para_Y50 from §4.7b round 1) | 4pt | **4pt = fontSize/3** |
-| 9 (multi, P_yak12) | 22pt | **~2.5pt = fontSize × 5/24** |
-
-The **single-yak cap (4pt) is HIGHER than multi-yak cap (2.5pt)**.
-Hypothesis: Word uses different distribution rules:
-- 1 yak: absorb all slack up to `fontSize/3` (single-char cap)
-- N yak: distribute slack in 0.5pt steps with per-yak cap ≈ 2.5pt
+| **Single-line, before drop (N≥3)** | **fontSize / 2** | **fontSize/(2N)** |
+| Single yak (N=1) | fontSize / 3 | fontSize / 3 (single-yak special) |
+| Post-drop / heavy compression | (TBD, larger) | up to fontSize × 2/3 floor |
 
 ###### Inferred wrap algorithm
 
@@ -1092,13 +1116,15 @@ fn word_wrap_one_line(chars[], content_w, fontSize):
         new_natural = sum(natural_widths[0..candidate_n])
         new_slack = new_natural - content_w
         if new_slack <= 0: extend_n = candidate_n; continue   # fits natural
-        # Mech 2 budget check
+        # Mech 2 budget check (Round 5 REVISED)
         compressible = count_yak_in(chars[0..candidate_n], skip_pos1=True)
         if compressible == 0: break
-        per_yak_cap = (fontSize / 3.0) if compressible == 1
-                      else (fontSize * 5 / 24)
-        total_cap = compressible * per_yak_cap
-        if new_slack > total_cap or new_slack >= fontSize:
+        # Line-level cap = fontSize/2 (3 ≤ N), N=1 special (fontSize/3)
+        if compressible == 1:
+            total_cap = fontSize / 3.0
+        else:
+            total_cap = fontSize / 2.0    # line-level, divided across N
+        if new_slack > total_cap:
             break    # cannot absorb; stop extending
         extend_n = candidate_n
 
@@ -1122,17 +1148,16 @@ fn try_extend_with_mech2(
     content_w: f32,
     font_size: f32,
     alignment: Alignment,
+    csc_compress: bool,    // §4.7c trigger
 ) -> bool {
-    if alignment != Alignment::Justify { return false; }
+    if !csc_compress { return false; }
+    // alignment is irrelevant per round 4 finding; but keep param for clarity
 
     // Compute candidate natural width
     let cand_natural: f32 = line_chars.iter().map(|c| c.width).sum::<f32>()
                           + next_char.width;
     let new_slack = cand_natural - content_w;
     if new_slack <= 0.0 { return true; }    // fits naturally
-
-    // Drop-threshold: ~1 fontSize total compression per line
-    if new_slack >= font_size { return false; }
 
     // Count compressible yak (skip line-start position 1)
     let compressible: Vec<usize> = line_chars.iter().enumerate()
@@ -1144,13 +1169,12 @@ fn try_extend_with_mech2(
         .collect();
     if compressible.is_empty() { return false; }
 
-    // Per-yak cap
-    let per_yak_cap = if compressible.len() == 1 {
-        font_size / 3.0
+    // Round 5 REVISED: line-level cap, not per-yak product
+    let total_cap = if compressible.len() == 1 {
+        font_size / 3.0    // single-yak special
     } else {
-        font_size * 5.0 / 24.0
+        font_size / 2.0    // line-level cap for N≥2 (multi-yak)
     };
-    let total_cap = (compressible.len() as f32) * per_yak_cap;
     new_slack <= total_cap
 }
 
@@ -1184,10 +1208,17 @@ fn distribute_mech2(
 }
 ```
 
-###### Open questions / refinements needed
+###### Round 5 closes per-yak cap question
 
-1. **Per-yak cap exact value** — observed 2.5pt for 9 yak, 4pt for
-   1 yak. Linear interpolation? Stepped function? Test 2/3/4/5 yak
+Round 5 (`measure_per_yak_cap_sweep.py`) confirms the line-level cap
+of `fontSize/2` is constant for N ∈ {3, 4, 5, 7}. Per-yak cap is
+derived = `(fontSize/2) / N`. The earlier `fontSize × 5/24` formula
+is REPLACED by this simpler line-level model.
+
+###### Open questions / refinements remaining
+
+1. **N=2 anomaly**: line-end yak placement causes non-monotonic drop
+   pattern. Need probe with both yak in mid-line to clarify.
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
