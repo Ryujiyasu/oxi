@@ -2720,23 +2720,62 @@ vs `table.Range.Information(6)`):
 | 1ec1091 | 1 table | **0.00** | (not measured here) |
 
 **Implication for Oxi**: 3 cumulative additions in `crates/oxidocs-core/src/layout/mod.rs`
-produce the spurious +2.5pt offset on first-cell content y:
+produce the spurious +2.5pt offset on first-cell content y. Source-level
+audit (2026-05-02 round 2; line numbers updated from c245888 to current
+post-refactor positions):
 
-1. **`cursor_y += top_bw`** when table has border (line ~5420-5423):
-   contradicts §13.3 (X) and this §13.6 (Y) — border has zero effect on
+1. **`*cursor_y += top_bw`** at **lines 5258-5260** (Round 30 logic, "Word
+   positions text below the top border line"):
+   ```rust
+   if table.style.border {
+       let top_bw = table.style.border_width.unwrap_or(0.4);
+       *cursor_y += top_bw;
+   }
+   ```
+   Contradicts §13.3 (X) and this §13.6 (Y) — border has zero effect on
    text position. **Should be REMOVED.**
-2. **`pad_t = bw` default** when topPadding=0 + border (line ~5444-5447, 5606-5609):
-   topPadding default is 0pt per §13.1, NOT border_width. **Should be REMOVED.**
-3. **`cell_text_y_off = (lh - cell_max_fs)/2`** unconditional centering
-   (line ~5965-5973): only vAlign=center should center. Default vAlign=top
-   should give offset 0. **Should be vAlign-conditional.**
+
+2. **`pad_t = bw` default** when topPadding=0 + border (Round 30 logic):
+   - **Line 5283**: in-loop occurrence
+   - **Lines 5444-5447** (≈ same logic, separate cell-handling branch):
+     ```rust
+     if pad_t == 0.0 && table.style.border {
+         let bw = table.style.border_width.unwrap_or(0.4);
+         pad_t = bw;
+     }
+     ```
+   topPadding default is 0pt per §13.1, NOT border_width. **Both
+   occurrences should be REMOVED.**
+
+3. **`cell_text_y_off = (lh − cell_max_fs)/2`** unconditional centering
+   at **lines 5800-5810**:
+   ```rust
+   let cell_max_fs: f32 = line.iter()...max();
+   let cell_text_y_off = match (effective_line_rule, effective_line_spacing) {
+       (Some("exact"), _) | (Some("atLeast"), _) =>
+           (lh - cell_max_fs).max(0.0),
+       _ =>
+           let raw = (lh - cell_max_fs).max(0.0) / 2.0;
+           ...
+   };
+   ```
+   Only vAlign=center should center; default vAlign=top should give
+   offset 0 (text top = line box top). **Should be vAlign-conditional.**
 
 **Fix scope** (per c245888 commit research): removing the 3 additions
 predicts SSIM gain on 13/15 bottom-bucket docs that contain tables. High
 leverage single fix.
 
+**Cross-doc baseline impact** (2026-05-02 deep-dive analysis):
+- e3c545 (rank 5, SSIM 0.6649): **17/19 dpg-shifted paragraphs are
+  inside `<w:tbl>`** — direct fix beneficiary.
+- b35123 / 2ea81a / 1ec1091: known Class A heavy-table.
+- 6+ bottom-bucket docs combined.
+
 **Source data**: `pipeline_data/cluster_a_y_offset_measurements.json`
-(cross-doc Word vs Oxi first-cell Y comparison).
+(cross-doc Word vs Oxi first-cell Y comparison from c245888) +
+`tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json` (e3c545
+table-position confirmation).
 
 ---
 
