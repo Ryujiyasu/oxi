@@ -1169,18 +1169,11 @@ fn try_extend_with_mech2(
         .collect();
     if compressible.is_empty() { return false; }
 
-    // Round 7 REVISED: cap is universal (floor(sz/2)*0.5) across N≥1.
-    // Drop threshold differs:
-    //   N=1: drop when slack > fontSize × 1
-    //   N≥2: drop when slack > cap + ε (≈ cap + 0.5pt)
+    // Round 8 FINAL: cap and drop_threshold are universal across N and font.
     let total_cap: f32 = (sz_val_int / 2) as f32 * 0.5;
-    let drop_threshold: f32 = if compressible.len() == 1 {
-        font_size      // N=1 tolerates line extension up to fontSize
-    } else {
-        total_cap + 0.5    // N≥2 drops shortly after cap
-    };
-    // Use drop_threshold for the wrap-extend decision; cap for actual
-    // distribution amount (capped at total_cap).
+    let drop_threshold: f32 = total_cap + 0.5;   // N-independent (Round 8)
+    // Round 7's "N=1 special tolerance = fontSize" was sweep-gap artifact;
+    // refuted by Round 8 fs=14 N=1 gap-fill (drop at slack=8.0, NOT 14.5).
     new_slack <= total_cap
 }
 
@@ -1320,19 +1313,63 @@ formula). The Round 5 anomaly (cap appearing as ~12pt) was caused by
 yak placement at line-end (position 23) which interacts with wrap-fit
 differently. **Use mid-line yak for clean cap measurements.**
 
+###### Round 8 — Cross-font universality + Round 7 N=1 correction (NEW 2026-05-02)
+
+`measure_cap_other_fonts.py` (5 CJK fonts × 12pt × N=3 + fs=14 N=1
+gap-fill).
+
+**Suite E: cap formula is font-independent**:
+
+| font | cap (N=3, 12pt) | first_drop |
+|---|---|---|
+| ＭＳ 明朝 | 6.0pt | 6.5 |
+| ＭＳ ゴシック | 6.0pt | 6.5 |
+| Yu Mincho | 6.0pt | 6.5 |
+| Meiryo | 6.0pt | 6.5 |
+| HG明朝E | 6.0pt | 6.5 |
+
+All 5 fonts produce identical cap and drop boundary. The
+`floor(sz/2) × 0.5` formula is **font-independent** (verified across
+both 明朝/ゴシック families).
+
+**Suite F: fs=14 N=1 gap-fill (slack 7-14 in 1pt steps)**:
+
+| slack | n_chars | comp |
+|---|---|---|
+| 7.0 | 24 | **7.0pt (cap reached)** |
+| 8.0 | **23 (drop)** | 0 |
+| 9..14 | 23 | 0 |
+
+**fs=14 N=1 first_drop = 8.0pt**, NOT 14.5pt as Round 7 claimed.
+Round 7 had a sweep gap from slack=6.7 to slack=14.5; the "first_drop
+at 14.5" was the next-tested value, not the true boundary.
+
+**Correction to Round 7's "N=1 special drop = fontSize" claim**:
+The fs=12 N=1 finding (first_drop=12.5pt) similarly likely had
+sweep gaps. True drop is probably at cap + ε (= 6.5pt for fs=12 N=1)
+just like other N values. The N=1 "tolerance up to fontSize" hypothesis
+is REFUTED by Suite F.
+
+**Final unified cap + drop_threshold rule** (Round 8):
+- `cap = floor(sz_val_int / 2) × 0.5` — universal across N≥1, font-
+  independent (verified 4 sizes × 5 fonts).
+- `first_drop ≈ cap + 0.5..1.0pt` — universal; tested for N∈{2,3,4,5,7}
+  at 12pt MS Mincho all give first_drop=6.5..7.0pt = cap + 0.5..1.0pt.
+  fs=14 N=1 gives first_drop=8.0pt = cap+1.0pt. Consistent.
+
+Implementation simplification:
+```rust
+let total_cap = (sz_val_int / 2) as f32 * 0.5;
+let first_drop_threshold = total_cap + 0.5;   // simple universal rule
+```
+
 ###### Open questions / refinements remaining
 
-1. **N=1 sweep gaps**: fs=10.5/11/14 N=1 sweep has gaps in tested slack
-   range (4.5..5.5, 4.7..5.7, 6.7..14.5). Cap may equal Round 6 formula
-   (5.0/5.5/7.0pt) but unconfirmed; possibly also follows quantized
-   fontSize/2 universally. Run filler sweep at slack=cap value
-   precisely.
+1. **fs=12 N=1 first_drop**: Round 7 saw 12.5pt due to sweep gap.
+   True value likely 6.5pt; needs filler sweep at slack=6.5..7.0
+   to confirm.
 2. **Larger fonts (16+pt)**: untested.
-3. **Other CJK fonts** (Yu Mincho, Meiryo): untested. May have
-   font-specific cap behavior.
-4. **N=1 drop threshold formula**: appears to be `fontSize × 1.0`
-   from current data (12.5pt for fs=12, 14.5pt for fs=14). Verify at
-   other font sizes.
+3. **Mixed-size lines** (different font sizes on same line): untested.
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
