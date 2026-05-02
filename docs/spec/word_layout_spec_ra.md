@@ -1605,6 +1605,62 @@ Edge cases (TBD):
 
 Source data: `pipeline_data/cap_large_mixed.json` (46 measurements).
 
+###### Round 14 — fs=18 cap fillers + Yu/Meiryo 16pt cross-font (NEW 2026-05-02)
+
+`measure_cap_round14_fillers.py`: 28 measurements:
+- Suite A: fs=18pt MS Mincho fillers at slack=8.0..9.5 in 0.1pt steps
+- Suite B: Yu Mincho 16pt N=3
+- Suite C: Meiryo 16pt N=3
+
+**Suite A — fs=18 cap = 9.0pt CONFIRMED**:
+
+| slack | comp | n_line1 |
+|---|---|---|
+| 8.0 | 8.0 | 24 |
+| 8.5 | 8.5 | 24 |
+| 8.6 | 8.5 | 24 |
+| 8.7 | 8.5 | 24 |
+| 8.8 | 9.0 | 24 |
+| 8.9 | 9.0 | 24 |
+| 9.0 | 9.0 | 24 (cap reached) |
+| 9.1 | (drop) | 23 |
+
+`cap = 9.0pt = floor(36/2) × 0.5` ✓
+
+**Sub-finding**: Word's slack distribution **rounds slack to nearest
+0.5pt** before distributing. At slack=8.8, total compression = 9.0pt
+(0.2pt over content_w). Round 9's "total = slack EXACTLY" is an
+approximation; precise rule is **`comp_total = round_to_0.5pt(slack)`**
+when slack is not already a 0.5pt multiple.
+
+**Suite B (Yu Mincho 16pt)**: cap = 8.0pt ✓ (matches formula)
+**Suite C (Meiryo 16pt)**: cap = 8.0pt ✓
+
+###### Final 3-way universality (Round 14)
+
+| Invariant axis | Verified range | Confirmed values |
+|---|---|---|
+| Yak count (N) | 1, 2, 3, 4, 5, 7 | All match `cap = floor(sz/2)*0.5` |
+| Font size (fs) | 10.5, 11, 12, 14, 16, 18 pt | All match formula |
+| Font family | MS 明朝/ゴシック, Yu Mincho, Meiryo, HG明朝E | All match formula |
+| Mixed-size lines | CJK + (smaller or larger) yak | Cap = CJK (non-yak) fs/2 |
+
+**Definitive Mech 2 cap formula** (15 rounds, ~280 measurements):
+
+```rust
+fn mech2_cap_pt(cjk_dominant_sz_val_int: u32) -> f32 {
+    (cjk_dominant_sz_val_int / 2) as f32 * 0.5
+}
+
+fn mech2_distribute(slack_pt: f32, n_compressible: usize, cap_pt: f32) -> f32 {
+    let total_comp = (slack_pt * 2.0).round() / 2.0;   // round to 0.5pt
+    let actual = total_comp.min(cap_pt);
+    actual / (n_compressible as f32)   // per-yak
+}
+```
+
+Source: `pipeline_data/cap_round14_fillers.json` (28 measurements).
+
 ###### Round 11 — Smart quotes + em-dash + hbar Mech 2 verification (NEW 2026-05-02)
 
 `measure_smart_quotes_emdash_mech2.py`: 7 chars × 4 slacks (Suite A) +
