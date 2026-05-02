@@ -2270,6 +2270,63 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.AA w:fldSimple PAGE field — layout-transparent wrapper (Round 59, 2026-05-02)
+
+ECMA-376 §17.16 — `<w:fldSimple w:instr="...">` simple field
+wrapper. Field instruction (e.g., "PAGE") may be re-evaluated by
+Word at print/refresh time, but the cached content is stored in
+the docx and is what static layout uses.
+
+**Test design**: 4 probes with various PAGE field configurations.
+
+| variant | content | n_chars | rendered |
+|---|---|---|---|
+| V1 fldSimple PAGE empty | empty cached | 0 | nothing |
+| V2 fldSimple PAGE "1" | cached "1" | 1 | "1" as text |
+| V3 plain "Page 1" | (control) | 6 | P,a,g,e,space,1 |
+| V4 "Page " + fldSimple PAGE "1" | mixed | 6 | identical to V3 |
+
+Source: `pipeline_data/field_page.json` (4 m).
+
+**Findings**:
+
+1. **fldSimple is layout-transparent**: the wrapper element does not
+   affect run-by-run layout. V4 (mixed plain + field) produces
+   identical positions to V3 (pure plain text).
+
+2. **No automatic field evaluation at open**: V1 (empty cached) renders
+   nothing. Word does not auto-replace the empty field with the current
+   page number when the document is opened via COM (or the COM
+   `Information(5)` enumeration sees no chars). Live evaluation is
+   triggered separately (print, F9 refresh).
+
+3. **Cached content drives layout**: the inner `<w:r>` runs inside
+   `<w:fldSimple>` provide the actual displayed text and are what
+   Word measures.
+
+**Implementation in Oxi**:
+
+```rust
+fn render_field_simple(field: &FieldSimple, layout: &mut Layout) {
+    // Field instruction is metadata only for static rendering.
+    // Render the cached inner runs as if no wrapper present.
+    for run in &field.runs {
+        layout.render_run(run);
+    }
+    // Future: live update could re-evaluate field.instr at render time
+    // (PAGE, DATE, etc.) but for static doc → cached content suffices.
+}
+```
+
+**Caveats** (Round 60+ open):
+- Complex fields (`<w:fldChar w:fldCharType="begin">...</w:fldChar>`)
+  use a different XML structure (begin/separator/end markers around
+  runs). Layout behavior may be similar but untested.
+- Field types other than PAGE (DATE, TIME, TOC, REF, NUMPAGES, etc.)
+  may have different cached-text conventions.
+- Header/footer field rendering with auto-update at print time not
+  separately measured.
+
 ### 5.Z wordWrap — Latin no-op in modern Word, CJK always breaks (Round 58, 2026-05-02)
 
 ECMA-376 §17.3.1.40 — `<w:wordWrap>` paragraph property:
