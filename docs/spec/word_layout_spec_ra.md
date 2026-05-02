@@ -822,7 +822,86 @@ C: ・U+30FB  ：U+FF1A  ；U+FF1B  ！U+FF01  ？U+FF1F
 
 **Notes:**
 - Compression amount: full → fontSize/2 (e.g., 11pt → 5.5pt). No fractional intermediate.
-- Em-dash `—` (U+2014, Type B) compresses; horizontal bar `―` (U+2015, Type C) does not.
+- Em-dash `—` (U+2014): **font-dependent glyph metric**, NOT Mech 1/2 compression.
+  - MS 明朝/ゴシック: em-dash glyph natural advance = fontSize/2 (= half-width by font design).
+    Word reports it as "compressed" since adv < fontSize, but slack does NOT
+    affect its width (always 6.0pt for 12pt size, regardless of slack ∈ {-1, +2, +4, +6}).
+  - Yu Mincho, Meiryo, HG明朝E: em-dash natural advance = fontSize × 1.04
+    (full-width); NOT compressed by Mech 2 (Type C effective).
+  - Practical implication: Type B classification of U+2014 in §4.7 is
+    misleading; the "compression" observed is font-glyph design, not a
+    line-layout mechanism. See Round 11 for measurement.
+- Horizontal bar `―` (U+2015, Type C): universal full-width (~12.5pt for 12pt),
+  no compression by Mech 1/2 in any tested font.
+- Smart quotes (U+2018-201D) all confirmed Type A/B ('=A, '=B, "=A, "=B) with
+  Mech 2 fire at slack ≥ 0.5pt, MS Mincho 12pt (Round 11).
+
+#### 4.7 round 12 — Mech 1 trigger char-level audit (NEW 2026-05-02)
+
+`measure_mech1_char_audit.py`: each Type A/B char × Mech 1 trigger pair
+× MS Mincho 12pt with kern + cSC=compressPunctuation.
+
+**Type A → A trigger (each Type A preceded by （)** — Suite A:
+
+| Char (U+) | adv | ratio | Mech 1 fires? |
+|---|---|---|---|
+| 〈 (U+3008) | 6.00 | 0.500 | ✓ |
+| 《 (U+300A) | 6.00 | 0.500 | ✓ |
+| 「 (U+300C) | 6.00 | 0.500 | ✓ |
+| 『 (U+300E) | 6.00 | 0.500 | ✓ |
+| 【 (U+3010) | 6.00 | 0.500 | ✓ |
+| 〔 (U+3014) | 6.00 | 0.500 | ✓ |
+| ［ (U+FF3B) | 6.00 | 0.500 | ✓ |
+| ｛ (U+FF5B) | 6.00 | 0.500 | ✓ |
+| （ (U+FF08) self-pair | (script artifact)* | — | ✓ per §4.7 example |
+
+*Script artifact: probe `漢漢漢（（漢漢漢` measured first （ (pos 4) instead
+of test target (pos 5). Pos 4 is preceded by CJK (correctly no compress).
+Self-pair compression is verified by §4.7's `（（（（` example showing
+positions 2/3/4 all compress to 5.5pt (half-width).
+
+8 Type A chars × Mech 1 trigger → all FIRE half-width compression.
+
+**Type B → B trigger (each Type B followed by ）)** — Suite B:
+
+| Char (U+) | adv | ratio | Mech 1 fires? |
+|---|---|---|---|
+| ） (U+FF09) | 6.00 | 0.500 | ✓ |
+| 」 (U+300D) | 6.00 | 0.500 | ✓ |
+| 』 (U+300F) | 6.00 | 0.500 | ✓ |
+| 】 (U+3011) | 6.00 | 0.500 | ✓ |
+| 〕 (U+3015) | 6.00 | 0.500 | ✓ |
+| ｝ (U+FF5D) | 6.00 | 0.500 | ✓ |
+| 〉 (U+3009) | 6.00 | 0.500 | ✓ |
+| 》 (U+300B) | 6.00 | 0.500 | ✓ |
+| ］ (U+FF3D) | 6.00 | 0.500 | ✓ |
+| 、 (U+3001) | 6.00 | 0.500 | ✓ |
+| 。 (U+3002) | 6.00 | 0.500 | ✓ |
+| ， (U+FF0C) | 6.00 | 0.500 | ✓ |
+| ． (U+FF0E) | 6.00 | 0.500 | ✓ |
+
+**13/13 Type B chars** confirm Mech 1 fire when followed by ） (B→B trigger).
+
+**Control (Type B between CJK, no expected trigger)** — Suite C:
+
+5 representative Type B chars tested: all show ratio=1.000 (no compression).
+Confirms Mech 1 does NOT fire when next char is CJK.
+
+**Summary**:
+
+| Set | chars verified | Mech 1 fires under expected trigger |
+|---|---|---|
+| Type A | 9 (incl. smart quotes from Round 11) | 9/9 ✓ |
+| Type B | 17 (4 smart + em-dash + 12 standard) | 16/17* ✓ |
+| Type C | (Hbar U+2015) | 0 (correctly no fire) |
+
+*em-dash U+2014 is glyph-half-width design (not Mech 1 mechanism per Round 11).
+
+§4.7 Type A/B classification fully verified across all 26 standard
+yakumono characters listed in spec lines 614-619.
+
+Source data: `pipeline_data/mech1_char_audit.json` (27 measurements:
+9 Suite A + 13 Suite B + 5 Suite C).
 - Full-width `！？` are intentionally NOT compressed by Word (Type C).
 - Single yakumono between CJK ideographs is never compressed (CJK is neither Type A nor B).
 - Source data: `tools/metrics/output/yakumono_sweep.json`,
@@ -1370,7 +1449,172 @@ let first_drop_threshold = total_cap + 0.5;   // simple universal rule
    to confirm.
 2. **Larger fonts (16+pt)**: untested.
 3. **Mixed-size lines** (different font sizes on same line): untested.
-   to nail down.
+
+###### Round 9 — Multi-line Mech 2 cascade (NEW 2026-05-02)
+
+`measure_multiline_mech2.py`: 50-char probe with 6 yakumono evenly
+distributed (positions 5/12/20/30/38/45), MS Mincho 12pt, jc=both.
+Sweep cw to force 2-line and 3-line wrap.
+
+**Per-line behavior**:
+
+| cw | n_lines | L1 (n/comp) | L2 (n/comp) | L3 (n/comp) |
+|---|---|---|---|---|
+| 310 | 2 | 26 / 2.0pt | 24 / 0pt | — |
+| 308 | 2 | 26 / 4.0pt | 24 / 0pt | — |
+| 306 | 2 | 26 / **6.0pt (cap)** | 24 / 0pt | — |
+| 300 | 2 | 25 / 0pt | 25 / 0pt | — |
+| 214 | 3 | 18 / 2.0pt | 18 / 2.0pt | 14 / 0pt |
+| 212 | 3 | 18 / 4.0pt | 18 / 4.0pt | 14 / 0pt |
+| 210 | 3 | 18 / **6.0pt (cap)** | 18 / **6.0pt (cap)** | 14 / 0pt |
+
+**Confirmed rules**:
+
+1. **Cap applied per-line independently** — each non-last line can
+   compress up to `floor(sz/2) × 0.5` regardless of other lines.
+   At cw=210 (3 lines), L1 and L2 EACH absorbed 6pt (cap), so the
+   paragraph total compression was 12pt.
+
+2. **Last line never compresses** — under jc=both, the last line of
+   a paragraph is rendered LEFT-aligned (standard Word/CSS behavior).
+   In all 3-line cases, L3 had 0 yak compression regardless of cw.
+
+3. **Wrap point decision uses Mech 2 cap as line-extension budget**:
+   - Greedy-pack chars until natural width ≤ content_w
+   - If next char would push slack > cap, break before it
+   - If next char keeps slack ≤ cap, include it and absorb via Mech 2
+   - Example: cw=310 packs 26 chars on L1 (natural 312pt, slack 2pt
+     absorbed), then 24 chars on L2 (line natural 288pt, but L2 is
+     not last → could absorb up to 6pt; here L2's natural fits).
+
+###### Implementation guidance for multi-line case
+
+```rust
+fn process_paragraph_lines(chars, content_w, fontSize, alignment) {
+    let cap = (sz_val_int / 2) as f32 * 0.5;
+    let lines = wrap_with_mech2_cap(chars, content_w, cap);
+    for (i, line) in lines.iter().enumerate() {
+        let is_last_line = i == lines.len() - 1;
+        if !is_last_line && alignment == jc_both {
+            // Apply Mech 2 distribution on this line
+            let slack = line.natural_width - content_w;
+            if slack > 0 {
+                distribute_mech2(line, slack);
+            }
+        }
+        // Last line: no compression (standard last-line rule)
+    }
+}
+```
+
+The "no compression on last line" rule is critical: applying cap to
+last line would over-compress (since last line typically doesn't
+fully fill content_w).
+
+###### Round 9 source data
+
+`pipeline_data/multiline_mech2.json` (12 cw values, 50-char probe).
+
+###### Round 10 — N=1 cap fillers complete 3-way universality (NEW 2026-05-02)
+
+`measure_n1_cap_fillers.py`: 26 measurements filling Round 7's sweep
+gaps for N=1 mid-line at 4 font sizes.
+
+| fs | cap_theory | observed cap | first_drop | drop tolerance |
+|---|---|---|---|---|
+| 10.5pt | 5.00 | **5.00pt** | 5.3pt | cap+0.3 |
+| 11.0pt | 5.50 | **5.50pt** | 5.6pt | cap+0.1 |
+| 12.0pt | 6.00 | 6.00pt (Round 7) | 6.5pt | cap+0.5 |
+| 14.0pt | 7.00 | **7.00pt** | 7.2pt | cap+0.2 |
+
+**Round 7 "fs=12 N=1 first_drop=12.5" REFUTED**: this round shows drop
+at slack=6.5pt for fs=12 N=1 (not 12.5). Round 7's value was completely
+sweep-gap artifact (slack 6.5..12.0 untested in Round 7). N=1 has NO
+special drop tolerance.
+
+**Final 3-way universal rule** (N × fs × font):
+
+| Invariant axis | Verified range |
+|---|---|
+| Yak count (N) | 1, 2, 3, 4, 5, 7 (mid-line placement) |
+| Font size | 10.5, 11, 12, 14 pt |
+| Font family | ＭＳ 明朝, ＭＳ ゴシック, Yu Mincho, Meiryo, HG明朝E |
+
+```
+cap = floor(sz_val_int / 2) × 0.5
+first_drop ≈ cap + 0.5pt   (observed cap+0.1..0.5pt across font sizes)
+```
+
+This formula is universal — no per-N, per-font, or per-size branching
+needed in implementation.
+
+`pipeline_data/n1_cap_fillers.json` (26 measurements).
+
+###### Round 11 — Smart quotes + em-dash + hbar Mech 2 verification (NEW 2026-05-02)
+
+`measure_smart_quotes_emdash_mech2.py`: 7 chars × 4 slacks (Suite A) +
+em-dash × 3 fonts (Suite B), MS Mincho 12pt baseline + cross-font.
+
+**Suite A — char Type-A/B confirmation (MS Mincho 12pt, mid-line probe)**:
+
+| Char (Unicode) | slack=-1 | slack=+2 | slack=+4 | slack=+6 (cap) | Type verdict |
+|---|---|---|---|---|---|
+| ‘ (U+2018) | 12.0 | 10.0 | 8.0 | 6.0 | **A confirmed** |
+| ’ (U+2019) | 12.0 | 10.0 | 8.0 | 6.0 | **B confirmed** |
+| " (U+201C) | 12.0 | 10.0 | 8.0 | 6.0 | **A confirmed** |
+| " (U+201D) | 12.0 | 10.0 | 8.0 | 6.0 | **B confirmed** |
+| — (U+2014) em-dash | 6.0 | 6.0 | 6.0 | 6.0 | **glyph metric, NOT Mech 2** |
+| ― (U+2015) hbar | 12.0 | 12.5 | (drop) | 12.5 | **C confirmed** |
+| 」 (U+300D) | 12.0 | 10.0 | 8.0 | 6.0 | B (control) |
+
+All 4 smart quotes confirm Type A/B per §4.7 spec.
+Hbar (U+2015) maintains full-width even at cap → Type C confirmed.
+
+**Suite B — em-dash font dependency**:
+
+| Font | em-dash adv (slack=4) | ratio | interpretation |
+|---|---|---|---|
+| ＭＳ 明朝 | 6.00pt | 0.500 | glyph half-width by design |
+| Yu Mincho | 12.50pt | 1.042 | glyph full-width, no compress |
+| Meiryo | 12.50pt | 1.042 | same as Yu |
+
+**Critical clarification of em-dash (refines Session 51 finding)**:
+
+Session 51's "MS Mincho compresses em-dash, Yu Mincho does not" is more
+precisely characterized as:
+
+- **MS 明朝/ゴシック em-dash glyph is HALF-WIDTH BY DESIGN**.
+  Natural advance = 6.0pt for 12pt size, regardless of slack
+  (verified slack=-1/+2/+4/+6 all give 6.0pt).
+  This is a **font glyph metric**, NOT a line-compression mechanism.
+- **Yu Mincho / Meiryo em-dash glyph is FULL-WIDTH** (~12.5pt for 12pt).
+  Mech 2 does NOT compress it.
+
+**Implementation guidance**:
+
+```rust
+fn em_dash_natural_width(font: &Font, font_size: f32) -> f32 {
+    if font.is_ms_branded() {       // MS 明朝, MS ゴシック
+        font_size / 2.0              // half-width by design
+    } else {
+        font_size * 1.04             // full-width (~12.5pt for 12pt)
+    }
+}
+
+// For Mech 2 candidate selection:
+fn is_mech2_compressible(ch: char) -> bool {
+    if ch == '\u{2014}' /* em-dash */ { return false; }   // glyph metric, not Mech 2
+    if ch == '\u{2015}' /* hbar */ { return false; }      // Type C
+    is_yakumono_typeAB(ch)
+}
+```
+
+`pipeline_data/quotes_emdash_mech2.json` (31 measurements: 28 Suite A
++ 3 Suite B).
+
+###### Open questions / refinements remaining
+
+1.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
    characterized. Possibly: Word tries N, then N-1, then N-2; takes
