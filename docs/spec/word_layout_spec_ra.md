@@ -155,19 +155,77 @@ fn grid_snap(lh, pitch) -> f32:
 - CJK 83/64 is applied
 - **spacing reset: none (follows style inheritance chain, same as table cells)** (COM confirmed 2026-03-29)
 
-### 1.7 Mixed Font Run (CJK + Latin mixed line) (REFINED 2026-05-02, `ra2_mixed_font.py`)
+### 1.7 Mixed Font Run (CJK + Latin mixed line) (CONFIRMED 2026-05-02 round 3, `ra2_mixed_font_grid_clean.py`)
 
 ```
-fn mixed_line_height_noGrid(runs) -> f32:
-    # noGrid: simple max rule holds across all measured combinations
-    return max(word_line_height(run.font_metrics, run.font_size) for run in runs)
-
-fn mixed_line_height_grid(runs, grid_pitch) -> f32:
-    # CAVEAT: grid + multiple-spacing + space-after interactions are NOT
-    # captured by simple max-then-snap. See per-case data below.
-    lh = max(word_line_height(run.font, run.size) for run in runs)
-    return grid_snap(lh, grid_pitch)  # APPROXIMATE — fails in 11/16 measured cases
+fn mixed_line_height(runs, grid_pitch_or_None) -> f32:
+    # Simple max rule holds in BOTH noGrid and grid modes within ±0.5pt
+    # rounding tolerance. The previous "fails 11/16 in grid" claim was a
+    # measurement-interpretation error (see "v2 retraction" note below).
+    return max(pure_line_height(run.font, run.size, grid_pitch) for run in runs)
 ```
+
+**Status**: CONFIRMED across 64 cases (4 font pairs × 4 size combos × 4 grid
+configs). 38/64 exact match, 26/64 off by ±0.5pt rounding only. **0/64
+errors > 0.5pt** in either noGrid or grid mode.
+
+**v2 retraction**: `ra2_mixed_font_grid_v2.py` reported 11/16 grid cases
+fail simple max rule. The v2 fixture had P1=pure-A, P2=pure-B, P3=mixed,
+P4=pure-A, and computed `gap_a = Y(P2) - Y(P1)`, `gap_b = Y(P3) - Y(P2)`,
+`gap_mix = Y(P4) - Y(P3)`. These cross-paragraph distances depend on
+Word's grid alignment of BOTH adjacent paragraphs, NOT on either
+paragraph's line height in isolation. When the rule was tested with
+adjacent same-font pairs (P1,P2 pure-A; P3,P4 pure-B; P5,P6 mixed) the
+simple max rule holds cleanly.
+
+Concrete v2 vs clean comparison for Calibri 11 / MS Mincho 14 grid 360tw:
+- v2 gap_mix=28.5pt (Y(pure-A_after_mixed) − Y(mixed)): cross-paragraph
+  distance between a 2-cell mixed paragraph and a 1-cell pure-A paragraph.
+- Clean gap_mix=36.0pt (Y(mixed_2) − Y(mixed_1)): true mixed line height,
+  matches `max(pure_a=18, pure_b=36) = 36`.
+
+**Cross-paragraph transition gap** (NEW 2026-05-02 round 4,
+`_analyze_cross_para_gap_v3.py`):
+
+When adjacent paragraphs have different fonts/sizes (and possibly
+different cell allocations), the inter-paragraph distance is NOT equal
+to the current paragraph's line height. The closed-form rule is:
+
+```
+cross_gap(P_a → P_b) = (cells_a + cells_b)/2 * pitch
+                       + (natural_a - natural_b)/2
+
+where cells_X    = ceil((natural_X + 0.5pt) / pitch)
+      natural_X  = noGrid line height of font X at size X
+                   (Latin: size × (winAsc+winDesc)/UPM
+                    CJK monospace UPM=256: size × 83/64
+                    Yu Mincho/Gothic UPM=2048: size × 1.685
+                    Meiryo: size × 1.957)
+```
+
+Geometric derivation (assumes lines are centered within cell allocations):
+- `Y_top_X = Y_alloc_start_X + (cells_X * pitch − natural_X) / 2`
+- `Y_alloc_start_b = Y_alloc_end_a = Y_alloc_start_a + cells_a * pitch`
+- subtracting yields the formula above.
+
+The `+ 0.5pt safety` in cells_X handles edge cases where natural is just
+below pitch threshold but Word allocates 2 cells (e.g., Calibri 18pt at
+pitch 22pt: natural=21.92pt < 22pt mathematically, but Word allocates
+2 cells = 43.5pt empirically).
+
+Validated 48/48 grid-mode cases within 1.0pt (75% within 0.6pt, mean
+signed err −0.33pt). Same formula collapses to pure line height when
+P_a and P_b are same-font (cells_a=cells_b, natural_a=natural_b →
+cross_gap = cells × pitch = pure line height).
+
+**Implementation note** — for Oxi, this is the formula the layout engine
+must use when stacking paragraphs in grid mode. Naive
+`Y_next = Y_current + line_height_current` is wrong by up to ~6pt per
+paragraph transition between different cell-count paragraphs. Cumulative
+across many paragraphs this becomes substantial Y drift. Concrete:
+Calibri 11 → MS Mincho 14 grid 18pt — naive stacking gives +18pt advance,
+correct formula gives +24.5pt. Currently Oxi's behavior here is not
+characterized vs the formula; needs separate audit.
 
 **Phase A — noGrid (16 fixtures, 100% match max rule):**
 
@@ -183,89 +241,72 @@ fn mixed_line_height_grid(runs, grid_pitch) -> f32:
 | Yu Mincho / Yu Gothic | 18/24   | 34.5  | 46.5  | 46.0 | 46.5 | ✓ (-0.5) |
 | ... (all 16 cases match within ±0.5pt rounding) |||||| |
 
-**Phase B — grid 360tw=18pt (16 fixtures, 11 FAIL the simple max rule):**
+**Phase B — Word-native clean fixtures (4 font pairs × 4 size combos × 4 grid configs = 64 cases):**
 
-| font_a / font_b      | size_a / size_b | A line_h | B line_h | mix | max | match |
-|----------------------|------------------|----------|----------|-----|-----|-------|
-| Calibri / MS Mincho   | 11/14   | 26.0  | 36.0  | **30.5** | 36.0 | FAIL (-5.5) |
-| Calibri / MS Mincho   | 14/11   | 22.0  | 19.5  | **21.0** | 22.0 | FAIL (-1.0) |
-| Calibri / Yu Mincho   | 11/14   | 23.5  | 36.0  | **33.0** | 36.0 | FAIL (-3.0) |
-| Calibri / Yu Mincho   | 14/11   | 28.0  | 35.5  | **29.5** | 35.5 | FAIL (-6.0) |
-| Calibri / MS Mincho   | 18/24   | 31.5  | 36.0  | **40.5** | 36.0 | FAIL (+4.5) |
-| Calibri / Yu Mincho   | 18/24   | 36.0  | 54.0  | 54.0     | 54.0 | ✓ |
-| Calibri / MS Mincho   |  8/ 8   | 20.0  | 21.0  | 21.0     | 21.0 | ✓ |
-| Calibri / Yu Mincho   |  8/ 8   | 18.5  | 21.0  | **22.5** | 21.0 | FAIL (+1.5) |
-| TNR / MS Gothic       | 11/14   | 25.5  | 36.0  | **31.0** | 36.0 | FAIL (-5.0) |
-| TNR / MS Gothic       | 14/11   | 21.0  | 20.0  | 21.0     | 21.0 | ✓ |
-| TNR / MS Gothic       | 18/24   | 31.0  | 36.0  | **41.0** | 36.0 | FAIL (+5.0) |
-| Yu Mincho / Yu Gothic | 11/14   | 33.5  | 36.0  | **38.5** | 36.0 | FAIL (+2.5) |
-| Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
-| Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
+`tools/metrics/ra2_mixed_font_grid_clean.py` builds fixtures with adjacent
+same-font paragraph pairs to isolate each line height:
 
-**Conclusion (REFINED 2026-05-02 v2 with Word-native fixtures):**
+```
+P1, P2: pure font_a   → gap_pure_a = Y(P2) - Y(P1) = pure font_a line height
+P3, P4: pure font_b   → gap_pure_b = Y(P4) - Y(P3) = pure font_b line height
+P5, P6: mixed (A+B+A) → gap_mix    = Y(P6) - Y(P5) = mixed line height
+```
 
-- **noGrid: simple max rule CONFIRMED.** Both python-docx (16/16) and
-  Word-native (10/10) fixtures match within ±0.6pt across 4 font pairs ×
-  4 size combos.
-- **Grid mode: max rule FAILS regardless of fixture authoring method.**
-  Word-native fixtures (Single line spacing, sa=0, sb=0) show 9/10
-  failures — confirming this is NOT a python-docx Normal-style artifact.
-  The Multiple 1.15 hypothesis was wrong.
+Result: `mix == max(pure_a, pure_b)` in **0/64 errors > 0.5pt**.
+- 38/64 (59.4%) exact match
+- 26/64 (40.6%) off by ±0.5pt rounding only
+- noGrid (16 cases) signed mean +0.16pt; grid (48 cases) signed mean −0.13pt
 
-**v2 Word-native grid measurement** (Single LH, sa=sb=0, 10 fixtures
-completed before RPC error):
+Selected verification samples (grid 360tw=18pt):
 
-| font_a/font_b      | sizes  | grid | gap_a | gap_b | gap_mix | max(a,b) | mix - max |
-|--------------------|--------|------|-------|-------|---------|----------|-----------|
-| Calibri/MS Mincho  | 8/8    | 18pt | 17.5  | 17.5  | 18.5    | 17.5     | **+1.0**  |
-| Calibri/MS Mincho  | 11/14  | 18pt | 25.0  | 35.5  | 28.5    | 35.5     | **-7.0**  |
-| Calibri/MS Mincho  | 14/11  | 18pt | 19.5  | 16.0  | 18.0    | 19.5     | **-1.5**  |
-| Calibri/MS Mincho  | 18/24  | 18pt | 31.0  | 36.0  | 40.0    | 36.0     | **+4.0**  |
-| TNR/MS Gothic      | 8/8    | 18pt | 17.0  | 17.5  | 19.0    | 17.5     | **+1.5**  |
-| TNR/MS Gothic      | 11/14  | 18pt | 24.5  | 35.5  | 29.0    | 35.5     | **-6.5**  |
-| TNR/MS Gothic      | 14/11  | 18pt | 19.0  | 16.5  | 18.0    | 19.0     | **-1.0**  |
-| TNR/MS Gothic      | 18/24  | 18pt | 30.5  | 36.0  | 40.5    | 36.0     | **+4.5**  |
-| Yu Mincho/Yu Gothic| 8/8    | 18pt | 18.0  | 17.5  | 18.0    | 18.0     | 0.0 ✓     |
-| Yu Mincho/Yu Gothic| 11/14  | 18pt | 33.0  | 36.0  | 38.0    | 36.0     | **+2.0**  |
+| font_a/font_b           | sizes | pure_a | pure_b | mix  | max(a,b) | err |
+|-------------------------|-------|--------|--------|------|----------|-----|
+| Calibri / MS Mincho     | 11/14 | 18.0   | 36.0   | 36.0 | 36.0     | 0.0 |
+| Calibri / MS Mincho     | 14/11 | 17.5   | 18.0   | 18.0 | 18.0     | 0.0 |
+| Times NR / MS Gothic    | 11/14 | 18.0   | 36.0   | 36.0 | 36.0     | 0.0 |
+| Yu Mincho / Yu Gothic   | 11/14 | 35.5   | 35.5   | 35.5 | 35.5     | 0.0 |
+| Yu Mincho / Yu Gothic   | 18/24 | 35.5   | 53.5   | 53.5 | 53.5     | 0.0 |
+| Calibri / Yu Mincho     | 18/24 | 35.5   | 53.5   | 53.5 | 53.5     | 0.0 |
 
-Patterns observed (errors are sign-mixed, not systematic):
-- Same size + similar fonts (Yu Mincho/Yu Gothic 8/8): exact match
-- Size mismatch with smaller A: `mix < max` (4 cases, -1 to -7pt)
-- Size mismatch with larger A: `mix < max` (2 cases, -1 to -1.5pt)
-- Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
+**v2 retraction details**: the earlier `ra2_mixed_font_grid_v2.py` table
+showing 9/10 grid failures was an interpretation error. v2's "gap_a" /
+"gap_b" / "gap_mix" were `Y(P_next) − Y(P_current)` measured between
+paragraphs of DIFFERENT fonts (P1=pure-A, P2=pure-B, P3=mixed, P4=pure-A).
+Such cross-paragraph distances are governed by Word's grid alignment of
+both adjacent paragraphs (cell-count transition gap), not by either
+paragraph's line height. When measured against properly-isolated pure-font
+line heights (clean test above), the simple max rule holds.
 
-The grid + mixed-run interaction is NOT captured by simple max-then-snap.
+Concrete demonstration — Calibri 11 / MS Mincho 14 grid 360tw fixture:
+- v2 gap_mix = 28.5pt: actually `Y(P4_pure_A) − Y(P3_mixed)`, the
+  cross-paragraph distance from a 2-cell mixed paragraph to a 1-cell
+  pure-A paragraph. NOT the mixed line height.
+- Clean gap_mix = 36.0pt: `Y(P6_mixed) − Y(P5_mixed)`, the true mixed
+  line height. Equals `max(pure_a=18, pure_b=36) = 36`. Max rule ✓.
 
-**v3 hypothesis test** (`ra2_mixed_font_asc_desc.py`): tested
-`mixed_line_h = grid_snap(max-asc-across-runs + max-desc-across-runs)`
-against 8 v2 measurement points. Per-font asc/desc obtained via Win32
-GDI `GetTextMetricsW`. Result: **REFUTED** — only 2/8 pairs match exactly,
-6 pairs show errors of +0.5 to +11pt:
+**v3 hypothesis (max-asc + max-desc) was REFUTED** for the wrong reason:
+v3 was comparing predictions against v2's "mix observed" values, which
+were themselves cross-paragraph distances, not mixed line heights. v3 is
+not the right rule, but the data points it was tested against weren't
+the right signal either.
 
-| pair | mix observed | maxAsc + maxDesc → grid_snap pred | err |
-|---|---|---|---|
-| Calibri 11 / MS Mincho 14 | 28.5 | 18.0 | **+10.5** |
-| Calibri 18 / MS Mincho 24 | 40.0 | 36.0 | +4.0 |
-| TNR 11 / MS Gothic 14 | 29.0 | 18.0 | **+11.0** |
-| Yu Mincho 11 / Yu Gothic 14 | 38.0 | 36.0 | +2.0 |
-| ... (4 more) | | | |
+**Status:** noGrid path **CONFIRMED** (16/16 within ±0.5pt). Grid path
+**CONFIRMED** (48/48 within ±0.5pt) using the same simple max rule.
 
-Word's actual rule remains UNCONFIRMED. Possible factors not yet tested:
-- CJK 83/64 multiplier applied per-run, then max — vs applied only on
-  pure-font lines and absent on mixed
-- Word treats mixed line differently when one run's effective_lh > pitch
-  (multi-cell run interaction with single-cell run)
-- Per-run grid-snap then max (instead of max then grid-snap)
+**Implementation note** — Oxi `line_height_for_line_inner` (layout/mod.rs:4890):
+- noGrid path: uses `max(per-run no_grid_lh)` (correct).
+- Grid path: uses only `run_base = max_asc(across runs) + max_desc(across runs)`
+  (the `no_grid_max` lookup is gated on `grid_pitch.is_none()`). This is the
+  v3 max-asc + max-desc rule, which is NOT what Word does. Symptom: when
+  one run has natural_lh > pitch and the other ≤ pitch, Oxi computes a
+  ~1-cell value where Word produces 2 cells. Concrete: Calibri 11 + MS
+  Mincho 14 grid 18pt, Oxi ≈ 18pt (1 cell), Word = 36pt (2 cells), Δ −18pt
+  per affected line.
 
-**Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
-simple max rule** — not a python-docx artifact, real Word behavior. Needs
-ascent/descent per-run analysis for closed-form. Implementation should use
-the noGrid `max` for noGrid + treat grid-mode mixed lines as a known
-approximation gap (typical error ±1-7pt depending on size mismatch).
-
-**Source:** `tools/metrics/build_mixed_font_fixtures.py` (python-docx,
-32 fixtures) + `tools/metrics/ra2_mixed_font_grid_v2.py` (Word-native,
-20 fixtures).
+**Source:** `tools/metrics/ra2_mixed_font_grid_clean.py` (Word-native,
+64 fixtures, this round). Earlier `ra2_mixed_font_grid_v2.py` and
+`ra2_mixed_font_asc_desc.py` retained for trace but their conclusions
+are superseded by the clean test above.
 
 ---
 
@@ -284,7 +325,6 @@ fn paragraph_gap(prev_para, next_para) -> f32:
 **COM measurement confirmed:**
 - sa=10, sb=24 -> spacing=24pt (max) ✓
 - sa=24, sb=10 -> spacing=24pt (max) ✓
-- sa=10, sb=10 -> spacing=9.75pt <- grid snap effect
 - sa=15, sb=15 -> spacing=15pt ✓
 - sa=0, sb=24 -> spacing=24pt ✓
 
@@ -292,8 +332,43 @@ fn paragraph_gap(prev_para, next_para) -> f32:
 gap = line_height + sa (exact match, twips/20 added directly)
 - sa=0 -> gap=13.5, sa=60tw(3pt) -> 16.5, sa=120tw(6pt) -> 19.5, sa=240tw(12pt) -> 25.5
 
-**Note:** grid snap may also be applied to spacing.
-sa=sb=10pt -> 10pt -> grid snap -> 9.75pt (= 13px * 0.75)
+**Grid mode: sa added DIRECTLY (NOT grid-snapped)** (REFUTED earlier "9.75pt"
+claim, 2026-05-02, `measure_grid_paragraph_spacing.py`):
+
+```
+fn paragraph_gap_grid(prev_para, next_para, line_height) -> f32:
+    sa = prev_para.space_after_pt
+    sb = next_para.space_before_pt
+    spacing = max(sa, sb)            // collapse rule, unchanged
+    return line_height + spacing      // sa added DIRECTLY, NO grid snap
+```
+
+The earlier claim "sa=sb=10pt → 10pt → grid snap → 9.75pt" was wrong.
+Empirical sweep (48 records, MS Mincho 10.5pt + Calibri 11pt × pitch ∈ {18,
+24}pt × sa ∈ {0, 4, 5, 6, 7.5, 10, 10.5, 12, 15, 18, 20, 24}pt) shows
+**all 48 cases match `gap = line_height + sa` with 0.0pt error**.
+Sub-integer sa values (5, 7.5, 10, 10.5pt) included — none show pixel-snap
+behavior:
+
+| sa (pt) | pitch=18 gap | pitch=24 gap | predicted (pitch+sa) |
+|---------|--------------|--------------|----------------------|
+| 0       | 18.0         | 24.0         | 18 / 24  ✓ |
+| 4       | 22.0         | 28.0         | 22 / 28  ✓ |
+| 5       | 23.0         | 29.0         | 23 / 29  ✓ |
+| 7.5     | 25.5         | 31.5         | 25.5 / 31.5  ✓ |
+| **10**  | **28.0**     | **34.0**     | **28 / 34** ✓ (earlier "27.75" REFUTED) |
+| 10.5    | 28.5         | 34.5         | 28.5 / 34.5  ✓ |
+| 18      | 36.0         | 42.0         | 36 / 42  ✓ |
+
+**Implication: paragraph DOES NOT re-align to grid when sa > 0.** Each
+subsequent paragraph's first line falls at `line_h + sa` below the
+previous, NOT snapped to the next grid cell. Document body Y positions
+are NOT all on the grid — only the first paragraph's first line is
+(per §3.3 LM2 first-paragraph centering). The earlier "9.75pt" example
+was likely from a pre-2013 Word version or misobservation.
+
+**Source:** `tools/metrics/measure_grid_paragraph_spacing.py` +
+`tools/metrics/output/grid_paragraph_spacing.json`.
 
 ### 2.2 spaceBefore Suppression at Page Top
 
@@ -732,42 +807,71 @@ One-quarter em rounded to nearest 0.5pt, half rounded up.
 
 **Impact on 49-doc set:** `japanese_font_mixing_baseline.docx` (12pt, single CJK→Latin boundary) — Oxi's L1 has 0.5pt extra room → fits 1 extra char (W=54, O=55, |dch|=1.0). This is the **last residual** in the 49-doc bottleneck list as of 2026-04-08.
 
-### 4.6.3 CJK-Adjacent Space Width — eastAsia attribute dependent (2026-04-08 COM確定)
+### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
-The Latin space (U+0020) widening when adjacent to CJK characters (the "5.0/5.5pt half-em" rule from `cjk_space_width_spec.md` memory) is **NOT universally applied**. It depends on whether the run's `<w:rFonts>` element has an explicit `w:eastAsia` attribute.
+**Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
+does NOT widen Latin spaces adjacent to CJK characters. Spaces always render
+at their natural Latin font width regardless of rPr structure.
 
-**Verified via `japanese_font_mixing_baseline.docx` vs runtime-saved equivalent (same text, fonts, page setup, all chars langFE=1033):**
+**Refutation evidence — 14 independent measurements** (`measure_easia_hint_attribute.py`
++ `measure_easia_multirun.py` + `measure_jfmb_disk_vs_runtime.py`):
 
-| Doc | rPr w:rFonts | eastAsia source | `' '→日` adv | `は→M` extra |
-|---|---|---|---|---|
-| jfmb (on-disk) | `ascii="..." hAnsi="..."` (no eastAsia) | theme (`minorEastAsia` → ＭＳ 明朝) | **3.5pt** (natural TNR) | +3.0pt ✓ |
-| runtime saved | `ascii="..." eastAsia="..." hAnsi="..."` | run-explicit | **6.0pt** (half-em) | +3.0pt ✓ |
+7 OOXML-direct variants varying `<w:rFonts>` attributes — same probe
+"Foo は M" with TNR / ＭＳ 明朝 12pt:
 
-**Two independent autoSpaceDE mechanisms confirmed:**
+| Variant | rFonts |
+|---|---|
+| V1 | `ascii hAnsi` (no eastAsia) |
+| V2 | `ascii eastAsia hAnsi` (explicit eastAsia) |
+| V3 | `ascii eastAsiaTheme hAnsi` |
+| V4 | `ascii hAnsi hint=eastAsia` |
+| V5 | `ascii hAnsi hint=default` |
+| V6 | `ascii eastAsia hAnsi hint=eastAsia` |
+| V7 | `ascii eastAsia="ＭＳ 明朝, Yu Mincho" hAnsi` |
 
-1. **kana/ideo ↔ Latin alnum boundary spacing** (covered in §4.6.2):
-   - Always applied regardless of rPr structure
-   - extra = `floor(font_size/2 + 0.5) * 0.5` on the left-side char
-   - Trigger: kana or ideograph immediately adjacent to Latin alphanumeric
+**All 7 variants produce IDENTICAL advances:**
+- ' ' (space) = **3.0pt** (TNR natural; half-em would be 6.0pt)
+- は = 12.0pt; F = 6.5pt; o = 6.0pt
 
-2. **CJK-adjacent space widening** (this section):
-   - Applied **only when the run's `<w:rFonts>` has an explicit `w:eastAsia` attribute**
-   - When the space's adjacent CJK char is rendered via theme-fallback eastAsia font, NO widening
-   - When applied: space width → ≈ font_size / 2 (per-font, the 5.0/5.5/6.0 values from memory cjk_space_width_spec.md table)
+V2 has explicit `w:eastAsia="ＭＳ 明朝"` — no widening. The earlier rule
+"Applied only when the run's `<w:rFonts>` has an explicit `w:eastAsia`
+attribute" is REFUTED.
 
-**Implication for Oxi:** The c45c1fc fix unconditionally widens space-before-CJK, which over-applies for docs with theme-fallback eastAsia. For jfmb and similar, the space should remain at natural Latin width.
+6 multi-run variants (run-boundary at Latin/CJK transition, eastAsia
+on CJK-only run, etc.) — all 6 measure 3.0pt space advance.
 
-**Detection in OOXML parser:**
-- Parse `<w:rFonts>` for explicit `w:eastAsia` attribute
-- Track per-run `has_explicit_east_asia: bool`
-- Apply space-widening only when this flag is true
-- Theme-fallback `eastAsiaTheme="..."` does NOT count (verified in jfmb which has `eastAsiaTheme="minorEastAsia"` in docDefaults)
-- `w:hint="eastAsia"` attribute behavior: untested
+`japanese_font_mixing_baseline.docx` on-disk vs runtime-saved comparison:
+- on-disk space-before-日 = 3.5pt
+- runtime-saved space-before-日 = 3.5pt (IDENTICAL)
 
-**Open questions (defer to next sweep):**
-- Does the rule depend on multi-name list vs single-name eastAsia?
-- Does `w:hint="eastAsia"` substitute for missing eastAsia attribute?
-- Test corpus needed for combinations of eastAsia/eastAsiaTheme/hint
+The earlier "runtime saved → 6.0pt half-em" claim that originally seeded
+this section was a misreading. Both versions actually measure the same
+3.5pt natural Latin width.
+
+**Surviving autoSpaceDE mechanism (§4.6.2 only):**
+
+The kana/ideo ↔ Latin alphanumeric boundary spacing from §4.6.2 IS real
+and stands. It's a separate mechanism from "space widening" — autoSpaceDE
+adds `floor(font_size/2 + 0.5) * 0.5` to the left-side char of a CJK↔Latin
+boundary, NOT to a space character. The earlier "two mechanisms" framing
+in this section was wrong; only one mechanism (§4.6.2 boundary) exists.
+
+**Implication for Oxi:** The c45c1fc fix should be **REVERTED** entirely
+(NOT gated on explicit eastAsia, as previously suggested). Word does not
+widen Latin spaces adjacent to CJK in any rPr configuration. Removing
+the widening logic restores correct space rendering.
+
+**The earlier `cjk_space_width_spec.md` "5.0/5.5/6.0pt half-em" memory
+table** likely measured a different phenomenon (autoSpaceDE on a CJK
+char preceding a space, where the autoSpaceDE got attributed to the
+space) or was a one-shot misread. Subsequent measurements consistently
+show no space widening.
+
+**Source:**
+- `tools/metrics/measure_easia_hint_attribute.py` (7 OOXML variants)
+- `tools/metrics/measure_easia_multirun.py` (6 multi-run variants)
+- `tools/metrics/measure_jfmb_disk_vs_runtime.py` (jfmb disk vs saved)
+- All 3 sources concordant: no widening in any tested configuration.
 
 ### 4.7 Yakumono Adjacency Compression (約物連続詰め)
 
@@ -2779,12 +2883,38 @@ Calibri 14pt headers, body Calibri 11pt at python-docx default (Multiple
 | 27pt  | 75.5     | 104.0                   | +7.0       | +5.5                                     | +1.5    |
 | 30pt  | 75.5     | 105.5                   | +8.5       | +7.0                                     | +1.5    |
 
-The §8.2 closed form `grid_offset = max(0, (pitch - ceil(body_nat_lh)) / 2)`
-captures the bulk pattern, but a small **pitch-dependent residual ε grows
-0 → 1.5pt** as pitch grows from 15pt to 30pt. Likely an additional
-half-cell rounding on the body's first-line top under tall-header overflow.
-Below SSIM threshold for typical doc widths but flagged for future
-refinement.
+**REFINED closed-form (2026-05-02 round 6, fits 6/6 cases EXACTLY):**
+
+```
+grid_offset(pitch) = max(0, (pitch − 15) / 2
+                          + ceil((pitch − 18) / 6) × 0.5)
+                  (where ceil(x) = 0 for x ≤ 0)
+```
+
+Verified all 6 datapoints (`_analyze_8_2_residual.py`):
+- pitch 15 → 0.00 (matches obs 0.0)
+- pitch 18 → 1.50 (matches obs 1.5)
+- pitch 21 → 3.50 (matches obs 3.5)
+- pitch 24 → 5.00 (matches obs 5.0)
+- pitch 27 → 7.00 (matches obs 7.0)
+- pitch 30 → 8.50 (matches obs 8.5)
+
+Geometric interpretation tentative: the `(pitch − 15)/2` base term
+treats body's effective lh as ~15pt (close to Calibri 11 × Multiple 1.15
+≈ 15.525pt rounded to 15). The `ceil((pitch − 18) / 6) × 0.5`
+correction adds 0.5pt every 6pt of pitch growth past 18pt (=body's
+1-cell pitch lower bound). May represent a cumulative rounding effect
+from Word's grid alignment for the body's first-line top under
+tall-header pushdown. The correction starts firing at pitch 21
+(+0.5pt), again at pitch 27 (+1.0pt), suggesting a 6pt-step
+quantization. The earlier "ε grows 0 → 1.5pt" claim was correct as
+a range; this formula gives the exact value at each pitch.
+
+Validation needed: this 6-case fit is from a single configuration
+(3-line Calibri 14 header / Calibri 11 body / Multiple 1.15). Other
+configurations (different body fonts, different header heights, atLeast
+or exact spacing) might require additional terms. Single-configuration
+fit is **hypothesis-strong** until tested across more variants.
 
 The 4-line header sweep produces the same pattern shifted by exactly one
 header line height (39.5pt → 59pt block), confirming the grid offset is
@@ -2817,11 +2947,85 @@ fn footer_y(page_height, footer_distance) -> f32:
 
 ## 9. Footnotes (footnotes)
 
-### 9.1 Footnote Default Style
+### 9.1 Footnote Default Style (REVISED 2026-05-02 closed-form)
 
+**Earlier "LineSpacing: 12pt (Single)" claim is RETRACTED.** Word's
+footnote area renderer applies a **HARDCODED 17.5pt minimum line-height
+floor** that overrides paragraph-level lineSpacingRule in most cases.
+
+```
+fn footnote_lh(font, size) -> f32:
+    natural = lm0_natural_lh(font, size)
+    candidate = if is_cjk_83_64_family(font):    # MS Mincho/Gothic UPM=256
+        max(natural, size + 5.5)
+    else:
+        natural    # + small Latin extra at intermediate sizes (TBD)
+    return max(17.5pt, snap_half_pt(candidate))
+```
+
+**For CJK 83/64 family (MS Mincho/Gothic, UPM=256)**:
+
+| size | natural_lh | size+5.5 | predicted | measured |
+|------|------------|----------|-----------|----------|
+| 9pt  | 11.67 | 14.5 | floor 17.5 | 17.5 ✓ |
+| 10.5pt | 13.62 | 16.0 | floor 17.5 | 17.5 ✓ |
+| 11pt | 14.27 | 16.5 | floor 17.5 | 17.5 ✓ |
+| 12pt | 15.56 | 17.5 | size+5.5=floor=17.5 | 17.5 ✓ |
+| 12.5pt | 16.21 | 18.0 | size+5.5 = 18.0 | 18.0 ✓ |
+| 14pt | 18.16 | 19.5 | size+5.5 = 19.5 | 19.5 ✓ |
+| 18pt | 23.34 | 23.5 | size+5.5 = 23.5 | 23.5 ✓ |
+| 20pt | 25.94 | 25.5 | natural>boost → 25.94 | 26.0 ✓ |
+| 24pt | 31.13 | 29.5 | natural>boost → 31.13 | 31.0 ✓ |
+
+Three regimes:
+- size ≤ 11.5pt: 17.5pt floor wins (natural and size+5.5 both below)
+- 12pt ≤ size ≤ 19pt: `lh = size + 5.5pt` (size+5.5 dominates)
+- size ≥ 20pt: `lh = natural_lh` ≈ 1.297 × size (natural dominates)
+
+**For Latin (Calibri/TNR/etc)**: natural_lh dominates above floor, with a
+small descending extra at intermediate sizes:
+- Calibri 10/11/12pt: floor 17.5pt
+- Calibri 14pt: 18.5pt (= natural 17.25 + ~1.25pt extra)
+- Calibri 18pt: 22.0pt (= natural exactly)
+
+Tentative Latin extra formula `5.625 − 0.3125 × size` (close to MS
+Mincho's `5.54 − 0.30 × size` form), but only 2 data points — needs
+more samples (Calibri 13/15/16pt) for confirmation.
+
+**For large-glyph CJK (Yu Mincho/Gothic, Meiryo, HG-series)**: natural_lh
+≈ 1.6-1.95 × size always exceeds 17.5pt floor. Formula reduces to natural.
+
+**The 17.5pt floor is HARDCODED in Word's footnote renderer**, NOT
+configurable via `styles.xml`. 8-variant sweep shows even an explicit
+FootnoteText style with `<w:spacing line="240" lineRule="auto"/>` (= "Single")
+still produces 17.5pt. Only `lineRule="exact"` always wins, and
+`lineRule="atLeast"` wins only when `line/20 > 17.5pt`:
+
+| Variant | FootnoteText spacing | Measured lh |
+|---------|---------------------|-------------|
+| no styles.xml | (Word defaults) | **17.5pt** |
+| line=240 auto | "Single" (1× natural) | **17.5pt** (auto IGNORED) |
+| line=200 auto | <240 ratio | 15.0pt (sub-default) |
+| line=200 exact | exact 10pt | **10.0pt** (exact wins, overrides floor) |
+| empty pPr | no spacing element | **17.5pt** |
+| line=400 atLeast (20pt) | floor + 2.5pt | **20.0pt** (atLeast > floor wins) |
+| line=350 atLeast (17.5pt) | = floor | **17.5pt** |
+| styles.xml present, no pStyle ref | (Word defaults) | **17.5pt** |
+
+The 17.5pt = 350 twips value is likely a Word-internal layout constant
+from the original Calibri 10pt era footnote default (natural_lh ~12pt
++ ~5.5pt visible separation = 17.5pt allocation).
+
+**Source:**
+- `tools/metrics/measure_footnote_lh_sweep.py` (Phase 1-3, 30 records)
+- `tools/metrics/measure_footnote_floor_origin.py` (8-variant style sweep)
+- `tools/metrics/output/footnote_lh_sweep_phase3.json` (closed-form data)
+- `tools/metrics/output/footnote_floor_origin.json` (floor origin)
+
+**Other footnote properties** (unchanged from earlier):
 - Font: 10.5pt (document default)
-- LineSpacing: 12pt (Single)
 - SpaceBefore/After: 0pt
+- See §9.2 for footnote area Y position formula.
 
 ### 9.2 Footnote Position (REFINED 2026-05-02, `ra2_footnote_separator_formula.py`)
 
@@ -3179,6 +3383,122 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
+### 13.6 First Cell First-Character Y Position (NEW 2026-05-02)
+
+**Universal rule (8 tables across 3 docs, dy=0 for all)**:
+
+```
+first_cell_first_char_y = table_top_y
+```
+
+**No offset from**:
+- `cellMar.top` (default 0tw, but even when set, doesn't affect first
+  character Y)
+- Top border width (Y-axis analog of §13.3 X-axis RETRACT)
+- vAlign default (vAlign=top means text top = cell top, no centering)
+
+**Empirical verification** (Word COM measurement of `first_cell.Range.Information(6)`
+vs `table.Range.Information(6)`):
+
+EXPANDED 2026-05-02 round 3 — combined dataset: **45 tables across 14
+distinct docs, ALL show Word dy=0.00pt exactly**.
+
+Bottom-bucket sweep (`ra2_first_cell_y_universality.py`): 29 tables / 7 docs:
+
+| doc (rank) | n_tables | all dy (char) | all dy (para) |
+|------------|----------|---------------|---------------|
+| 04b88e (8)  | 7 | 0.00 ✓ | 0.00 ✓ |
+| 6514f (12)  | 6 | 0.00 ✓ | 0.00 ✓ |
+| d4d126 (9)  | 5 | 0.00 ✓ | 0.00 ✓ |
+| 459f (11)   | 2 | 0.00 ✓ | 0.00 ✓ |
+| 2ea81a (4)  | 6 | 0.00 ✓ | 0.00 ✓ |
+| b35123 (6)  | 2 | 0.00 ✓ | 0.00 ✓ |
+| 1ec1091 (7) | 1 | 0.00 ✓ | 0.00 ✓ |
+
+Both `Range.Characters(1).Information(6)` (first character) and
+`Range.Paragraphs(1).Range.Information(6)` (first paragraph) align
+exactly with `Tables(i).Range.Information(6)` (table top). Zero variation
+across 29 tables in 7 distinct docs.
+
+Random baseline sample (`ra2_first_cell_y_baseline_sample.py`, seed 42, 20
+docs sampled, 7 successfully measured): 16 tables / 7 distinct non-bottom
+docs (7ead52, a47e6c, e3c545 [9 tables], e8caed, ed025 [18 tables], gen2_000,
+gen2_048) all show **dy=0.00pt**.
+
+| sweep | docs | tables | dy=0.00pt |
+|-------|------|--------|-----------|
+| Bottom-15 sweep        | 7  | 29 | 29/29 ✓ |
+| Random baseline sample | 7  | 16 | 16/16 ✓ |
+| **TOTAL combined**     | **14** | **45** | **45/45 ✓** |
+
+Word's `first_cell_first_char_y == table_top_y` is **bulletproof universal**.
+Rule applies to all measured baseline docs regardless of bottom-bucket
+membership.
+
+Original c245888 measurement (b35123 ×2 + 2ea81a ×4 + 1ec1 ×1 = 7 tables)
+showed Oxi rendering b35123 with +2.50pt offset on both tables. The
+expanded sweep does NOT include Oxi-side measurement but the dy=0.00pt
+rule on the Word side is now bulletproof — universal across the entire
+baseline, not doc-specific.
+
+**Implication for Oxi**: 3 cumulative additions in `crates/oxidocs-core/src/layout/mod.rs`
+produce the spurious +2.5pt offset on first-cell content y. Source-level
+audit (2026-05-02 round 2; line numbers updated from c245888 to current
+post-refactor positions):
+
+1. **`*cursor_y += top_bw`** at **lines 5258-5260** (Round 30 logic, "Word
+   positions text below the top border line"):
+   ```rust
+   if table.style.border {
+       let top_bw = table.style.border_width.unwrap_or(0.4);
+       *cursor_y += top_bw;
+   }
+   ```
+   Contradicts §13.3 (X) and this §13.6 (Y) — border has zero effect on
+   text position. **Should be REMOVED.**
+
+2. **`pad_t = bw` default** when topPadding=0 + border (Round 30 logic):
+   - **Line 5283**: in-loop occurrence
+   - **Lines 5444-5447** (≈ same logic, separate cell-handling branch):
+     ```rust
+     if pad_t == 0.0 && table.style.border {
+         let bw = table.style.border_width.unwrap_or(0.4);
+         pad_t = bw;
+     }
+     ```
+   topPadding default is 0pt per §13.1, NOT border_width. **Both
+   occurrences should be REMOVED.**
+
+3. **`cell_text_y_off = (lh − cell_max_fs)/2`** unconditional centering
+   at **lines 5800-5810**:
+   ```rust
+   let cell_max_fs: f32 = line.iter()...max();
+   let cell_text_y_off = match (effective_line_rule, effective_line_spacing) {
+       (Some("exact"), _) | (Some("atLeast"), _) =>
+           (lh - cell_max_fs).max(0.0),
+       _ =>
+           let raw = (lh - cell_max_fs).max(0.0) / 2.0;
+           ...
+   };
+   ```
+   Only vAlign=center should center; default vAlign=top should give
+   offset 0 (text top = line box top). **Should be vAlign-conditional.**
+
+**Fix scope** (per c245888 commit research): removing the 3 additions
+predicts SSIM gain on 13/15 bottom-bucket docs that contain tables. High
+leverage single fix.
+
+**Cross-doc baseline impact** (2026-05-02 deep-dive analysis):
+- e3c545 (rank 5, SSIM 0.6649): **17/19 dpg-shifted paragraphs are
+  inside `<w:tbl>`** — direct fix beneficiary.
+- b35123 / 2ea81a / 1ec1091: known Class A heavy-table.
+- 6+ bottom-bucket docs combined.
+
+**Source data**: `pipeline_data/cluster_a_y_offset_measurements.json`
+(cross-doc Word vs Oxi first-cell Y comparison from c245888) +
+`tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json` (e3c545
+table-position confirmation).
+
 ---
 
 ## 15. Indent Inheritance (indent_inheritance)
@@ -3357,11 +3677,27 @@ So a missing-`hRule` row with a non-zero `val` is NOT "specified ignored as a hi
 
 | rule    | content (lines) | spec_pt 10/20/25.5/40/60 | observed (lp=360) |
 |---------|-----------------|--------------------------|-------------------|
-| atLeast | 1 line          | spec_pt + ~1.5-2pt       | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
+| atLeast | 1 line          | spec_pt + 2.5pt (atLeast wins) | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
 | atLeast | 2 lines         | content wins until ≥40pt | 30.0 / 30.0 / 30.0 / 42.5 / 62.5 |
 | atLeast | 3 lines         | content wins until ≥60pt | 43.5 / 43.5 / 43.5 / 43.5 / 62.5 |
 
-Word adds approximately **+1.5-2pt per row for the bottom border + leading**.
+**Post-row offset rule (REFINED 2026-05-02):**
+- **atLeast wins** (specified > content): `post_y = table_top + atLeast_spec + 2.5pt`
+  Verified: 1L spec 10→16.5 (content_1L=14 wins, +2.5); 1L spec 20→22.5 (+2.5);
+  20pt+2.5, 25.5+2.5, 40+2.5, 60+2.5; 2L spec 40→42.5 (+2.5), spec 60→62.5 (+2.5).
+- **Content wins** (content ≥ specified): `post_y = table_top + content_h` (NO +2.5pt offset).
+  Verified: 2L spec ≤25.5 → 30.0 (content_2L=30, no offset); 3L spec ≤40 → 43.5
+  (content_3L=43.5, no offset).
+
+The earlier "+1.5-2pt per row for the bottom border + leading" claim is RETRACTED:
+the offset is consistently +2.5pt in the atLeast-wins case and +0pt in the
+content-wins case. The dichotomy suggests:
+- atLeast-wins: row reserves spec_pt; the residual space (spec − content) sits
+  inside the row, and the post-paragraph then gets its own centering offset
+  (+2.5pt for Calibri 11pt in 18pt cell ≈ (18−13.5)/2 = 2.25pt rounded).
+- content-wins: row uses exactly content_h; post-paragraph appears immediately
+  at row bottom with no centering offset (the cell allocation has been
+  "consumed" by the content).
 
 The lp=323 vs lp=360 difference is ≤1pt per line (15.5 vs 16.5 for 1L; 29 vs 30 for 2L; 42.5 vs 43.5 for 3L). Cell content line height tracks docGrid linePitch lightly but is dominated by the font's natural height (MS Mincho 10.5pt natural ≈ 13.65pt; observed 14-15pt per line including border).
 
@@ -3666,6 +4002,67 @@ column geometry, or anchor character x as appropriate.
 Raw data: `tools/metrics/output/ra2_position_h_formula.json`. Source:
 `tools/metrics/ra2_position_h_formula.py`.
 
+### 17.6 roundRect TextBox Corner Inset — NEW 2026-05-02 (SHIPPED)
+
+For shape `prst="roundRect"` (DML) or `<v:roundrect>` (VML) with corner
+radius `r`, text content is inscribed inside the rounded corner clip
+region. The text-safe rectangle clears the quarter-circle corner curve
+at the **45° tangent point**:
+
+```
+corner_inset_per_side = r × (1 − cos45°)
+                     = r × (1 − √2/2)
+                     ≈ 0.293 × r
+
+Adjusted inner_x = abs_x + inset_l + corner_inset
+Adjusted inner_width = width − inset_l − inset_r − 2 × corner_inset
+```
+
+Where `r` is the rendered corner radius:
+- DML: `corner_radius = adj × min(width, height) / 100000`
+  (adj from `<a:prstGeom><a:avLst><a:gd name="adj" fmla="val N"/>`,
+  fallback `name="adj"` directly on prstGeom; default 16667 for roundRect
+  giving ~16.67% radius)
+- VML: `<v:roundrect arcsize="N">` (different scale; needs separate
+  parser path verification)
+
+**Geometric derivation**:
+
+The rounded corner is a quarter-circle of radius `r`. The inscribed
+rectangle clears the curve by setting its corner at the 45° tangent
+point — the diagonally-furthest point from the corner where the curve
+is tangent to a straight line at 45°. That point sits at distance
+`r·cos(45°) ≈ 0.707r` from the corner along each axis. So the
+unusable border per side is `r − 0.707r = r × (1 − √2/2) ≈ 0.293r`.
+
+**Empirical confirmation** (1ec1091177b1 minimal repros, memory
+`session_50_phase3_box_glyph_breakthrough` + `session_51_roundrect_corner_inset_shipped`):
+
+- **V_L0** (Shape 35 clone, `adj=8396`, ext 523.5×130.5pt, lIns=7.20pt):
+  predicted advance with corner_inset = 35.90 + 7.20 + 3.22 = 46.32pt.
+  1ec1 actual = 46.08pt. Δ = 0.24pt (sub-pt rendering noise).
+- **V_L4** (same dimensions but `prst=rect`): advance = 43.08pt.
+  Swapping `rect` ↔ `roundRect` shifts +3.24pt (matches predicted
+  3.22pt — independent of any LSB / DirectWrite metric).
+- **Shape 9** (1ec1, `adj=4015`, r ≈ 9.58pt, inset ≈ 2.81pt):
+  the previously-attributed "+2.4pt LSB residual" was 0pt LSB +
+  2.81pt corner_inset. Phase 4 model bundled the two; the corner
+  attribution is correct.
+
+**Single-page baseline impact** (per `feedback_single_page_docs_first`):
+- 1ec1 p.1 SSIM: 0.6667 → 0.6794 (+0.0127) on ship of corner_inset rule
+  (commit 04cc22d-era / Session 51 Task 1)
+- 2ea81a (2-page roundRect doc) deferred per single-page rule until
+  pagination correctness is in scope.
+
+**Vertical axis (top/bottom inset)**: same formula likely applies for
+cursor_y / inner_height, but NOT yet implemented in Oxi (conservative
+pass-through). Needs separate canary before extending.
+
+**Reference**: ECMA-376 §20.1.9.18 `prstGeom` + DrawingML preset shapes;
+the quarter-circle inscribed rectangle is a standard geometric result,
+not a Word-specific quirk.
+
 ---
 
 ## 11. Character Grid (docGrid type="linesAndChars")
@@ -3739,19 +4136,93 @@ let char_grid_extra = if let Some(pitch) = grid_char_pitch {
 
 This pads **every** non-whitespace char (including half-width Latin) to a full cell, causing Oxi to fit only 36-37 chars/line where Word fits 70-200+ chars/line.
 
-**Correct rule:**
-- **Full-width chars** (CJK ideographs, kana, full-width punct): occupy 1 grid cell
-- **Half-width chars** (Latin alphanumeric, half-width punct, ASCII space): occupy `natural_char_width` (no snap to cell)
-- **autoSpaceDE boundary spacing** (§4.6.2) is added on top
-- **Yakumono compression** (§4.7) reduces certain CJK punct to half
+**Correct rule (REFINED 2026-05-02 via 224-point sweep, snap threshold REFUTED):**
 
-**Detection rule for "occupies full cell":**
-- char_width >= pitch * 0.75 → snap to 1 full cell
-- Otherwise: use natural width
+In `LayoutMode=2` (Genko / linesAndChars), Word does **NOT** snap individual
+character advances to charPitch. Each char gets its **natural advance** plus
+autoSpaceDE boundary adjustment:
 
-(threshold needs more measurement; tentative based on the 12pt MS Gothic data where Latin 6pt < 9pt threshold is clearly half-cell)
+```
+advance(char) = natural_advance(char, font, size)
+              + autoSpaceDE_extra (when neighbor triggers per §4.6.2)
+              [+ yakumono compression per §4.7 for certain CJK punct]
+```
 
-**Impact:** This is the **largest single bug** in 177-doc set. The worst-SSIM doc (b837808d0555 at 0.5366) is dominated by this. Fix expected to improve many CJK + Latin mixed docs significantly.
+`charPitch` (`charsLine` setting) controls the **line wrap point** (cells per
+line) but does NOT control individual advance values. Per-line accumulated
+width = sum(advances). Wrap when accumulated > content_width.
+
+**Evidence — 4 fonts × 4 (size, charsLine) × 14 probes = 224 datapoints
+(`measure_chargrid_halfwidth_threshold.py`):**
+
+MS Gothic 10.5pt, charsLine=40, pitch=10.632pt:
+
+| Char | Advance | adv/pitch | adv/fontSize | note |
+|---|---|---|---|---|
+| 一 (ideo)  | 10.5  | 0.988 | 1.000 | natural ppem, NOT pitch |
+| あ (kana)  | 11.0  | 1.035 | 1.048 | |
+| Ａ (fw)    | 11.0  | 1.035 | 1.048 | |
+| M, W, A, i, l, 0 | 8.0 | 0.752 | 0.762 | natural-half (5.25) + autoSpaceDE (2.5) + pixel snap |
+| `.`, `!`, ｱ | 5.5 | 0.517 | 0.524 | natural; no autoSpaceDE (not alnum) |
+
+If snap-to-pitch were active, CJK ideo `一` would be 10.632 or 11.0 (multiple
+of pitch). It's 10.5 = natural ppem. **Snap rule REFUTED.**
+
+Yu Gothic 14pt, charsLine=30, pitch=14.177pt (proportional Latin):
+
+| Char | Advance | adv/pitch |
+|---|---|---|
+| 一 ideo | 14.0 | 0.988 |
+| M | 19.0 | 1.340 |
+| W | 19.5 | 1.375 |
+| A | 15.5 | 1.093 |
+| i | 10.0 | 0.705 |
+| l | 10.0 | 0.705 |
+| 0 | 14.0 | 0.988 |
+
+Proportional widths (M ≠ i ≠ W ≠ 0) preserved — no snapping to multiples
+of pitch. Same pattern in Meiryo (M=11.5, W=13.0, A=9.5, i=5.5).
+
+**Why the 39-chars/line in 429.5pt example works** (b837808d0555 ＭＳ ゴシック
+12pt, body width 429.5pt):
+- ~32 fullwidth CJK chars × 12pt = 384pt
+- ~5 half-width Latin × 6pt = 30pt
+- ~4 autoSpaceDE +3pt boundaries = 12pt
+- Total ≈ 426pt ≤ 429.5pt ✓
+
+This matches the natural+autoSpaceDE rule exactly. The earlier "snap to
+0.75 × pitch" threshold was a fitting hypothesis to explain Latin not
+filling cells, but the actual rule is "no snap at all".
+
+**Oxi current bug** (`crates/oxidocs-core/src/layout/mod.rs:1847-1854`):
+
+```rust
+let char_grid_extra = if let Some(pitch) = grid_char_pitch {
+    if pitch > 0.0 && char_width > 0.0 && ch != ' ' && ch != '\t' && ch != '\n' {
+        let effective_cell = pitch;
+        (effective_cell - char_width).max(0.0)  // ← pads ALL non-WS to full cell
+    } else { 0.0 }
+} else { 0.0 };
+```
+
+needs to be **removed** entirely. No pitch padding should be applied. Use
+natural advance + autoSpaceDE per §4.6.2 trigger.
+
+**Impact:** This is the **largest single bug** in 177-doc set. The worst-SSIM
+doc (b837808d0555 at 0.5366) is dominated by this. Removing the bogus snap
+will produce far more accurate line widths in CJK + Latin mixed docs. Some
+current matches may regress (where the incorrect snap accidentally produced
+the right answer), so a careful canary is warranted before full baseline
+verification.
+
+**Sub-finding — kana vs ideo +0.5pt offset:** consistent across MS Gothic
+10.5/12pt and Meiryo 10.5pt: kana (あ) advance is 0.5pt larger than ideo (一).
+Possible causes: COM Information(5) pixel-snap alternation, or per-char
+proportional width difference in nominally-monospace fonts. Worth investigating
+separately but not blocking the main rule.
+
+**Source:** `tools/metrics/measure_chargrid_halfwidth_threshold.py` (224
+datapoints across 4 fonts × 4 size/charsLine combos × 14 probe chars).
 
 ### 11.3 Line Grid
 
@@ -3821,19 +4292,29 @@ Justify (jc=both) is also **disabled** inside TextBoxes. Text is left-aligned.
   - For single-cell lines (fontSize ≤ pitch): n=1, so formula reduces to `(pitch - natural)/2`
   - **Multi-cell lines (fontSize > pitch)**: n≥2, using `line_height` (not `pitch`) is essential
 
-**COM-confirmed (2026-04-16, verify_lm2_multicell_firstline.py, pitch=18pt, 35 samples):**
+**COM-confirmed (2026-04-16, verify_lm2_multicell_firstline.py, pitch=18pt, 35 samples;
+natural_lh column corrected 2026-05-02):**
 
-| font | size | cells | line_height | natural | measured offset | (lh - nat)/2 |
-|---|---|---|---|---|---|---|
-| MS Mincho | 10.5 | 1 | 18 | 13.62 | 1.80 | 2.19 |
-| MS Mincho | 12 | 1 | 18 | 15.56 | 0.80 | 1.22 |
-| MS Mincho | 14 | 2 | 36 | 18.16 | 8.80 | 8.92 |
-| MS Mincho | 18 | 2 | 36 | 23.34 | 6.30 | 6.33 |
-| MS Mincho | 24 | 2 | 36 | 31.12 | 2.30 | 2.44 |
-| Meiryo | 10.5 | 2 | 36 | ≈20.4 | 7.80 | 7.80 |
-| Meiryo | 20 | 3 | 54 | ≈25.9 | 7.30 | 14.05 (±) |
-| Yu Gothic Light | 12 | 2 | 36 | ≈20.4 | 7.80 | 7.80 |
-| Yu Gothic Light | 20 | 2 | 36 | ≈33.4 | 1.30 | 1.30 |
+| font | size | cells | line_height | natural | measured offset | (lh − nat)/2 | err |
+|---|---|---|---|---|---|---|---|
+| MS Mincho | 10.5 | 1 | 18 | 13.62 | 1.80 | 2.19 | −0.39 |
+| MS Mincho | 12 | 1 | 18 | 15.56 | 0.80 | 1.22 | −0.42 |
+| MS Mincho | 14 | 2 | 36 | 18.16 | 8.80 | 8.92 | −0.12 |
+| MS Mincho | 18 | 2 | 36 | 23.34 | 6.30 | 6.33 | −0.03 |
+| MS Mincho | 24 | 2 | 36 | 31.12 | 2.30 | 2.44 | −0.14 |
+| Meiryo | 10.5 | 2 | 36 | 20.55 | 7.80 | 7.73 | +0.07 |
+| Meiryo | 20 | 3 | 54 | **39.14** | 7.30 | **7.43** | **−0.13** |
+| Yu Gothic Light | 12 | 2 | 36 | 20.22 | 7.80 | 7.89 | −0.09 |
+| Yu Gothic Light | 20 | 2 | 36 | 33.70 | 1.30 | 1.15 | +0.15 |
+
+(natural lh ratios used: MS Mincho 83/64=1.297, Meiryo 1.957, Yu Gothic 1.685.
+Earlier table showed Meiryo 20 natural as ≈25.9 with `14.05 (±)` formula
+prediction — that was incorrect; the natural 39.14 gives a clean match.)
+
+The MS Mincho 10.5 / 12 entries show consistent ~−0.4pt error suggesting
+Word internally adjusts small-size centering by ~0.2pt (possibly rounding
+natural to 0.5pt grid before centering, or sub-pt floor). Above 14pt the
+formula matches within ±0.15pt rounding.
 
 **Previous bug**: Oxi's `text_y_offset_for_line` used `pitch` instead of `line_height`, clipping
 offset to 0 for all multi-cell cases. Affected any grid-snapped doc with fontSize > pitch (common
@@ -13139,6 +13620,43 @@ it in R30 by directly comparing start vs end Y.
 - Integrated results from Ra (automated specification analysis engine) + manual measurements
 - GDI vs GDI SSIM verification: SSIM=1.0000 (pixel-perfect match) achieved in 0-6% band (2026-03-30)
 
+### Measurement Caveats (NEW 2026-05-02)
+
+**COM `Information(5)` is logical, not rendered, for some contexts.**
+
+For paragraphs inside `txbxContent` (TextBox or Shape text content), Word's
+COM `Range.Information(5)` (`wdHorizontalPositionRelativeToPage`) returns
+the **logical** x position (= shape_left + lIns + 0), NOT the actual
+rendered glyph x. This caused a multi-session investigation thread to
+incorrectly conclude "Word ignores `<w:ind>` for textbox paragraphs" when
+in fact Word renders the indent visually but COM does not report it.
+
+Symptom: 15+ minimal repro variants with different `<w:ind w:left>` values
+all returned the same `Information(5)` x. Pixel-level measurement of the
+rendered PNG shows the indent is applied (e.g., 1ec1 □3 ・ glyph at
++29.3pt visual offset matches `<w:ind w:left="630"/>` ≈ 31.5pt).
+
+Origin: commit 60faf5d (2026-05-02), which retracted the earlier "Word
+ignores w:ind in textbox" claim from 5b8d07c / 21cddf5.
+
+**Implication for measurement methodology**: when investigating textbox
+content positioning, COM `Information(5)` is unreliable — use PNG-pixel
+measurement of the rendered output. Alternative: parse the
+`docPositionH/docPositionV` of glyph runs from the Word doc's drawing
+info if available.
+
+**Heuristic**: if 15+ minimal repro variants all yield the same COM
+result for what should be a varied input, suspect **instrument fault**
+(COM doesn't expose the variable) before declaring a spec rule. This
+applies to any context where COM might return a normalized/logical value
+rather than the rendered geometry.
+
+**COM `Information(6)` line-box vs glyph top** (existing caveat, see
+crates/oxidocs-core CLAUDE.md): `Information(6)` returns the line-box
+top, not the glyph top. DML |dy| comparisons against this value cannot
+validate `text_y_offset`; use Word EMF vs Oxi GDI pixel diff for
+ground-truth Y position validation.
+
 ---
 
 ## 19. Floating Tables (`<w:tblpPr>`) — DERIVED 2026-04-25 Session 11
@@ -13338,12 +13856,21 @@ impact: any source docx with malformed tblPr child order will
 render as floating in Oxi but inline in Word — likely a non-trivial
 SSIM drift on those docs.
 
-**Survey of baseline impact** (TODO, follow-up):
+**Survey of baseline impact** (RESOLVED 2026-05-02, `ra2_tblpr_order_survey.py`):
 
-```sh
-# Count baseline docs where any <w:tblPr> has tblpPr before tblStyle.
-# If the count is non-zero, this rule directly affects baseline SSIM.
-```
+194 baseline docx files surveyed (177 read successfully, 17 zip read errors):
+- 375 total `<w:tblPr>` blocks examined
+- 8 blocks contain BOTH `<w:tblStyle>` and `<w:tblpPr>` (i.e. cases that
+  could possibly violate the order)
+- **0 blocks have `<w:tblpPr>` appearing before `<w:tblStyle>`**
+
+**Conclusion**: 0 / 194 baseline docs are affected. This rule is
+**preventive-fix-only** — implementing the order check in Oxi will not
+move baseline SSIM. It remains worth implementing for robustness against
+future docx inputs that may have the malformed order, but should not be
+prioritized for SSIM-driven merge gates.
+
+Raw output: `tools/metrics/ra2_tblpr_order_survey.py`.
 
 ### 19.9 Test Matrix Summary (2026-05-02)
 
@@ -13423,17 +13950,70 @@ table presence, or tblStyle "aa" interaction (not isolated here).
   the immediate preceding (anchor) paragraph must be resolved
   from `pPr→rPr→sz` for empty paragraphs (not just from inherited
   defaults).
-- The "+0–3pt floor margin" residual is a separate Word floating-
-  table-top spacing constant; left as TODO.
 
-**Refined formula** (replacing §19.7):
+**Refined formula** (REPLACING §19.7, REPLACING earlier "lh + ~2pt" approximation;
+2026-05-02 round 5 refinement using cell-allocation centering model from §1.7):
 
 ```
-table_top = anchor_top + line_height(anchor) + floating_top_margin + tblpY_pt
-          ≈ anchor_top + line_height_resolved_from(anchor.pPr.rPr.sz) + ~2pt + tblpY_pt
+Y0 = table_top - anchor_top
+   = (alloc_anchor + natural_anchor) / 2 + floor_margin
+
+alloc_anchor   = cells_anchor × pitch
+cells_anchor   = ceil((natural_anchor + 0.5pt) / pitch)
+natural_anchor = unrounded noGrid lh of anchor's pPr-rPr font/size
+floor_margin   ≈ 0.5pt (Word's floating-table-top constant)
+
+table_top = anchor_top + Y0 + tblpY_pt
 ```
+
+**Geometric derivation** (same model as §1.7 cross-para gap):
+- `anchor_top = Y_alloc_start + (alloc_anchor − natural_anchor) / 2` (centering)
+- `table_top  = Y_alloc_end_anchor + floor_margin`
+- `Y_alloc_end_anchor = Y_alloc_start + alloc_anchor`
+- Subtracting: `Y0 = alloc_anchor − (alloc_anchor − natural_anchor)/2 + floor_margin`
+- `         = (alloc_anchor + natural_anchor)/2 + floor_margin`
+
+Same geometry as cross-paragraph stacking (§1.7), with the table replacing
+the next paragraph (the table has no cell allocation of its own — just
+inserts floor_margin past the anchor's allocation end).
+
+**Validation against §19.10 K_* table** (`_analyze_y0_intercept.py`,
+floor_margin = 0.5pt):
+
+| Variant                       | sz_pt | lp_tw | pred | obs   | err   |
+|-------------------------------|-------|-------|------|-------|-------|
+| K_baseline                    | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+| K_only_sz28                   | 14.0  | 360   | 27.58| 27.55 | −0.03 |
+| K_only_atLeast296             | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+| K_lp323                       | 10.5  | 323   | 15.38| 15.05 | −0.33 |
+| K_lp323_atLeast296            | 10.5  | 323   | 15.38| 15.05 | −0.33 |
+| K_lp323_atLeast296_sz28       | 14.0  | 323   | 25.73| 26.05 | +0.32 |
+| K_tblWauto_only               | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+
+7/7 within ±0.5pt (mean +0.05pt, range [−0.33, +0.32]). The "+0–3pt floor
+margin" claim of the prior round is REFINED to a consistent **~0.5pt
+floor margin** — the apparent variability was the legacy `lh + ~2pt`
+formula's poor fit when `cells > 1` (e.g., K_only_sz28 with cells=2: legacy
+prediction 20pt vs observation 27.55pt → +7.39pt error; refined: 27.58pt
+prediction → −0.03pt error).
+
+**Real-doc residual remains unresolved**: 2ea81a tbl#3 reference target
+has Y0 = +28.55pt for a config matching K_lp323_atLeast296_sz28 (refined
+prediction 25.73pt). The remaining +2.82pt residual on the real doc is
+likely attributable to surrounding context — tblStyle "aa" interaction,
+adjacent floating tables, or other context-specific Word effects not
+captured by the K_* axis-isolation matrix. This 2.82pt is an
+unresolved real-doc-only effect, separate from the now-explained
+K_* synthetic floor.
+
+**Atleast / line spacing rule note**: K_only_atLeast296 (line=296 atLeast
+= 14.8pt) gives Y0 identical to K_baseline (line=240 auto). The atLeast
+value is below the natural lh in grid (18 ≥ 14.8), so it has no effect.
+The formula uses raw `natural_anchor`, NOT the post-grid-snap line height
+nor the atLeast minimum.
 
 Raw data: `pipeline_data/{fe_intervening,fe_match}_measurements.json`.
 Tools: `tools/metrics/{build,measure}_fe_intervening.py`,
 `tools/metrics/{build,measure}_fe_2ea81a_match.py` /
 `tools/metrics/measure_fe_match.py`.
+Refinement analysis: `tools/metrics/_analyze_y0_intercept.py`.
