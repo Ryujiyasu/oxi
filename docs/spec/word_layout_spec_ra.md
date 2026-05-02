@@ -2695,9 +2695,56 @@ fn render_document(doc: &Document, layout: &mut Layout) {
 body portrait, mixed-size pages for technical drawings, etc.) common
 in real Word documents.
 
-**Caveats** (Round 78+ open):
-- evenPage/oddPage blank-page-insertion behavior not directly verified.
-- `<w:gutter>` (binding margin) and odd/even mirror margins not tested.
+###### Round 78 — mirrorMargins setting swaps even-page L/R margins
+
+ECMA-376 §17.6.13 — `<w:mirrorMargins/>` in settings.xml. When set,
+even-numbered pages swap left/right margins (book/binding layout).
+
+**Test design**: 2 pages, asymmetric margins (L=85, R=200).
+
+| variant | page 1 first_x | page 2 first_x | finding |
+|---|---|---|---|
+| V1 no mirror | 85 | 85 | both pages: L=85 (no swap) |
+| V2 mirror set | 85 | **200** | page 2 swapped (L=200, R=85) |
+
+Source: `pipeline_data/mirror_margins.json` (2 m).
+
+**Findings**:
+1. **mirrorMargins** swaps left/right margins on EVEN pages.
+2. Document-wide setting (in settings.xml), NOT per-section.
+3. Combined with section break, applies after each page transition
+   regardless of section.
+4. Book layout: `inside` margin = page 1's left = page 2's right
+   (binding edge), `outside` margin = page 1's right = page 2's left
+   (page edge).
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_margin_l(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    if mirror && page_num % 2 == 0 {
+        // Even page: swap L/R
+        section.margin_r
+    } else {
+        section.margin_l
+    }
+}
+
+fn effective_margin_r(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    if mirror && page_num % 2 == 0 {
+        section.margin_l
+    } else {
+        section.margin_r
+    }
+}
+```
+
+Applied at page-rendering boundary using current page number.
+
+**Caveats** (Round 79+ open):
+- evenPage/oddPage section break blank-page insertion not verified.
+- `<w:gutter>` (binding margin) interaction with mirror untested.
+- Header/footer mirror behavior (different odd/even headers) untested.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
