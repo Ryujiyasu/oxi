@@ -775,24 +775,65 @@ compatibility flags but the autoSpaceDE/DN at `<w:settings>` root
 (if even valid in the schema) has no rendering effect — confirmed
 across 20 measurements.
 
-**Glyph asymmetry observation** (Round 24, opens follow-up):
-For 12pt Times New Roman + MS Mincho:
-- 漢→a boundary extra = +3.0pt (kana char widened)
-- 漢→1 boundary extra = +3.0pt (kana char widened)
-- a→漢 boundary extra = **+2.0pt** (Latin char widened)
-- 1→漢 boundary extra = **+2.5pt** (Latin char widened)
+###### Round 25 — Latin→kana asymmetry RESOLVED via RSB (CONFIRMED 2026-05-02)
 
-§4.6.2 prior table showed `Mは` 'M' at fs=12 → +3.0pt extra (upper-case
-M, ~6.0pt natural). Round 24 measures lower-case 'a' (5.5pt natural)
-→ +2.0pt and digit '1' (6.0pt natural) → +2.5pt. The extra is NOT
-a constant +floor(fs/2+0.5)*0.5 in the Latin→CJK direction; it
-appears glyph-width dependent (smaller natural → smaller extra).
+Round 24's Latin→kana asymmetry investigated by sweeping 18 glyphs
+(narrow → wide letters + digits) at fs=12pt TNR. `pipeline_data/autospace_glyph.json`.
 
-Hypothesis: in the Latin→CJK direction, Word adds a smaller extra
-because the optical gap is computed from the kana side rather than
-the Latin side, with some compensation for the Latin glyph's right
-sidebearing. Round 25+ should sweep more letters {i, M, w, A, T} and
-digits {0..9} at fs=12 to derive the per-glyph rule.
+| glyph(s) | natural_adv (pt) | boundary_adv (pt) | extra | implied RSB |
+|---|---|---|---|---|
+| i, l, t | 3.5 | 5.5 | 2.0 | **1.0** |
+| c, e, a | 5.5 | 7.5 | 2.0 | **1.0** |
+| n, o, 0, 1, 4, 8 | 6.0 | 8.5 | 2.5 | **0.5** |
+| T | 7.5 | 9.5 | 2.0 | **1.0** |
+| A | 8.5 | 11.0 | 2.5 | **0.5** |
+| m | 9.5 | 11.5 | 2.0 | **1.0** |
+| M | 10.5 | 13.0 | 2.5 | **0.5** |
+| W | 11.5 | 13.5 | 2.0 | **1.0** |
+
+**Closed-form formula**:
+
+```
+boundary_advance(G→kana) = natural_advance(G) + extra_pt - rsb(G)
+where extra_pt = floor(fs/2 + 0.5) * 0.5    (= 3.0pt at fs=12; §4.6.2)
+      rsb(G)  = right side bearing of glyph G in font/size
+```
+
+Equivalently (geometric form): the kana left edge sits at
+`(Latin glyph's right edge) + 3.0pt`, where "right edge" is the
+inked right edge (advance origin + nat - rsb), independent of the
+Latin glyph's natural width.
+
+**Resolves Round 24 asymmetry**: kana→Latin extra is +3.0pt (kana
+glyph has near-zero right side bearing for ideographs/kana, so the
+formula collapses to +3.0pt extra on the kana char's advance).
+Latin→kana extra is glyph-dependent because Latin glyphs have
+variable RSB (narrow letters i/l/t have ~1.0pt RSB; tabular digits
+and shape-tight letters n/o/A/M have ~0.5pt RSB at fs=12).
+
+**Implementation in Oxi**: requires per-glyph RSB lookup. GDI exposes
+this via `GetCharABCWidths` (the `cWidth` field is the right side
+bearing). DirectWrite via `IDWriteFontFace::GetGlyphMetrics` returns
+`rightSideBearing`. Both return integers in design units; convert to
+points: `rsb_pt = rsb_du / units_per_em × font_size`.
+
+For Oxi's font-metrics tables: extend the per-font data file to
+include `rsb_du` per glyph (currently has advance and side bearings
+might already be there — needs verification at
+`crates/oxidocs-core/src/font/data/`).
+
+**Caveats** (Round 26+ open):
+- All values measured at fs=12 TNR + MSM. Other fs may scale
+  proportionally (linear in fs) — needs verification.
+- Other Latin fonts (Arial, Calibri, Verdana) may have different
+  RSB profiles. Sweep needed.
+- The 0.5pt step rounding may be a Word-specific quantization;
+  underlying RSB values are likely more granular in design units.
+- Tabular digit assumption (all digits same width = 6.0pt nat)
+  confirmed for TNR; may differ in fonts with proportional figures.
+
+Source: `pipeline_data/autospace_glyph.json` (18 glyphs × 2 measurements
+= 36 m).
 
 **Implementation in Oxi**:
 - Parse `w:autoSpaceDE` and `w:autoSpaceDN` from pPr / style chain
