@@ -894,6 +894,181 @@ mechanism.
   jc=center/right paragraph) is now explained: Mech 1 fired despite
   non-justify alignment because kern was on at docDefaults level.
 
+##### Mech 2 + wrap-budget intertwined design (NEW 2026-05-02 round 3)
+
+**Status**: characterized via 3 probe sweeps (3, 6, 12 yak; 22 chars
+each) at MS Mincho 12pt, jc=both, content_w sweep in 1pt steps.
+Tools: `measure_m2_wrap_budget.py`, `measure_m2_wrap_budget_chunked.py`.
+Raw data: `pipeline_data/m2_wrap_budget.json`.
+
+###### Observed regularities (P_yak12: 22 chars, 10 yak, 9 compressible):
+
+| Boundary cw | n_chars trans | natural at boundary | slack at boundary |
+|---|---|---|---|
+| 252 | 22 → 21 | 264 (22 chars) | 12 |
+| 240 | 21 → 20 | 252 (21 chars) | 12 |
+| 228 | 20 → 19 | 240 (20 chars) | 12 |
+| 205 | 19 → 17 | 228 (19 chars) | 23 |
+| 181 | 17 → 15 | 204 (17 chars) | 23 |
+| 157 | 15 → 13 | 180 (15 chars) | 23 |
+| 133 | 13 → 11 | 156 (13 chars) | 23 |
+
+**Observation 1**: Each "drop 1 char" transition occurs at slack ≈ 12pt
+= 1×fontSize. Word's wrap algorithm refuses to compress more than
+~12pt total per line — preferring to drop the boundary char and refit.
+
+**Observation 2**: At certain cw values (e.g., 205), Word drops 2 chars
+in one step (19 → 17, skipping 18). This happens when N-1 chars'
+natural width still exceeds cw, forcing Word to skip down to the next
+"natural fit" length.
+
+**Observation 3 (per-yak cap)**: At cw=206 (19 chars, slack=22), Word
+fits 19 chars with 22pt total compression across 9 yak (2.44pt avg).
+At cw=205 (slack=23), 19 chars cannot fit and Word drops. So per-yak
+multi-distribution cap ≈ 22.5pt / 9 = 2.5pt = fontSize × 5/24.
+
+| Yak count | Total cap observed | Per-yak cap |
+|---|---|---|
+| 1 (single, P_1para_Y50 from §4.7b round 1) | 4pt | **4pt = fontSize/3** |
+| 9 (multi, P_yak12) | 22pt | **~2.5pt = fontSize × 5/24** |
+
+The **single-yak cap (4pt) is HIGHER than multi-yak cap (2.5pt)**.
+Hypothesis: Word uses different distribution rules:
+- 1 yak: absorb all slack up to `fontSize/3` (single-char cap)
+- N yak: distribute slack in 0.5pt steps with per-yak cap ≈ 2.5pt
+
+###### Inferred wrap algorithm
+
+```
+fn word_wrap_one_line(chars[], content_w, fontSize):
+    # Phase 1: natural fit length (greedy max chars by natural width).
+    natural_fit_n = max N s.t. sum(natural_widths[0..N]) <= content_w
+
+    # Phase 2: try extending by 1-2 chars via Mech 2 absorption.
+    #
+    # extend_n is constrained by:
+    #   (a) total slack absorbed ≤ ~fontSize (so total compression
+    #       per line stays below 1×fontSize ≈ "drop threshold").
+    #   (b) per-yak compression in 0.5pt steps with cap:
+    #         cap = fontSize/3 if exactly 1 compressible yak on line
+    #         cap = fontSize × 5/24 (~2.5pt) if multiple yak
+    #
+    # In practice the n=natural_fit_n + 1 candidate is checked, and
+    # accepted if its slack ≤ ~fontSize.
+    extend_n = natural_fit_n
+    while extend_n < len(chars):
+        candidate_n = extend_n + 1
+        new_natural = sum(natural_widths[0..candidate_n])
+        new_slack = new_natural - content_w
+        if new_slack <= 0: extend_n = candidate_n; continue   # fits natural
+        # Mech 2 budget check
+        compressible = count_yak_in(chars[0..candidate_n], skip_pos1=True)
+        if compressible == 0: break
+        per_yak_cap = (fontSize / 3.0) if compressible == 1
+                      else (fontSize * 5 / 24)
+        total_cap = compressible * per_yak_cap
+        if new_slack > total_cap or new_slack >= fontSize:
+            break    # cannot absorb; stop extending
+        extend_n = candidate_n
+
+    # Phase 3: emit chars[0..extend_n] and apply Mech 2 distribution.
+    slack = sum(natural_widths[0..extend_n]) - content_w
+    if slack > 0 AND alignment == jc=both:
+        distribute_mech2_in_half_pt_steps(chars[0..extend_n], slack)
+    return chars[0..extend_n]
+```
+
+###### Implementation sketch for Oxi (`break_into_lines`)
+
+Approximately 50-80 LOC addition to `crates/oxidocs-core/src/layout/mod.rs`:
+
+```rust
+// At line-fit decision: after greedy natural-width pack,
+// try to extend by 1 char if Mech 2 can absorb.
+fn try_extend_with_mech2(
+    line_chars: &mut Vec<Char>,
+    next_char: &Char,
+    content_w: f32,
+    font_size: f32,
+    alignment: Alignment,
+) -> bool {
+    if alignment != Alignment::Justify { return false; }
+
+    // Compute candidate natural width
+    let cand_natural: f32 = line_chars.iter().map(|c| c.width).sum::<f32>()
+                          + next_char.width;
+    let new_slack = cand_natural - content_w;
+    if new_slack <= 0.0 { return true; }    // fits naturally
+
+    // Drop-threshold: ~1 fontSize total compression per line
+    if new_slack >= font_size { return false; }
+
+    // Count compressible yak (skip line-start position 1)
+    let compressible: Vec<usize> = line_chars.iter().enumerate()
+        .skip(1)  // skip line-start
+        .chain(std::iter::once((line_chars.len(), next_char)))
+        .filter(|(_, c)| is_yakumono_typeAB(c.ch))
+        .filter(|(_, c)| !c.was_mech1_compressed)
+        .map(|(i, _)| i)
+        .collect();
+    if compressible.is_empty() { return false; }
+
+    // Per-yak cap
+    let per_yak_cap = if compressible.len() == 1 {
+        font_size / 3.0
+    } else {
+        font_size * 5.0 / 24.0
+    };
+    let total_cap = (compressible.len() as f32) * per_yak_cap;
+    new_slack <= total_cap
+}
+
+fn distribute_mech2(
+    line_chars: &mut [Char],
+    slack: f32,
+    font_size: f32,
+) {
+    let candidates: Vec<usize> = line_chars.iter().enumerate()
+        .skip(1)  // line-start exempt
+        .filter(|(_, c)| is_yakumono_typeAB(c.ch))
+        .filter(|(_, c)| !c.was_mech1_compressed)
+        .map(|(i, _)| i)
+        .collect();
+    if candidates.is_empty() { return; }
+
+    // Distribute in 0.5pt steps; sum == slack EXACTLY.
+    let n = candidates.len();
+    let avg = slack / (n as f32);
+    let half_pt = (avg * 2.0).round() / 2.0;   // round to 0.5pt
+    let base_total = half_pt * (n as f32);
+    let residual = slack - base_total;
+    // Adjust some yak by ±0.5pt to make sum == slack
+    let n_adjust = (residual / 0.5).abs().round() as usize;
+    let direction = residual.signum() * 0.5;
+    for (k, &idx) in candidates.iter().enumerate() {
+        let mut comp = half_pt;
+        if k < n_adjust { comp += direction; }
+        line_chars[idx].width -= comp;
+    }
+}
+```
+
+###### Open questions / refinements needed
+
+1. **Per-yak cap exact value** — observed 2.5pt for 9 yak, 4pt for
+   1 yak. Linear interpolation? Stepped function? Test 2/3/4/5 yak
+   to nail down.
+2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
+   exact rule for whether to drop 1 vs drop multiple isn't fully
+   characterized. Possibly: Word tries N, then N-1, then N-2; takes
+   the first natural-fit length and goes back to it. Verify.
+3. **Mech 1 + Mech 2 simultaneous** — per §4.7b round 2, Mech 2
+   skips Mech-1-compressed yak. The wrap algorithm above must use
+   the post-Mech-1 width when computing natural and yak counts.
+4. **Per-font cap variation** — All tests at MS Mincho 12pt. 10.5pt
+   may have slightly different cap (`fontSize × 5/24` formula
+   predicts 2.1875pt for 10.5pt; needs verification).
+
 ##### The 8.0 / 7.5 / 5.5pt observation
 
 Question from Session 51 R0: "8.0/7.5/5.5pt の使い分け基準?"
