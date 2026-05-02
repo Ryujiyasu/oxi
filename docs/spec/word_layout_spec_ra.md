@@ -950,6 +950,76 @@ than the 12pt-derived 1.0pt — possibly 1.25-1.5pt at design size.
 2. `rsb_pt(fs) = rsb_du × fs / units_per_em`
 3. boundary_adv = round_to_0.5pt(natural_adv + §4.6.2_extra − rsb_pt)
 
+###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
+
+**MAJOR FINDING**: ECMA-376 §17.15.1.4 settings.xml flag
+`<w:balanceSingleByteDoubleByteWidth>` switches the Latin→kana
+boundary formula between RSB-aware (default OFF) and symmetric
+(when ON).
+
+Test probe: `漢a漢b漢c` at fs=12 TNR + MSM, varying flag presence.
+
+| variant | 漢 | a | 漢 | b | 漢 | c |
+|---|---|---|---|---|---|---|
+| V1 default | 15.0 | 7.5 | 15.0 | 8.5 | 15.0 | (no adv) |
+| V2 ON (val=1 implicit) | 15.0 | **8.5** | 15.0 | **9.0** | 15.0 | (no adv) |
+| V3 OFF (val=0) | 15.0 | 7.5 | 15.0 | 8.5 | 15.0 | (no adv) |
+
+Source: `pipeline_data/balance_byte.json` (3 m).
+
+**Interpretation**:
+
+- V1 default ≡ V3 (OFF): default behavior is OFF. Latin→kana extra
+  follows Round 25's RSB-aware formula:
+  - 'a' adv = 5.5 + 2.0pt = 7.5pt (rsb=1.0pt)
+  - 'b' adv = 6.0 + 2.5pt = 8.5pt (rsb=0.5pt)
+
+- V2 ON: Latin→kana extra **becomes symmetric +3.0pt** (= same as
+  kana→Latin direction):
+  - 'a' adv = 5.5 + **3.0pt** = 8.5pt (RSB asymmetry removed)
+  - 'b' adv = 6.0 + **3.0pt** = 9.0pt (RSB asymmetry removed)
+
+- CJK side (漢=15.0pt = 12.0 + 3.0pt) unchanged in all variants.
+
+**Updated formula dispatcher**:
+
+```rust
+fn latin_to_kana_boundary_advance(
+    glyph: char, fs: f32, balance_byte_width: bool
+) -> f32 {
+    let nat = glyph_natural_advance(glyph, fs);
+    let extra_pt = ((fs / 2.0) + 0.5).floor() * 0.5;  // §4.6.2
+    if balance_byte_width {
+        // Symmetric: use full extra, no RSB subtraction
+        nat + extra_pt
+    } else {
+        // Default: RSB-aware (Round 25)
+        let rsb = glyph_right_side_bearing(glyph, fs);
+        nat + extra_pt - rsb
+    }
+}
+```
+
+**Implications**:
+
+- Round 25's RSB formula (Latin→kana = nat + extra - rsb) is
+  CONDITIONAL on `balanceSingleByteDoubleByteWidth = false`.
+- When the flag is present in settings.xml (modern Word default
+  for new Japanese docs varies), boundary becomes symmetric.
+- Documents with the flag set will have larger Latin→kana
+  boundaries than predicted by pure RSB formula.
+
+**For Oxi**:
+- Parse `<w:balanceSingleByteDoubleByteWidth>` from settings.xml
+- Default to OFF if not present
+- Dispatch boundary formula based on flag
+
+**Caveats** (Round 43+ open):
+- Only TNR + MSM at fs=12 tested. Other fonts/sizes assumed to
+  follow same pattern (untested).
+- Interaction with `useFELayout`, `compatibilityMode` and other
+  settings.xml flags untested.
+
 ###### Round 27 — cross-font RSB validation (CONFIRMED 2026-05-02)
 
 Tested Round 25 RSB-based formula on Arial and Calibri at fs=12pt:
