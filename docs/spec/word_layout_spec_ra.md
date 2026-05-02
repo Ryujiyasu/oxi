@@ -1165,24 +1165,99 @@ So:
   `tools/metrics/measure_m2_position_sweep.py`
 - Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
 
-#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02)
+#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02, REFINED 2026-05-02 round 2)
 
-**Status**: characterized. Mech 3 = same algorithm as Mech 2 but fires
-under `jc=left` as well as `jc=both`. Confirmed by per-line per-char
-COM measurement of `7f272a2dfd3b_index-21.docx` paragraphs 11/13/16/22/
-25/27-30/34 + 5 controlled clone-doc minimal repros.
+**Status**: trigger fully characterized. Mech 3 = same algorithm as
+Mech 2 but fires under `jc=left` as well as `jc=both`. Confirmed by
+per-line per-char COM measurement + 25-variant trigger bisect.
 
-##### Trigger conditions
+##### Trigger conditions (FINAL)
 
 ALL must hold:
-1. `<w:kern>` in `docDefaults.rPrDefault.rPr` (Mech 1 / 2 / 3 共通 gate)
-2. **Real-doc supporting files** (styles.xml + settings.xml + theme1.xml
-   + numbering.xml of a Word-generated docx). Synthesized minimal OOXML
-   does NOT trigger Mech 3 even with kern set — the trigger requires
-   some component in the supporting files (compat settings, theme,
-   rsids — exact discriminator unknown, see Session 51 notes).
-3. Line natural width > content_w (overflow > 0).
-4. ≥1 compressible yakumono at line position > 1.
+1. **`<w:characterSpacingControl w:val="V"/>`** in `word/settings.xml`
+   with **`V ∈ {"compressPunctuation", "compressPunctuationAndJapaneseKana"}`**.
+   `V = "doNotCompress"` (= ECMA-376 default) → Mech 3 disabled.
+   Element absent → Mech 3 disabled.
+2. Line natural width > content_w (overflow > 0).
+3. ≥1 compressible yakumono at line position > 1.
+
+**`<w:kern>` is NOT required for Mech 3** (proven independent of Mech 1).
+
+##### Trigger bisect — definitive evidence
+
+`tools/metrics/bisect_mech3_trigger.py` (15 variants) +
+`tools/metrics/bisect_mech3_csc_values.py` (10 variants).
+
+Round 1 (file/element bisect):
+| Removed/changed | Mech 3 fires? |
+|---|---|
+| (baseline 7f272a clone, full settings.xml) | ✓ FIRES |
+| `<w:characterSpacingControl/>` removed | **✗ NOT** ← SOLE BLOCKER |
+| settings.xml replaced with bare-minimum stub | ✗ NOT |
+| `<w:useFELayout/>` removed | ✓ |
+| `<w:balanceSingleByteDoubleByteWidth/>` removed | ✓ |
+| `<w:adjustLineHeightInTable/>` removed | ✓ |
+| compatibilityMode 14 → 15 | ✓ |
+| entire `<w:compat>` block removed | ✓ |
+| `<w:kern>` removed from docDefaults | ✓ |
+| `<w:themeFontLang>` removed | ✓ |
+| `theme/theme1.xml` removed | (Word reports corrupted; inconclusive) |
+| `fontTable.xml` removed | ✓ |
+
+Only `characterSpacingControl` removal disables Mech 3.
+
+Round 2 (cSC value × kern matrix, 10 variants):
+| cSC value | kern | jc | Mech 2/3 fires? |
+|---|---|---|---|
+| compressPunctuation | yes | left | ✓ |
+| compressPunctuation | no | left | ✓ ← kern not needed |
+| compressPunctuation | yes | both | ✓ |
+| **doNotCompress** | yes | left | **✗** |
+| **doNotCompress** | no | left | **✗** |
+| **doNotCompress** | yes | both | **✗** |
+| compressPunctuationAndJapaneseKana | yes | left | ✓ ← equivalent to compressPunctuation |
+| (element absent) | yes | left | ✗ ← default = doNotCompress |
+
+##### Why Session 51 minimal repros never fired
+
+Session 51 R0 noted that synthesized minimal OOXML never triggered
+Mech 3 even with kern present, while clone-real-doc DID trigger.
+Original interpretation: "real-doc supporting files contain unknown
+trigger element". Actual cause (this round): synthesized minimal
+OOXML lacks `word/settings.xml` entirely, so cSC defaults to
+`doNotCompress` → no Mech 3. The "supporting files" are trigger only
+because the real doc's settings.xml contains
+`<w:characterSpacingControl w:val="compressPunctuation"/>`.
+
+##### ECMA-376 reference
+
+ECMA-376 §17.15.1.10 `characterSpacingControl` defines this element
+as a document-level setting controlling yakumono compression at
+paragraph layout time. Valid values per `ST_CharacterSpacing` enum:
+- **doNotCompress** (default — no compression)
+- **compressPunctuation** (compress yakumono adjacent to other yakumono
+  or to extend lines, applied only at justify per spec)
+- **compressPunctuationAndJapaneseKana** (additionally compresses Japanese
+  kana characters)
+
+Word's implementation extends "applied only at justify" to also fire
+under `jc=left` — this is undocumented behavior treated as Mech 3 here.
+
+##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
+
+```
+fn mech3_compress(line, content_w, fontSize):
+    natural = sum(natural_widths_after_mech1)
+    slack = natural - content_w
+    if slack <= 0: return None
+    candidates = [c for c in line[1:] if c in TypeA∪TypeB
+                                       and not c.was_mech1_compressed]
+    return distribute_in_half_pt_steps(candidates, slack)
+            // total reduction == slack EXACTLY
+```
+
+The algorithm is the **same as Mech 2**: distribute slack across
+uncompressed yakumono in 0.5pt steps, sum equals slack.
 
 ##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
 
@@ -1250,18 +1325,37 @@ size relative to candidate count.
 | (b) grid-snap driven | REFUTED | Compression amounts {1.0, 1.5, 2.5pt} are NOT multiples of `linePitch=18pt` or any character grid pitch |
 | (c) per-yak = font_size × const | REFUTED | Per-yak ratios vary (0.86, 0.90, 0.95, 0.76) line-by-line; no single constant fits |
 
-##### Implication for Oxi
+##### Implication for Oxi (REFINED — concrete trigger now known)
 
 The Mech 2 implementation sketch in §4.7b is reusable for Mech 3 with
-**ONE change**: relax the alignment gate from `jc=both` to
-`jc ∈ {both, left}` when kern is on AND the doc has real-doc supporting
-files (proxied as: any of `useFELayout` / specific compat settings /
-theme1 present — exact discriminator TBD, see Session 51).
+**a single, well-defined gate change**:
 
-Conservative implementation: extend Mech 2 to fire under jc=left when
-`docDefaults.rPr.kern` is present. Real-doc-supporting-files
-requirement may fall out automatically since synthesized minimal
-OOXML used by R32 sentinel tests will not have all the components.
+```rust
+// Document-level setting from word/settings.xml
+fn doc_compresses_punctuation(settings: &Settings) -> bool {
+    matches!(
+        settings.character_spacing_control.as_deref(),
+        Some("compressPunctuation") | Some("compressPunctuationAndJapaneseKana")
+    )
+}
+
+// At line layout time:
+fn should_apply_mech_2_or_3(
+    alignment: Alignment,
+    doc_compresses_punct: bool,
+) -> bool {
+    if !doc_compresses_punct { return false; }
+    matches!(alignment, Alignment::Justify | Alignment::Left)
+    // jc=center / jc=right: not yet tested here; assume false until verified
+}
+```
+
+The two gates of yakumono compression are **independent**:
+- **Mech 1** gate = `<w:kern>` in `docDefaults.rPrDefault.rPr`
+- **Mech 2/3** gate = `<w:characterSpacingControl>` value in `word/settings.xml`
+
+Either can fire without the other; both can fire on the same line
+(Mech 1 first, Mech 3 on residuals — see §4.7b round 2).
 
 ##### Source data
 
