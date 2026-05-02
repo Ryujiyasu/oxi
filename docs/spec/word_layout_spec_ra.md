@@ -1698,6 +1698,30 @@ fn mech2_distribute_proportional(
 
 Source: `pipeline_data/mixed_cjk_sizes.json` (23 measurements).
 
+###### Cross-validation discrepancy with 7f272a P13 (TBD 2026-05-02)
+
+§4.7b round 6/14 measured cap = floor(sz_val/2) × 0.5 across 24-char
+probes. Cross-checking against 7f272a real-doc P13 L2 reveals an
+**unexplained discrepancy**:
+
+- P13 L2: 45 chars × MS Mincho 10.5pt, slack ≈ 7.5pt
+- Yak (3): `（`, `）`, `、` (none Mech 1 trigger — all between CJK)
+- Each yak observed compressed by 2.5pt → **total comp = 7.5pt**
+- Formula predicts cap = floor(21/2)×0.5 = **5.0pt**
+- 24-char probes (Round 6) confirm 5.0pt cap; drop at slack=6.2
+
+The **2.5pt over-cap** observation in P13 L2 contradicts the formula.
+Possible explanations to investigate:
+1. cap depends on line length (24-char vs 45-char different regimes)
+2. cap depends on doc context (compat=14 vs other)
+3. fs=10.5pt has a context-dependent factor (e.g., when surrounded
+   by mostly-CJK content the cap relaxes)
+4. P13's specific text has Mech 1 trigger I missed
+
+This is flagged as **open** for follow-up investigation. The Round 6/14
+formula remains the verified rule for 24-char synthetic probes; real-
+doc behavior may need an additional factor.
+
 ###### Round 16 — Cap source disambiguation + uniform-gap distribution (NEW 2026-05-02)
 
 `measure_cap_disambiguation.py`: 26 measurements with yak fs deliberately
