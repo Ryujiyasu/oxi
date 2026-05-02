@@ -2225,11 +2225,85 @@ fn footer_y(page_height, footer_distance) -> f32:
 
 ## 9. Footnotes (footnotes)
 
-### 9.1 Footnote Default Style
+### 9.1 Footnote Default Style (REVISED 2026-05-02 closed-form)
 
+**Earlier "LineSpacing: 12pt (Single)" claim is RETRACTED.** Word's
+footnote area renderer applies a **HARDCODED 17.5pt minimum line-height
+floor** that overrides paragraph-level lineSpacingRule in most cases.
+
+```
+fn footnote_lh(font, size) -> f32:
+    natural = lm0_natural_lh(font, size)
+    candidate = if is_cjk_83_64_family(font):    # MS Mincho/Gothic UPM=256
+        max(natural, size + 5.5)
+    else:
+        natural    # + small Latin extra at intermediate sizes (TBD)
+    return max(17.5pt, snap_half_pt(candidate))
+```
+
+**For CJK 83/64 family (MS Mincho/Gothic, UPM=256)**:
+
+| size | natural_lh | size+5.5 | predicted | measured |
+|------|------------|----------|-----------|----------|
+| 9pt  | 11.67 | 14.5 | floor 17.5 | 17.5 ✓ |
+| 10.5pt | 13.62 | 16.0 | floor 17.5 | 17.5 ✓ |
+| 11pt | 14.27 | 16.5 | floor 17.5 | 17.5 ✓ |
+| 12pt | 15.56 | 17.5 | size+5.5=floor=17.5 | 17.5 ✓ |
+| 12.5pt | 16.21 | 18.0 | size+5.5 = 18.0 | 18.0 ✓ |
+| 14pt | 18.16 | 19.5 | size+5.5 = 19.5 | 19.5 ✓ |
+| 18pt | 23.34 | 23.5 | size+5.5 = 23.5 | 23.5 ✓ |
+| 20pt | 25.94 | 25.5 | natural>boost → 25.94 | 26.0 ✓ |
+| 24pt | 31.13 | 29.5 | natural>boost → 31.13 | 31.0 ✓ |
+
+Three regimes:
+- size ≤ 11.5pt: 17.5pt floor wins (natural and size+5.5 both below)
+- 12pt ≤ size ≤ 19pt: `lh = size + 5.5pt` (size+5.5 dominates)
+- size ≥ 20pt: `lh = natural_lh` ≈ 1.297 × size (natural dominates)
+
+**For Latin (Calibri/TNR/etc)**: natural_lh dominates above floor, with a
+small descending extra at intermediate sizes:
+- Calibri 10/11/12pt: floor 17.5pt
+- Calibri 14pt: 18.5pt (= natural 17.25 + ~1.25pt extra)
+- Calibri 18pt: 22.0pt (= natural exactly)
+
+Tentative Latin extra formula `5.625 − 0.3125 × size` (close to MS
+Mincho's `5.54 − 0.30 × size` form), but only 2 data points — needs
+more samples (Calibri 13/15/16pt) for confirmation.
+
+**For large-glyph CJK (Yu Mincho/Gothic, Meiryo, HG-series)**: natural_lh
+≈ 1.6-1.95 × size always exceeds 17.5pt floor. Formula reduces to natural.
+
+**The 17.5pt floor is HARDCODED in Word's footnote renderer**, NOT
+configurable via `styles.xml`. 8-variant sweep shows even an explicit
+FootnoteText style with `<w:spacing line="240" lineRule="auto"/>` (= "Single")
+still produces 17.5pt. Only `lineRule="exact"` always wins, and
+`lineRule="atLeast"` wins only when `line/20 > 17.5pt`:
+
+| Variant | FootnoteText spacing | Measured lh |
+|---------|---------------------|-------------|
+| no styles.xml | (Word defaults) | **17.5pt** |
+| line=240 auto | "Single" (1× natural) | **17.5pt** (auto IGNORED) |
+| line=200 auto | <240 ratio | 15.0pt (sub-default) |
+| line=200 exact | exact 10pt | **10.0pt** (exact wins, overrides floor) |
+| empty pPr | no spacing element | **17.5pt** |
+| line=400 atLeast (20pt) | floor + 2.5pt | **20.0pt** (atLeast > floor wins) |
+| line=350 atLeast (17.5pt) | = floor | **17.5pt** |
+| styles.xml present, no pStyle ref | (Word defaults) | **17.5pt** |
+
+The 17.5pt = 350 twips value is likely a Word-internal layout constant
+from the original Calibri 10pt era footnote default (natural_lh ~12pt
++ ~5.5pt visible separation = 17.5pt allocation).
+
+**Source:**
+- `tools/metrics/measure_footnote_lh_sweep.py` (Phase 1-3, 30 records)
+- `tools/metrics/measure_footnote_floor_origin.py` (8-variant style sweep)
+- `tools/metrics/output/footnote_lh_sweep_phase3.json` (closed-form data)
+- `tools/metrics/output/footnote_floor_origin.json` (floor origin)
+
+**Other footnote properties** (unchanged from earlier):
 - Font: 10.5pt (document default)
-- LineSpacing: 12pt (Single)
 - SpaceBefore/After: 0pt
+- See §9.2 for footnote area Y position formula.
 
 ### 9.2 Footnote Position (REFINED 2026-05-02, `ra2_footnote_separator_formula.py`)
 
