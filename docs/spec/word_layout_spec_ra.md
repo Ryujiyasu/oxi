@@ -3401,6 +3401,43 @@ Goal: SSIM=1.0000 for all bands.
 - Integrated results from Ra (automated specification analysis engine) + manual measurements
 - GDI vs GDI SSIM verification: SSIM=1.0000 (pixel-perfect match) achieved in 0-6% band (2026-03-30)
 
+### Measurement Caveats (NEW 2026-05-02)
+
+**COM `Information(5)` is logical, not rendered, for some contexts.**
+
+For paragraphs inside `txbxContent` (TextBox or Shape text content), Word's
+COM `Range.Information(5)` (`wdHorizontalPositionRelativeToPage`) returns
+the **logical** x position (= shape_left + lIns + 0), NOT the actual
+rendered glyph x. This caused a multi-session investigation thread to
+incorrectly conclude "Word ignores `<w:ind>` for textbox paragraphs" when
+in fact Word renders the indent visually but COM does not report it.
+
+Symptom: 15+ minimal repro variants with different `<w:ind w:left>` values
+all returned the same `Information(5)` x. Pixel-level measurement of the
+rendered PNG shows the indent is applied (e.g., 1ec1 □3 ・ glyph at
++29.3pt visual offset matches `<w:ind w:left="630"/>` ≈ 31.5pt).
+
+Origin: commit 60faf5d (2026-05-02), which retracted the earlier "Word
+ignores w:ind in textbox" claim from 5b8d07c / 21cddf5.
+
+**Implication for measurement methodology**: when investigating textbox
+content positioning, COM `Information(5)` is unreliable — use PNG-pixel
+measurement of the rendered output. Alternative: parse the
+`docPositionH/docPositionV` of glyph runs from the Word doc's drawing
+info if available.
+
+**Heuristic**: if 15+ minimal repro variants all yield the same COM
+result for what should be a varied input, suspect **instrument fault**
+(COM doesn't expose the variable) before declaring a spec rule. This
+applies to any context where COM might return a normalized/logical value
+rather than the rendered geometry.
+
+**COM `Information(6)` line-box vs glyph top** (existing caveat, see
+crates/oxidocs-core CLAUDE.md): `Information(6)` returns the line-box
+top, not the glyph top. DML |dy| comparisons against this value cannot
+validate `text_y_offset`; use Word EMF vs Oxi GDI pixel diff for
+ground-truth Y position validation.
+
 ---
 
 ## 19. Floating Tables (`<w:tblpPr>`) — DERIVED 2026-04-25 Session 11
