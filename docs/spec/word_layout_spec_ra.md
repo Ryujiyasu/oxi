@@ -2854,11 +2854,43 @@ Source: `pipeline_data/section_break_evenodd.json` (3 m).
   - `nextColumn`: next column in multi-col layout.
 - For PNG/PDF rendering, blank page insertion needed for evenPage/oddPage.
 
-**Caveats** (Round 82+ open):
-- Visible rendering verification needs PNG/PDF comparison.
-- Header/footer mirror behavior (different odd/even headers) untested.
-- gutterAtTop combined with mirror — likely no swap effect since
-  binding is top-only.
+###### Round 82 — Header content accessible via Sections.Headers API
+
+ECMA-376 §17.10 — header/footer in separate XML parts referenced
+from sectPr via `<w:headerReference>` and `<w:footerReference>`.
+
+| variant | body n_chars | Sections.Headers Range |
+|---|---|---|
+| V1 no header | 8 (BodyText) | "\r\r\r" (empty default/even/odd) |
+| V2 with header | 8 (BodyText) | **"MyHeader\r\r\r"** |
+
+Source: `pipeline_data/header_footer.json` (2 m).
+
+**Findings**:
+1. **`d.Range().Characters`** enumerates ONLY body content; headers
+   not included.
+2. **`Sections[i].Headers[j].Range.Text`** API retrieves header text
+   for each section. Three header types per section: default, odd, even.
+3. **Body position unchanged** by header presence (V1 ≡ V2 body):
+   body starts at `pgMar.top` (= 56.5pt with 1134tw margin), header
+   is rendered separately within `pgMar.header` zone.
+4. Headers stored in separate XML parts (`word/header1.xml`,
+   `word/header2.xml`, etc.) referenced from sectPr.
+
+**Implementation in Oxi**:
+- Parse `<w:headerReference>` / `<w:footerReference>` from sectPr.
+- Resolve relationship ID to header XML part path.
+- Render header content within `pgMar.top - pgMar.header` zone (above body).
+- Footer rendered within `pgMar.bottom - pgMar.footer` zone (below body).
+- Header/footer may have its own paragraphs, runs, fields (PAGE field
+  for page numbers — Round 59).
+
+**Caveats** (Round 83+ open):
+- Different headers for odd/even pages (`w:headerReference w:type="even"`)
+  in mirror layouts untested.
+- First-page header (`w:headerReference w:type="first"`) untested.
+- Header text overlap with body (when header content too large) untested.
+- Visible rendering verification (PDF/PNG) not done.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
