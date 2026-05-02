@@ -2786,10 +2786,45 @@ layout: page 1 has binding-side margin = margin_l + gutter, page 2
 has binding-side margin = margin_r + gutter (mirror swaps L/R, then
 gutter applies to the new binding side).
 
-**Caveats** (Round 80+ open):
-- `<w:gutterAtTop/>` setting (gutter on top instead of left) untested.
+###### Round 80 — gutterAtTop puts gutter on top instead of side
+
+ECMA-376 §17.6.10 — `<w:gutterAtTop/>` in settings.xml. When set,
+gutter applies to top of page instead of left/right.
+
+| variant | first_x | first_y | analysis |
+|---|---|---|---|
+| V1 gutter, no gutterAtTop | **121** (= 85+36) | 56.5 | gutter on left |
+| V2 gutterAtTop set | 85 | **92.5** (= 56.5+36) | gutter on top |
+
+Source: `pipeline_data/gutter_at_top.json` (2 m).
+
+**Findings**:
+1. **gutterAtTop**: gutter applied to TOP edge (y shift), NOT to side.
+2. V1: x=121 (= margin_l + gutter), y=56.5 (default top margin).
+3. V2: x=85 (no left shift), y=92.5 (= margin_t + gutter).
+4. Use case: top-binding orientation (notepad-style, calendar pads).
+
+**Implementation in Oxi**:
+```rust
+fn effective_top_margin(section: &Section, gutter_at_top: bool) -> f32 {
+    section.margin_t + if gutter_at_top { section.gutter } else { 0.0 }
+}
+
+fn effective_left_margin(...) -> f32 {
+    let gutter_left = if !gutter_at_top { /* use Round 79 logic */ } else { 0.0 };
+    section.margin_l + gutter_left
+}
+```
+
+When gutterAtTop is set, gutter applies ONLY to top; left/right are
+unaffected (no mirror swap of gutter side either, since binding is
+on top edge).
+
+**Caveats** (Round 81+ open):
 - evenPage/oddPage section break blank-page insertion not verified.
 - Header/footer mirror behavior (different odd/even headers) untested.
+- gutterAtTop combined with mirror — likely no swap effect since
+  binding is top-only.
 
 ### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
 
