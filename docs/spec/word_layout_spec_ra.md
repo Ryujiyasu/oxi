@@ -2270,6 +2270,51 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.Z wordWrap — Latin no-op in modern Word, CJK always breaks (Round 58, 2026-05-02)
+
+ECMA-376 §17.3.1.40 — `<w:wordWrap>` paragraph property:
+- val=true: break mid-word when Latin word exceeds line width
+- val=false: move whole Latin word to next line
+
+**Test design**: 16-char Latin word + 20-char CJK at cw=60pt (very
+narrow, forces wrap). Vary wordWrap flag.
+
+| variant | content | wordWrap | n_lines | line 1 |
+|---|---|---|---|---|
+| V1 default | Latin word | — | 3 | ABCDEFG |
+| V2 val=0 (OFF) | Latin word | OFF | 3 | ABCDEFG (= V1) |
+| V3 val=1 (ON) | Latin word | ON | 3 | ABCDEFG (= V1) |
+| V4 default | 漢×20 | — | 4 | 5 漢 |
+| V5 val=0 (OFF) | 漢×20 | OFF | 4 | 5 漢 (= V4) |
+
+Source: `pipeline_data/word_wrap.json` (5 m).
+
+**Findings**:
+
+1. **Latin behavior**: All 3 wordWrap variants identical. The "move
+   whole word to next line" mode (val=0) does NOT engage in modern
+   Word (compat=15). All Latin words break mid-word regardless of flag.
+   Possibly compat-mode dependent or deprecated.
+
+2. **CJK behavior**: Always breaks at character boundary regardless
+   of wordWrap value (V4 ≡ V5). This confirms the memo's claim that
+   wordWrap should NOT gate CJK breaking.
+
+**Implementation in Oxi**:
+- For modern docs (compat=15 default): wordWrap is effectively no-op;
+  break Latin words at line edge unconditionally if they don't fit.
+- Memo "wordWrap CJK gating bug" at `crates/oxidocs-core/src/layout/
+  mod.rs:4581` correctly identifies the issue: Oxi's `else if
+  kinsoku::is_cjk(ch) && para_style.word_wrap` gates CJK breaking on
+  the flag, which is wrong. Fix: remove the `&& para_style.word_wrap`
+  condition (24 baseline docs affected, 757 instances per memo).
+
+**Caveats** (Round 59+ open):
+- Compat-mode 14 or earlier may have different wordWrap behavior
+  (move-whole-word mode). Untested.
+- Mixed Latin+CJK wraps (e.g., "ABCDEF漢漢漢漢") not tested for
+  interaction.
+
 ### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
 
 ECMA-376 §17.3.1.7 — paragraph property `<w:contextualSpacing>`
