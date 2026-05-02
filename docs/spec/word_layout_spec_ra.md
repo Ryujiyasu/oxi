@@ -2365,15 +2365,48 @@ additional modifier to Mech 2.
 The §4.7b cap dispatcher applies unchanged — no cell-specific branch
 required.
 
-**Caveats** (Round 29+ open):
-- Default cellMar=4.95pt only tested. Other cellMar values (custom
-  paddings, asymmetric L/R) not tested.
+###### Round 29 — cellMar variation × Mech 2 (CONFIRMED 2026-05-02)
+
+Validates Round 28 holds with non-default cellMar. Test cell sized so
+`effective_inner_width = tcW - L_cellMar - R_cellMar` is constant
+across variants.
+
+| slack | cellMar L/R | cell_w | first_x | last_x | n | m2_comp |
+|---|---|---|---|---|---|---|
+| 3.0 | 0pt / 0pt | 285pt | 85pt | 358pt | 24 | +3.0pt |
+| 3.0 | 4.95pt / 4.95pt | 294.9pt | 90pt | 363pt | 24 | +3.0pt |
+| 3.0 | 10pt / 10pt | 305pt | 95pt | 368pt | 24 | +3.0pt |
+| 3.0 | 2pt / 10pt (asym) | 297pt | 87pt | 360pt | 24 | +3.0pt |
+| 6.0 | all 4 variants | varies | varies | varies | 24 | +6.0pt (cap) |
+| 8.0 | all 4 variants | varies | varies | varies | 23 | wrap |
+
+**Confirmation across all cellMar variants** (zero, default, 10pt
+symmetric, 2/10 asymmetric):
+- Inner content width = `tcW - L_cellMar - R_cellMar` (asymmetric included)
+- `first_x = page_margin + left_cellMar` (left padding correctly applied)
+- Mech 2 cap (= fs/2 = 6pt at fs=12) cellMar-INDEPENDENT
+- Wrap point at slack > cap cellMar-INDEPENDENT
+- m2_comp identical across variants at same slack
+
+**§13.1 effective width formula validated**:
+```rust
+fn cell_inner_content_width_pt(cell: &Cell) -> f32 {
+    cell.tcW_pt - cell.cellMar_left_pt - cell.cellMar_right_pt
+    // border has no effect on text x (§13.3)
+}
+```
+
+This is the line-width input to §4.7b's Mech 2 cap dispatcher;
+no cell-specific modifier needed.
+
+**Caveats** (Round 30+ open):
 - Tested at fs=12 MS Mincho only. Other fs/font may need verification
   but the body↔cell equivalence is structural; expected to hold.
 - Border presence not tested — §13.3 confirmed border has no effect
   on text x position, so likely no Mech 2 effect either.
 
-Source: `pipeline_data/mech2_cell.json` (12 m, 6 slacks × {body, cell}).
+Source: `pipeline_data/mech2_cell.json` (12 m, Round 28),
+`pipeline_data/mech2_cellmar.json` (12 m, Round 29).
 
 ###### Final 3-way universality (Round 14)
 
