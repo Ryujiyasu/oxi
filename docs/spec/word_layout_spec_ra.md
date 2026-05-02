@@ -325,7 +325,6 @@ fn paragraph_gap(prev_para, next_para) -> f32:
 **COM measurement confirmed:**
 - sa=10, sb=24 -> spacing=24pt (max) ✓
 - sa=24, sb=10 -> spacing=24pt (max) ✓
-- sa=10, sb=10 -> spacing=9.75pt <- grid snap effect
 - sa=15, sb=15 -> spacing=15pt ✓
 - sa=0, sb=24 -> spacing=24pt ✓
 
@@ -333,8 +332,43 @@ fn paragraph_gap(prev_para, next_para) -> f32:
 gap = line_height + sa (exact match, twips/20 added directly)
 - sa=0 -> gap=13.5, sa=60tw(3pt) -> 16.5, sa=120tw(6pt) -> 19.5, sa=240tw(12pt) -> 25.5
 
-**Note:** grid snap may also be applied to spacing.
-sa=sb=10pt -> 10pt -> grid snap -> 9.75pt (= 13px * 0.75)
+**Grid mode: sa added DIRECTLY (NOT grid-snapped)** (REFUTED earlier "9.75pt"
+claim, 2026-05-02, `measure_grid_paragraph_spacing.py`):
+
+```
+fn paragraph_gap_grid(prev_para, next_para, line_height) -> f32:
+    sa = prev_para.space_after_pt
+    sb = next_para.space_before_pt
+    spacing = max(sa, sb)            // collapse rule, unchanged
+    return line_height + spacing      // sa added DIRECTLY, NO grid snap
+```
+
+The earlier claim "sa=sb=10pt → 10pt → grid snap → 9.75pt" was wrong.
+Empirical sweep (48 records, MS Mincho 10.5pt + Calibri 11pt × pitch ∈ {18,
+24}pt × sa ∈ {0, 4, 5, 6, 7.5, 10, 10.5, 12, 15, 18, 20, 24}pt) shows
+**all 48 cases match `gap = line_height + sa` with 0.0pt error**.
+Sub-integer sa values (5, 7.5, 10, 10.5pt) included — none show pixel-snap
+behavior:
+
+| sa (pt) | pitch=18 gap | pitch=24 gap | predicted (pitch+sa) |
+|---------|--------------|--------------|----------------------|
+| 0       | 18.0         | 24.0         | 18 / 24  ✓ |
+| 4       | 22.0         | 28.0         | 22 / 28  ✓ |
+| 5       | 23.0         | 29.0         | 23 / 29  ✓ |
+| 7.5     | 25.5         | 31.5         | 25.5 / 31.5  ✓ |
+| **10**  | **28.0**     | **34.0**     | **28 / 34** ✓ (earlier "27.75" REFUTED) |
+| 10.5    | 28.5         | 34.5         | 28.5 / 34.5  ✓ |
+| 18      | 36.0         | 42.0         | 36 / 42  ✓ |
+
+**Implication: paragraph DOES NOT re-align to grid when sa > 0.** Each
+subsequent paragraph's first line falls at `line_h + sa` below the
+previous, NOT snapped to the next grid cell. Document body Y positions
+are NOT all on the grid — only the first paragraph's first line is
+(per §3.3 LM2 first-paragraph centering). The earlier "9.75pt" example
+was likely from a pre-2013 Word version or misobservation.
+
+**Source:** `tools/metrics/measure_grid_paragraph_spacing.py` +
+`tools/metrics/output/grid_paragraph_spacing.json`.
 
 ### 2.2 spaceBefore Suppression at Page Top
 
