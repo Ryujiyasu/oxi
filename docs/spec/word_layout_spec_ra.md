@@ -950,6 +950,65 @@ than the 12pt-derived 1.0pt — possibly 1.25-1.5pt at design size.
 2. `rsb_pt(fs) = rsb_du × fs / units_per_em`
 3. boundary_adv = round_to_0.5pt(natural_adv + §4.6.2_extra − rsb_pt)
 
+###### Round 50 — autoSpaceDE/DN does NOT fire on fullwidth Latin (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.4/.5 — autoSpaceDE/DN trigger refined.
+
+**Test design**: 漢 + Latin chars at fs=12 TNR + MSM with various
+halfwidth vs fullwidth variants.
+
+| variant | probe | 漢 advance | boundary fires? |
+|---|---|---|---|
+| V1 halfwidth `a` (U+0061) | 漢a | **15.0** | ✓ (= 12 + 3.0pt extra) |
+| V2 fullwidth `Ａ` (U+FF21) | 漢Ａ | **12.0** | ✗ NO |
+| V3 fullwidth `１` (U+FF11) | 漢１ | **12.0** | ✗ NO |
+| V4 halfwidth uppercase `A` | 漢A | 15.0 | ✓ |
+| V5 fullwidth → kana | Ａ漢 | Ａ=12.0 | ✗ NO |
+
+Source: `pipeline_data/fullwidth_latin.json` (5 m).
+
+**Findings**:
+
+1. **autoSpaceDE/DN fires ONLY on HALFWIDTH Latin**:
+   - halfwidth (a-z, A-Z, 0-9, U+0030-0039, U+0041-005A, U+0061-007A): ✓ fires
+   - fullwidth (Ａ-Ｚ, ａ-ｚ, ０-９, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A): ✗ does NOT fire
+
+2. **Reason**: fullwidth Latin chars are already same-width as CJK
+   (12pt at fs=12pt MSM). No boundary spacing needed since visual
+   alignment already balanced.
+
+3. **Trigger condition refinement** (updates §4.6.2 Round 22 rule):
+   - autoSpaceDE: kana ↔ HALFWIDTH letter (a-z, A-Z) — fires
+   - autoSpaceDN: kana ↔ HALFWIDTH digit (0-9) — fires
+   - kana ↔ FULLWIDTH Latin (any case): does NOT fire
+
+**Implementation in Oxi**:
+
+```rust
+fn is_autospace_de_trigger_char(ch: char) -> bool {
+    // Halfwidth ASCII letters + digits ONLY
+    matches!(ch, 'a'..='z' | 'A'..='Z' | '0'..='9')
+}
+
+fn is_fullwidth_latin(ch: char) -> bool {
+    matches!(ch as u32,
+        0xFF10..=0xFF19  // Fullwidth digits ０-９
+      | 0xFF21..=0xFF3A  // Fullwidth uppercase Ａ-Ｚ
+      | 0xFF41..=0xFF5A) // Fullwidth lowercase ａ-ｚ
+}
+```
+
+The current `is_ascii_alphanumeric()` check at `layout/mod.rs:4727`
+correctly excludes fullwidth chars (since `is_ascii_*` only matches
+U+0000-007F range). This finding confirms the existing logic is
+correct — fullwidth chars don't satisfy `is_ascii_alphanumeric()` so
+they correctly skip the boundary path.
+
+**Caveats** (Round 51+ open):
+- Halfwidth katakana (ｱ-ｿ U+FF66-FF9F) untested — likely treated as
+  Latin halfwidth (boundary may or may not fire).
+- Fullwidth punctuation (！？　) may behave differently.
+
 ###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
 
 **MAJOR FINDING**: ECMA-376 §17.15.1.4 settings.xml flag
