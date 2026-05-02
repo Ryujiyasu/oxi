@@ -1004,10 +1004,67 @@ U+0000-007F range). This finding confirms the existing logic is
 correct — fullwidth chars don't satisfy `is_ascii_alphanumeric()` so
 they correctly skip the boundary path.
 
-**Caveats** (Round 51+ open):
-- Halfwidth katakana (ｱ-ｿ U+FF66-FF9F) untested — likely treated as
-  Latin halfwidth (boundary may or may not fire).
-- Fullwidth punctuation (！？　) may behave differently.
+###### Round 51 — halfwidth katakana does NOT trigger autoSpaceDE (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.4/.5 trigger refined further. Round 50 found
+fullwidth Latin doesn't fire; Round 51 closes halfwidth katakana case.
+
+**Test design**: 漢 + various katakana variants at fs=12 MS Mincho.
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 漢 + ア (fullwidth U+30A2) | 漢 | 12.0 | no boundary (CJK adjacent) |
+| V2 漢 + ｱ (halfwidth U+FF71) | 漢 | **12.0** | **no boundary!** |
+| V3 ア + 漢 | ア | 12.0 | no boundary |
+| V4 ｱ + 漢 | ｱ | **6.0** | halfwidth ｱ natural = fs/2 |
+| V5 漢漢 (baseline) | 漢 | 12.0 | reference |
+
+Source: `pipeline_data/halfwidth_katakana.json` (5 m).
+
+**Findings**:
+
+1. **Halfwidth katakana** (ｱ-ｿ U+FF66-FF9F) has **natural advance =
+   fs/2** (= 6pt at fs=12), genuinely half-width as the name suggests.
+
+2. **autoSpaceDE/DN does NOT fire on halfwidth katakana ↔ kana**:
+   - V2: 漢ｱ → 漢=12.0 (no +3pt extra)
+   - V4: ｱ漢 → ｱ=6.0 (just natural, no boundary added)
+
+3. **Trigger condition FINAL** (combining Rounds 24, 50, 51):
+   - autoSpaceDE fires for: kana ↔ HALFWIDTH ASCII letter (a-z, A-Z) ONLY
+   - autoSpaceDN fires for: kana ↔ HALFWIDTH ASCII digit (0-9) ONLY
+   - Fullwidth Latin (Ａ-Ｚ, ０-９): NO fire (Round 50)
+   - Halfwidth katakana (ｱ-ｿ): NO fire (Round 51)
+   - Fullwidth katakana (ア-ン): NO fire (CJK adjacent, no boundary needed)
+
+4. Word's intent: autoSpaceDE = "ASCII alphanumeric ↔ kana" boundary
+   spacing, narrower than just "halfwidth Latin". Other halfwidth
+   chars (katakana) are treated as CJK in this context.
+
+**Updated Oxi check**:
+
+```rust
+fn is_autospace_de_letter(ch: char) -> bool {
+    // ASCII letters ONLY (not halfwidth katakana, not fullwidth Latin)
+    ch.is_ascii_alphabetic()  // a-z, A-Z
+}
+
+fn is_autospace_dn_digit(ch: char) -> bool {
+    ch.is_ascii_digit()  // 0-9
+}
+```
+
+The current `is_ascii_alphanumeric()` correctly excludes katakana
+(both halfwidth and fullwidth) and fullwidth Latin (none of these
+satisfy `is_ascii_*`).
+
+**Caveats** (Round 52+ open):
+- Halfwidth katakana boundary with HALFWIDTH Latin (ｱa) untested.
+- Fullwidth punctuation (！？　) treated as line-end yak per §4.6.5
+  but boundary spacing untested.
+- ECMA spec of "autoSpaceDE" wording refers to "Latin and East
+  Asian text"; this empirical narrowing to ASCII-only is consistent
+  with Word's typical Japanese localization.
 
 ###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
 
