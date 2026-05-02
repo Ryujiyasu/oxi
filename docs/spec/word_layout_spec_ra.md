@@ -3128,6 +3128,78 @@ fn render_break(br: &Break, layout: &mut Layout) {
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
 - Column break in 1-col layout: probably treated as line break or page break.
 
+### 5.JJ Numbered list (w:numPr) — auto-prefix via numbering.xml (Round 87, 2026-05-03)
+
+ECMA-376 §17.9 — list numbering. Paragraph references list level
+via `<w:pPr><w:numPr><w:ilvl/><w:numId/></w:numPr></w:pPr>`. Definition
+in `numbering.xml`:
+- `<w:abstractNum>`: abstract numbering definition (level format,
+  start value, lvlText, indent)
+- `<w:num>`: numId mapping to abstractNumId
+
+| variant | body n_chars | ListString per paragraph |
+|---|---|---|
+| V1 plain | 15 (Item1+Item2+Item3) | "" "" "" |
+| V2 numbered | 15 (Item1+Item2+Item3) | **"1." "2." "3."** |
+
+Source: `pipeline_data/numbered_list.json` (2 m).
+
+**Findings**:
+1. **List number prefix excluded from body chars**: V1 ≡ V2 in
+   `n_chars` (15 each). Word's auto-generated number prefix is
+   not in the character stream.
+2. **`Range.ListFormat.ListString`**: COM API exposes the
+   auto-generated number ("1.", "2.", "3.") per paragraph.
+3. **Counter logic**: Word increments per-paragraph based on
+   abstractNum.lvl.start + sequential occurrence within numId.
+4. **Pattern matches header/footnote/comment**: list prefix is
+   metadata, not body content.
+
+**Implementation in Oxi**:
+
+```rust
+struct NumberingDef {
+    abstract_nums: HashMap<u32, AbstractNum>,
+    num_to_abstract: HashMap<u32, u32>,  // numId → abstractNumId
+}
+
+struct AbstractNum {
+    levels: Vec<Level>,  // index by ilvl
+}
+
+struct Level {
+    start: u32,
+    num_fmt: NumFmt,  // decimal, lowerLetter, bullet, etc.
+    lvl_text: String,  // "%1.", "%1.%2.", "•" etc.
+    lvl_jc: Justification,
+    p_pr: PPr,  // indent for the level
+}
+
+struct ListState {
+    counters: HashMap<(u32, u32), u32>,  // (numId, ilvl) → current value
+}
+
+fn render_paragraph_with_list(para: &Paragraph, list_state: &mut ListState,
+                               numbering: &NumberingDef, layout: &mut Layout) {
+    if let Some(num_pr) = &para.num_pr {
+        let abs_id = numbering.num_to_abstract[&num_pr.num_id];
+        let lvl = &numbering.abstract_nums[&abs_id].levels[num_pr.ilvl as usize];
+        let counter = list_state.counters.entry((num_pr.num_id, num_pr.ilvl))
+            .or_insert(lvl.start);
+        let prefix = format_lvl_text(&lvl.lvl_text, *counter);
+        layout.render_text_with_indent(&prefix, lvl.p_pr.indent);
+        *counter += 1;
+    }
+    // ... render paragraph content with appropriate indent
+}
+```
+
+**Caveats** (Round 88+ open):
+- Multi-level nesting (ilvl > 0) untested.
+- Bullet markers (`numFmt="bullet"` with `lvlText="•"`) untested.
+- List restart mechanism (`<w:lvlOverride>`) untested.
+- Visible rendering position of list prefix not directly verified.
+
 ### 5.II Separate-XML auxiliary content pattern (Headers/Footnotes/Comments — Round 82-85)
 
 Word's docx separates auxiliary content into independent XML parts
