@@ -3585,17 +3585,70 @@ table presence, or tblStyle "aa" interaction (not isolated here).
   the immediate preceding (anchor) paragraph must be resolved
   from `pPr→rPr→sz` for empty paragraphs (not just from inherited
   defaults).
-- The "+0–3pt floor margin" residual is a separate Word floating-
-  table-top spacing constant; left as TODO.
 
-**Refined formula** (replacing §19.7):
+**Refined formula** (REPLACING §19.7, REPLACING earlier "lh + ~2pt" approximation;
+2026-05-02 round 5 refinement using cell-allocation centering model from §1.7):
 
 ```
-table_top = anchor_top + line_height(anchor) + floating_top_margin + tblpY_pt
-          ≈ anchor_top + line_height_resolved_from(anchor.pPr.rPr.sz) + ~2pt + tblpY_pt
+Y0 = table_top - anchor_top
+   = (alloc_anchor + natural_anchor) / 2 + floor_margin
+
+alloc_anchor   = cells_anchor × pitch
+cells_anchor   = ceil((natural_anchor + 0.5pt) / pitch)
+natural_anchor = unrounded noGrid lh of anchor's pPr-rPr font/size
+floor_margin   ≈ 0.5pt (Word's floating-table-top constant)
+
+table_top = anchor_top + Y0 + tblpY_pt
 ```
+
+**Geometric derivation** (same model as §1.7 cross-para gap):
+- `anchor_top = Y_alloc_start + (alloc_anchor − natural_anchor) / 2` (centering)
+- `table_top  = Y_alloc_end_anchor + floor_margin`
+- `Y_alloc_end_anchor = Y_alloc_start + alloc_anchor`
+- Subtracting: `Y0 = alloc_anchor − (alloc_anchor − natural_anchor)/2 + floor_margin`
+- `         = (alloc_anchor + natural_anchor)/2 + floor_margin`
+
+Same geometry as cross-paragraph stacking (§1.7), with the table replacing
+the next paragraph (the table has no cell allocation of its own — just
+inserts floor_margin past the anchor's allocation end).
+
+**Validation against §19.10 K_* table** (`_analyze_y0_intercept.py`,
+floor_margin = 0.5pt):
+
+| Variant                       | sz_pt | lp_tw | pred | obs   | err   |
+|-------------------------------|-------|-------|------|-------|-------|
+| K_baseline                    | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+| K_only_sz28                   | 14.0  | 360   | 27.58| 27.55 | −0.03 |
+| K_only_atLeast296             | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+| K_lp323                       | 10.5  | 323   | 15.38| 15.05 | −0.33 |
+| K_lp323_atLeast296            | 10.5  | 323   | 15.38| 15.05 | −0.33 |
+| K_lp323_atLeast296_sz28       | 14.0  | 323   | 25.73| 26.05 | +0.32 |
+| K_tblWauto_only               | 10.5  | 360   | 16.31| 16.55 | +0.24 |
+
+7/7 within ±0.5pt (mean +0.05pt, range [−0.33, +0.32]). The "+0–3pt floor
+margin" claim of the prior round is REFINED to a consistent **~0.5pt
+floor margin** — the apparent variability was the legacy `lh + ~2pt`
+formula's poor fit when `cells > 1` (e.g., K_only_sz28 with cells=2: legacy
+prediction 20pt vs observation 27.55pt → +7.39pt error; refined: 27.58pt
+prediction → −0.03pt error).
+
+**Real-doc residual remains unresolved**: 2ea81a tbl#3 reference target
+has Y0 = +28.55pt for a config matching K_lp323_atLeast296_sz28 (refined
+prediction 25.73pt). The remaining +2.82pt residual on the real doc is
+likely attributable to surrounding context — tblStyle "aa" interaction,
+adjacent floating tables, or other context-specific Word effects not
+captured by the K_* axis-isolation matrix. This 2.82pt is an
+unresolved real-doc-only effect, separate from the now-explained
+K_* synthetic floor.
+
+**Atleast / line spacing rule note**: K_only_atLeast296 (line=296 atLeast
+= 14.8pt) gives Y0 identical to K_baseline (line=240 auto). The atLeast
+value is below the natural lh in grid (18 ≥ 14.8), so it has no effect.
+The formula uses raw `natural_anchor`, NOT the post-grid-snap line height
+nor the atLeast minimum.
 
 Raw data: `pipeline_data/{fe_intervening,fe_match}_measurements.json`.
 Tools: `tools/metrics/{build,measure}_fe_intervening.py`,
 `tools/metrics/{build,measure}_fe_2ea81a_match.py` /
 `tools/metrics/measure_fe_match.py`.
+Refinement analysis: `tools/metrics/_analyze_y0_intercept.py`.
