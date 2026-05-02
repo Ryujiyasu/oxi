@@ -184,13 +184,48 @@ Concrete v2 vs clean comparison for Calibri 11 / MS Mincho 14 grid 360tw:
 - Clean gap_mix=36.0pt (Y(mixed_2) − Y(mixed_1)): true mixed line height,
   matches `max(pure_a=18, pure_b=36) = 36`.
 
-**Note on cross-paragraph distance**: when Word transitions between
-paragraphs with different cell-counts (e.g., 1-cell Calibri 11 → 2-cell
-MS Mincho 14), the inter-paragraph gap (`Y(next) − Y(current)`) is NOT
-equal to the current paragraph's line height. It is a function of grid
-alignment between the two paragraphs. This is a separate phenomenon
-from line height itself and is currently uncharacterized — but it does
-not affect mixed line height per se.
+**Cross-paragraph transition gap** (NEW 2026-05-02 round 4,
+`_analyze_cross_para_gap_v3.py`):
+
+When adjacent paragraphs have different fonts/sizes (and possibly
+different cell allocations), the inter-paragraph distance is NOT equal
+to the current paragraph's line height. The closed-form rule is:
+
+```
+cross_gap(P_a → P_b) = (cells_a + cells_b)/2 * pitch
+                       + (natural_a - natural_b)/2
+
+where cells_X    = ceil((natural_X + 0.5pt) / pitch)
+      natural_X  = noGrid line height of font X at size X
+                   (Latin: size × (winAsc+winDesc)/UPM
+                    CJK monospace UPM=256: size × 83/64
+                    Yu Mincho/Gothic UPM=2048: size × 1.685
+                    Meiryo: size × 1.957)
+```
+
+Geometric derivation (assumes lines are centered within cell allocations):
+- `Y_top_X = Y_alloc_start_X + (cells_X * pitch − natural_X) / 2`
+- `Y_alloc_start_b = Y_alloc_end_a = Y_alloc_start_a + cells_a * pitch`
+- subtracting yields the formula above.
+
+The `+ 0.5pt safety` in cells_X handles edge cases where natural is just
+below pitch threshold but Word allocates 2 cells (e.g., Calibri 18pt at
+pitch 22pt: natural=21.92pt < 22pt mathematically, but Word allocates
+2 cells = 43.5pt empirically).
+
+Validated 48/48 grid-mode cases within 1.0pt (75% within 0.6pt, mean
+signed err −0.33pt). Same formula collapses to pure line height when
+P_a and P_b are same-font (cells_a=cells_b, natural_a=natural_b →
+cross_gap = cells × pitch = pure line height).
+
+**Implementation note** — for Oxi, this is the formula the layout engine
+must use when stacking paragraphs in grid mode. Naive
+`Y_next = Y_current + line_height_current` is wrong by up to ~6pt per
+paragraph transition between different cell-count paragraphs. Cumulative
+across many paragraphs this becomes substantial Y drift. Concrete:
+Calibri 11 → MS Mincho 14 grid 18pt — naive stacking gives +18pt advance,
+correct formula gives +24.5pt. Currently Oxi's behavior here is not
+characterized vs the formula; needs separate audit.
 
 **Phase A — noGrid (16 fixtures, 100% match max rule):**
 
