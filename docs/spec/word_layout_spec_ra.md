@@ -1154,10 +1154,95 @@ where:
 The trigger is symmetric for boundaries in both directions
 (CJK→Latin and Latin→CJK).
 
-**Caveats** (Round 54+ open):
-- Halfwidth katakana boundary with HALFWIDTH Latin (ｱa) untested.
-- Other fullwidth scripts (Greek, Cyrillic FE00-FE0F? unlikely)
-  not measured.
+###### Round 54 — halfwidth katakana × halfwidth Latin FIRES (REFINEMENT 2026-05-02)
+
+Round 51 found 漢ｱ (full CJK + half kata) does NOT fire boundary,
+suggesting halfwidth katakana doesn't trigger. Round 54 finds the
+opposite for ｱa (half kata + half Latin).
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 ｱa | ｱ | **9.0** (= 6 + 3) | **boundary FIRES** |
+| V2 aｱ | a | **7.5** (= 5.5 + 2 RSB-aware) | **boundary FIRES** |
+| V3 ｱア (control) | ｱ | 6.0 (natural) | no boundary |
+
+Source: `pipeline_data/half_half.json` (3 m).
+
+**TRUE FINAL RULE** (unifies Rounds 24, 50, 51, 52, 53, 54):
+
+```
+autoSpaceDE fires at Japanese-domain ↔ Latin-domain transition
+where the Latin-domain side is HALFWIDTH ASCII letter (a-z, A-Z).
+
+autoSpaceDN fires at Japanese-domain ↔ Latin-domain transition
+where the Latin-domain side is HALFWIDTH ASCII digit (0-9).
+```
+
+**Japanese-domain** (right side of CJK font region):
+- Kanji ideographs (CJK Unified U+4E00-9FFF + extensions)
+- Hiragana (U+3040-309F)
+- Fullwidth katakana (U+30A0-30FF)
+- **Halfwidth katakana** (U+FF66-FF9F)
+- Fullwidth Latin (U+FF10-FF19, U+FF21-FF5A) — fullwidth display
+
+**Latin-domain** (ASCII region):
+- Halfwidth ASCII letter (U+0041-005A, U+0061-007A) → autoSpaceDE
+- Halfwidth ASCII digit (U+0030-0039) → autoSpaceDN
+
+**Why Round 51 didn't fire**:
+- 漢ｱ: BOTH chars are Japanese-domain (full kanji + half kata).
+  No transition → no boundary.
+- ｱ漢: BOTH Japanese-domain → no transition → no boundary.
+
+**Why Round 54 V1/V2 fire**:
+- ｱa: ｱ (Japanese-domain) ↔ a (Latin-domain) → transition → boundary
+- aｱ: a (Latin-domain) ↔ ｱ (Japanese-domain) → transition → boundary
+
+This unification explains all observations:
+- 漢a (Round 24): full kanji (Jp) ↔ half a (Lat) → fires ✓
+- あa (Round 52): hiragana (Jp) ↔ half a (Lat) → fires ✓
+- アa (Round 52): full kata (Jp) ↔ half a (Lat) → fires ✓
+- 漢Ａ (Round 50): full kanji (Jp) ↔ full Ａ (Jp) → no transition → no fire ✓
+- 漢ｱ (Round 51): both Jp → no transition → no fire ✓
+- ｱa (Round 54): half kata (Jp) ↔ half a (Lat) → fires ✓
+- 漢1 (Round 53): full kanji (Jp) ↔ half 1 (Lat) → fires ✓
+
+**Implementation in Oxi**:
+
+```rust
+fn is_japanese_domain(ch: char) -> bool {
+    matches!(ch as u32,
+        0x3040..=0x309F   // hiragana
+      | 0x30A0..=0x30FF   // fullwidth katakana
+      | 0x4E00..=0x9FFF   // CJK Unified
+      | 0x3400..=0x4DBF   // CJK Ext A
+      | 0xFF66..=0xFF9F   // halfwidth katakana ← NEW from Round 54
+      | 0xFF10..=0xFF19   // fullwidth digits
+      | 0xFF21..=0xFF3A   // fullwidth uppercase Latin
+      | 0xFF41..=0xFF5A)  // fullwidth lowercase Latin
+}
+
+fn is_latin_domain_alphanumeric(ch: char) -> bool {
+    ch.is_ascii_alphanumeric()  // a-z, A-Z, 0-9
+}
+
+fn boundary_fires(prev: char, curr: char) -> bool {
+    (is_japanese_domain(prev) && is_latin_domain_alphanumeric(curr))
+        || (is_latin_domain_alphanumeric(prev) && is_japanese_domain(curr))
+}
+```
+
+This refines Oxi's current `is_ascii_alphanumeric()` check at
+`layout/mod.rs:4727` — needs to also include halfwidth katakana
+in the "Japanese side" detection. Current code may miss the ｱa
+boundary because it treats halfwidth katakana as outside the
+Japanese-side check.
+
+**Caveats** (Round 55+ open):
+- Other fullwidth scripts (Greek, Cyrillic) untested but unlikely
+  to occur in practice.
+- Halfwidth digit (e.g., U+FF10 ０) ↔ halfwidth Latin behavior:
+  ０a or 0Ａ — both expected to fire (one Lat-domain, one Jp-domain).
 
 ###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
 
