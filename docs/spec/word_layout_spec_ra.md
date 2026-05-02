@@ -2311,11 +2311,34 @@ fn apply_paragraph_shading(para: &Paragraph, layout: &mut Layout) {
 }
 ```
 
-**Caveats** (Round 72+ open):
-- Shading interaction with cell-level shading not specifically tested
-  (cell shading covered in §13).
-- Run-level shading (`<w:rPr><w:shd>`) — character-level highlight,
-  may behave differently. Untested.
+###### Round 72 — Run-level highlight + shading also purely visual
+
+ECMA-376 §17.3.2.15 highlight (predefined colors) and §17.3.2.32
+run-level shd both confirmed layout-transparent.
+
+| variant | rPr | a/b/c advances | finding |
+|---|---|---|---|
+| V1 plain | — | 5.5/6.0/5.0 | reference |
+| V2 highlight=yellow | `<w:highlight w:val="yellow"/>` | 5.5/6.0/5.0 | NO effect |
+| V3 run-level shd | `<w:shd w:val="clear" .../>` | 5.5/6.0/5.0 | NO effect |
+| V4 combined | both | 5.5/6.0/5.0 | NO effect |
+
+Source: `pipeline_data/run_highlight.json` (4 m).
+
+**Findings**:
+- All 4 variants produce IDENTICAL char advances (a=5.5, b=6.0, c=5.0).
+- Background fill paints behind characters; advance widths unchanged.
+- Implementation: parse for visual rendering, do not modify layout.
+
+**All shading classes confirmed visual-only**:
+- Paragraph-level shd (Round 71): no layout effect
+- Run-level highlight (Round 72): no layout effect
+- Run-level shd (Round 72): no layout effect
+- Cell-level shd (§13.X separate): also visual (per §13 docs)
+
+**Caveats** (Round 73+ open):
+- Cell-level shading interaction with paragraph-level shading not
+  separately tested (cell shading covered in §13).
 
 ### 5.EE Paragraph borders — y shift formula (Round 70, 2026-05-03)
 
