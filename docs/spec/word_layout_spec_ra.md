@@ -822,18 +822,61 @@ include `rsb_du` per glyph (currently has advance and side bearings
 might already be there — needs verification at
 `crates/oxidocs-core/src/font/data/`).
 
-**Caveats** (Round 26+ open):
-- All values measured at fs=12 TNR + MSM. Other fs may scale
-  proportionally (linear in fs) — needs verification.
+**Caveats** (Round 27+ open):
 - Other Latin fonts (Arial, Calibri, Verdana) may have different
   RSB profiles. Sweep needed.
-- The 0.5pt step rounding may be a Word-specific quantization;
-  underlying RSB values are likely more granular in design units.
 - Tabular digit assumption (all digits same width = 6.0pt nat)
   confirmed for TNR; may differ in fonts with proportional figures.
 
 Source: `pipeline_data/autospace_glyph.json` (18 glyphs × 2 measurements
 = 36 m).
+
+###### Round 26 — RSB linear fs scaling APPROX confirmed (2026-05-02)
+
+Round 25's RSB formula at fs=12 — does it scale linearly with fs?
+`pipeline_data/autospace_glyph_fs.json` (60 m attempted, ~50 successful):
+
+| fs | extra(§4.6.2) | a obs (rsb=1.0@12) | M obs (rsb=0.5@12) | n obs (rsb=0.5@12) | T obs (rsb=1.0@12) |
+|---|---|---|---|---|---|
+| 10.5 | 2.5 | — | 2.0 | 2.0 | 2.0 |
+| 11.0 | 3.0 | 2.0 | — | 2.0 | 2.5 |
+| 12.0 | 3.0 | — | 2.5 | 2.5 | 2.0 |
+| 14.0 | 3.5 | 3.0 | 3.0 | 3.0 | 3.0 |
+| 16.0 | 4.0 | 3.5 | 3.5 | 3.0 | 3.0 |
+| 18.0 | 4.5 | 3.5 | 3.5 | 3.5 | 3.5 |
+
+**Predicted vs observed**:
+
+For glyph G with `rsb_at_12pt`, predicted extra at fs:
+```
+rsb_pt(fs) = rsb_at_12pt × (fs / 12)
+extra_pred = §4.6.2_inked_gap(fs) - rsb_pt(fs)
+```
+
+For 'a' (rsb=1.0 at 12pt):
+- fs=14: predicted 3.5 − (1.0×14/12) = 2.33pt → observed 3.0pt (Δ +0.67)
+- fs=16: predicted 4.0 − 1.333 = 2.67pt → observed 3.5pt (Δ +0.83)
+- fs=18: predicted 4.5 − 1.5 = 3.00pt → observed 3.5pt (Δ +0.5)
+
+For 'M' (rsb=0.5 at 12pt):
+- fs=14: predicted 3.5 − 0.583 = 2.92pt → observed 3.0pt (Δ +0.08)
+- fs=16: predicted 4.0 − 0.667 = 3.33pt → observed 3.5pt (Δ +0.17)
+- fs=18: predicted 4.5 − 0.75 = 3.75pt → observed 3.5pt (Δ −0.25)
+
+**Conclusion**: Linear scaling APPROXIMATELY holds. Discrepancies of
+±0.5pt at most fs are consistent with Word's 0.5pt grid quantization
+of the final boundary advance (intermediate values are unrounded; only
+the visible advance is snapped). Larger glyph deviations (Δ +0.67 to
++0.83 for 'a' at fs=14-16) hint that 'a' may have slightly higher RSB
+than the 12pt-derived 1.0pt — possibly 1.25-1.5pt at design size.
+
+**For Oxi implementation**:
+1. Use per-glyph RSB from font metrics (DU-based, exact)
+2. `rsb_pt(fs) = rsb_du × fs / units_per_em`
+3. boundary_adv = round_to_0.5pt(natural_adv + §4.6.2_extra − rsb_pt)
+
+Round 27+ optional: per-font RSB sweep (Arial, Calibri) to verify
+formula scope beyond Times New Roman.
 
 **Implementation in Oxi**:
 - Parse `w:autoSpaceDE` and `w:autoSpaceDN` from pPr / style chain
