@@ -1127,6 +1127,55 @@ overflowPunct=OFF, cw=240:
 - Interaction with Mech 2 cap when both compression AND overflow
   could fire simultaneously — not tested.
 
+### 4.6.5.1 w:kinsoku flag — disable 禁則 entirely (Round 38, 2026-05-02)
+
+ECMA-376 §17.3.1.16 paragraph property `<w:kinsoku>` controls
+whether east Asian typography rules (kinsoku line breaking) are
+applied for this paragraph.
+
+**Test design**: same probe as Round 32 (漢×20 + 」 at cw=246,
+overflowPunct=off). 3 variants of kinsoku flag.
+
+| variant | line 1 | line 2 | retreat |
+|---|---|---|---|
+| V1 def (no override) | 漢×19 (19 chars) | 漢」 (2 chars) | 1-char retreat fires |
+| V2 val=0 (OFF) | 漢×20 (20 chars) | **」 alone** | NO retreat — 」 at line[0] |
+| V3 val=1 (ON) | 漢×19 (19 chars) | 漢」 (2 chars) | retreat fires |
+
+Source: `pipeline_data/kinsoku_flag.json` (3 m).
+
+**Findings**:
+1. **Default = ON** (V1 ≡ V3 results identical)
+2. **kinsoku=0**: completely disables 線頭/行末禁則. Line-start
+   forbidden chars (」) allowed at line[0]. Round 32's 1-char retreat
+   does NOT fire.
+3. **kinsoku=1**: explicit confirmation of standard kinsoku behavior.
+
+**Implementation in Oxi**: parse `<w:kinsoku>` from pPr/style chain
+(default ON for Japanese). Gate Round 32's retreat algorithm on
+this flag:
+
+```rust
+fn apply_kinsoku_retreat(line_break_idx: usize, chars: &[Char],
+                          kinsoku_enabled: bool) -> usize {
+    if !kinsoku_enabled {
+        return line_break_idx;  // no retreat
+    }
+    if is_line_start_forbidden(chars[line_break_idx]) {
+        line_break_idx - 1
+    } else {
+        line_break_idx
+    }
+}
+```
+
+**Interaction with other flags**:
+- `kinsoku=0` overrides line-start 禁則 retreat entirely
+- `overflowPunct=on` allows line-end yak overflow even with kinsoku=on
+  (independent mechanism per Round 31)
+- These two flags can combine in 4 modes; only Round 32 (k=on, op=off)
+  and Round 38 V2 (k=off, op=off) tested.
+
 ### 4.6.5 Line-start Kinsoku retreat depth = 1 char (Round 32, 2026-05-02)
 
 When a line's natural break would place a line-start-forbidden char
