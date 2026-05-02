@@ -1193,6 +1193,67 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
+
+ECMA-376 §17.3.1.7 — paragraph property `<w:contextualSpacing>`
+"specifies that any spacing specified by the spaceBefore and
+spaceAfter elements ... shall be ignored if the previous and next
+paragraph (respectively) have the same paragraph style."
+
+**Test design**: 3 paragraphs each with sa=200tw (10pt), sb=200tw
+(10pt). Standard collapse (max(sa_i, sb_{i+1})) = 10pt added between
+paragraphs → gap = LH + 10pt = 26pt at fs=12 MSM.
+
+| variant | gap P1→P2 | gap P2→P3 | configuration |
+|---|---|---|---|
+| V1 default | 26.0pt | 25.5pt | no contextualSpacing |
+| V2 all same style+ctxSp | **16.0pt** | **15.5pt** | all 3 paras MyStyle (ctxSp); both gaps suppressed |
+| V3 mixed styles | 26.0pt | **15.5pt** | P1=StyleA, P2-P3=StyleB(ctxSp); only same-style gap suppressed |
+| V4 pPr-only on P2 | 26.0pt | **15.5pt** | P2 has pPr ctxSp; only forward gap (P2→P3) suppressed |
+
+Source: `pipeline_data/contextual_spacing.json` (4 m).
+
+**Findings — contextualSpacing is FORWARD-ACTING**:
+
+When paragraph P_i has `<w:contextualSpacing/>` AND P_{i+1} has the
+same paragraph style:
+- P_i.sb (this paragraph's spacing-after) → **suppressed**
+- P_{i+1}.sa (next paragraph's spacing-before, from P_i) →
+  **also suppressed**
+- The gap between P_i and P_{i+1} = line-height only (no sa/sb)
+
+When P_i has `<w:contextualSpacing/>` BUT P_{i-1} doesn't:
+- The previous paragraph's sb (P_{i-1}.sb) is NOT suppressed
+- P_i.sa (received from P_{i-1}) is NOT suppressed
+- Gap P_{i-1} → P_i = standard collapse rule (LH + max(sb, sa))
+
+This forward-acting behavior explains V4: only P2 has ctxSp →
+P1→P2 gap (where P1 lacks ctxSp) is full 26pt; P2→P3 gap (where
+P2's forward ctxSp acts on P3) is suppressed to 15.5pt.
+
+**Implementation in Oxi**:
+```rust
+fn gap_between(p_curr: &Paragraph, p_next: &Paragraph) -> f32 {
+    let mut sb = p_curr.spacing_after_pt;
+    let mut sa = p_next.spacing_before_pt;
+    if p_curr.contextual_spacing && p_curr.style_id == p_next.style_id {
+        sb = 0.0;
+        sa = 0.0;
+    }
+    p_curr.line_height_pt + sb.max(sa)  // standard collapse
+}
+```
+
+The check is FORWARD-only: look at p_curr's flag, not p_next's.
+
+**Caveats** (Round 37+ open):
+- Only single-paragraph chain tested (3 paras). Behavior in edge
+  cases (first paragraph of doc, last paragraph in cell) untested.
+- Style inheritance for contextualSpacing flag (basedOn chain)
+  not tested; assumed to follow standard pPr inheritance per
+  Round 30/35.
+- Cell-internal contextualSpacing not tested.
+
 ### 4.6.7 topLinePunct line-start opening yak compression (Round 34, 2026-05-02)
 
 ECMA-376 §17.3.1.43 paragraph property `<w:topLinePunct>` — "specifies
