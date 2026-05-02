@@ -6858,14 +6858,20 @@ post-refactor positions):
 **Fix scope** (per c245888 commit research): predicted SSIM gain on
 bottom-bucket docs containing tables. **Empirically REFUTED 2026-05-03**:
 
-| Verification round | bottom-5 sum | Δ |
-|--------------------|--------------|---|
-| Pre-fix            | 3.2646       | — |
-| Components 1+2 removed (component 3 retained) | **3.2221** | **−0.0425** |
+| Verification round | bottom-5 sum | Δ | Status |
+|--------------------|--------------|---|--------|
+| Pre-fix            | 3.2646       | — | baseline |
+| Step 1: components 1+2 removed (3 retained) | 3.2221 | **−0.0425** | REVERTED |
+| Step 2: component 3 removed (1+2 retained)  | 3.2290 | **−0.0356** | REVERTED |
 
-7 docs regressed (worst: 1ec1 −0.0194, b35 −0.0117, d77a −0.0085,
-e3c545 −0.0082). 3 wins (1636d +0.0061, 34140 +0.0026, 459f +0.0019).
-Net negative. **REVERTED**.
+**Step 1**: 7 regressions (worst 1ec1 −0.0194, b35 −0.0117, d77a −0.0085,
+e3c545 −0.0082). 3 wins. Net negative.
+
+**Step 2**: 4 regressions (worst d77a −0.0269, b35 −0.0084). 2 wins.
+Also net negative.
+
+**Both attempts REVERTED**. The §13.6 fix path is NOT viable as currently
+understood.
 
 **Why the fix failed**:
 
