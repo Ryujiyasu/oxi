@@ -2505,11 +2505,56 @@ fn paragraph_gap_with_between(p_curr: &Paragraph, p_next: &Paragraph) -> f32 {
 The between border applies between p_curr and p_next regardless of
 style — but only ONCE per pair (use p_curr's between, not p_next's).
 
-**Caveats** (Round 75+ open):
-- Multi-line paragraphs with borders — top/bottom space applied once
-  per paragraph, not per line (assumed but unverified).
+###### Round 75 — Border space is per-paragraph, NOT per-line
+
+Round 70 caveat resolved. Border top/bottom space applies ONCE
+per paragraph regardless of line count.
+
+| variant | line 1 y | line 2 y | line 3 (P2) y | gap analysis |
+|---|---|---|---|---|
+| V1 short no border | 56.5 | 72.5 (P2) | — | LH only |
+| V2 short with border | **62.0** | 83.5 (P2) | — | top 5.5 + bottom 5.5 |
+| V3 multi-line border | **62.0** | 77.5 (=62+15.5 internal LH) | 99.0 (P2) | bottom applied AFTER last line |
+| V4 multi-line no border | 56.5 | 72.0 | 88.0 (P2) | reference |
+
+Source: `pipeline_data/multi_line_border.json` (4 m).
+
+**Findings**:
+
+1. **Top border space**: added ONCE before line 1 of paragraph.
+2. **Bottom border space**: added ONCE after last line of paragraph.
+3. **Internal lines (2, 3, ...): NO border space added** — internal
+   line gaps are pure LH (V3 line 1→2 gap = 15.5pt = LH only).
+4. V3 vs V4 comparison: P2 y difference = 99 − 88 = 11pt = top 5.5
+   + bottom 5.5 (confirms per-paragraph application even when paragraph
+   has multiple lines).
+
+**Refined formula**:
+```rust
+fn render_paragraph_with_border(para: &Paragraph, layout: &mut Layout) {
+    if let Some(top) = para.borders.top {
+        layout.cursor_y += top.thickness_pt() + top.space_pt;  // before first line
+    }
+    for line in para.lines {
+        layout.render_line(line);  // uses LH for vertical advance internally
+    }
+    if let Some(bottom) = para.borders.bottom {
+        layout.cursor_y += bottom.thickness_pt() + bottom.space_pt;  // after last line
+    }
+}
+```
+
+**Border characters complete (Rounds 70, 74, 75)**:
+- Top/bottom borders: y shift = thickness + space (Round 70)
+- Left/right borders: NO x shift (Round 70)
+- Between border: gap = LH + thickness + 2×space, style-independent (Round 74)
+- All border space applied per-paragraph not per-line (Round 75)
+
+**Caveats** (Round 76+ open):
 - Border styles other than `single` (double, dashed, dotted, wave, etc.)
   may have different visual rendering but identical layout impact.
+- `<w:bar>` border (left bar) untested — likely vertical bar with
+  similar mechanics to `<w:left>`.
 
 ### 5.DD Section break types — null finding via COM (Round 69, 2026-05-03)
 
