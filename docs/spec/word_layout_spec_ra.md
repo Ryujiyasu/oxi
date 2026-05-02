@@ -1034,8 +1034,30 @@ empirically confirmed for autoSpaceDE.
 3. Walk style basedOn chain (root to leaf); apply explicit values
 4. Apply paragraph pPr if `<w:autoSpaceDE>` present
 
-The same logic applies to autoSpaceDN (untested but assumed identical
-per ECMA-376).
+The same logic applies to autoSpaceDN — verified Round 35.
+
+###### Round 35 — autoSpaceDN inheritance verified identical to DE
+
+Round 30 verified autoSpaceDE inheritance via 6 variants. Round 35
+runs the same 6 variants for autoSpaceDN with probe `漢1` (kana→digit).
+
+| variant | DN source chain | expected 漢 | observed | match |
+|---|---|---|---|---|
+| V6 baseline (default ON) | — | 15.0pt | 15.0pt | ✓ |
+| V1 docDefaults pPrDefault DN=0 | docDef | 12.0pt | 12.0pt | ✓ |
+| V2 Normal style DN=0 | style | 12.0pt | 12.0pt | ✓ |
+| V3 Custom basedOn Normal (no override) | inherit | 12.0pt | 12.0pt | ✓ |
+| V4 Custom overrides DN=1 | child wins | 15.0pt | 15.0pt | ✓ |
+| V5 pPr override DN=1 | pPr wins | 15.0pt | 15.0pt | ✓ |
+
+Source: `pipeline_data/autospace_dn_inherit.json` (6 m).
+
+**Confirmation**: autoSpaceDN inheritance chain is IDENTICAL to
+autoSpaceDE. Both flags follow the same 4-level hierarchy:
+1. Built-in default = true
+2. docDefaults pPrDefault explicit value
+3. Style chain (resolve basedOn bottom-up; child explicit wins)
+4. Paragraph pPr explicit value
 
 ### 4.6.4 overflowPunct (ぶら下がり) — line-end Type B yak overflow (Round 31, 2026-05-02)
 
