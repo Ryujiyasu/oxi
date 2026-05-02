@@ -2335,6 +2335,46 @@ Mech 2 distribution.
   Total compression (Mech 1 + Mech 2) on pure-yak at cap = 12 ×
   fs/2 (Mech 1) + 0.75 × fs (Mech 2) = 6.75 × fs ≈ 37.5% of
   natural width.
+###### Round 28 — Mech 2 inside table cell = body cap (CONFIRMED 2026-05-02)
+
+Question: does Mech 2 cap formula change inside table cells?
+Cell context might modify cap via cellMar, border, or jc inheritance.
+
+**Probe**: 1×1 table, default cellMar=4.95pt left/right.
+Cell content width = `tcW - 2 × cellMar`. Same 24-char `「漢」漢×6` probe
+inside cell vs body paragraph at matching content widths.
+
+**Body vs cell at fs=12 MS Mincho jc=both** (`pipeline_data/mech2_cell.json`):
+
+| slack (pt) | cw (pt) | body n / m2_comp | cell n / m2_comp | match |
+|---|---|---|---|---|
+| 3.0 | 285 | 24 / +3.0 | 24 / +3.0 | ✓ |
+| 5.0 | 283 | 24 / +5.0 | 24 / +5.0 | ✓ |
+| 6.0 | 282 | 24 / +6.0 (cap) | 24 / +6.0 (cap) | ✓ |
+| 7.0 | 281 | 23 (wrap) | 23 (wrap) | ✓ |
+| 8.0 | 280 | 23 (wrap) | 23 (wrap) | ✓ |
+| 10.0 | 278 | 23 (wrap) | 23 (wrap) | ✓ |
+
+**Conclusion**: Mech 2 cap formula inside cell = body cap formula
+(Round 16 fs/2 in this mixed-line case). Wrap point at slack=7
+(cap exceeded) identical for both. Cell context contributes NO
+additional modifier to Mech 2.
+
+**Implementation**: For Oxi, cell's effective Mech 2 line width =
+`tcW - 2 × cellMar` (subtracting cellMar from BOTH sides per §13.1).
+The §4.7b cap dispatcher applies unchanged — no cell-specific branch
+required.
+
+**Caveats** (Round 29+ open):
+- Default cellMar=4.95pt only tested. Other cellMar values (custom
+  paddings, asymmetric L/R) not tested.
+- Tested at fs=12 MS Mincho only. Other fs/font may need verification
+  but the body↔cell equivalence is structural; expected to hold.
+- Border presence not tested — §13.3 confirmed border has no effect
+  on text x position, so likely no Mech 2 effect either.
+
+Source: `pipeline_data/mech2_cell.json` (12 m, 6 slacks × {body, cell}).
+
 ###### Final 3-way universality (Round 14)
 
 | Invariant axis | Verified range | Confirmed values |
