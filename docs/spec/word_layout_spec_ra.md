@@ -1435,6 +1435,41 @@ fully fill content_w).
 ###### Round 9 source data
 
 `pipeline_data/multiline_mech2.json` (12 cw values, 50-char probe).
+
+###### Round 10 — N=1 cap fillers complete 3-way universality (NEW 2026-05-02)
+
+`measure_n1_cap_fillers.py`: 26 measurements filling Round 7's sweep
+gaps for N=1 mid-line at 4 font sizes.
+
+| fs | cap_theory | observed cap | first_drop | drop tolerance |
+|---|---|---|---|---|
+| 10.5pt | 5.00 | **5.00pt** | 5.3pt | cap+0.3 |
+| 11.0pt | 5.50 | **5.50pt** | 5.6pt | cap+0.1 |
+| 12.0pt | 6.00 | 6.00pt (Round 7) | 6.5pt | cap+0.5 |
+| 14.0pt | 7.00 | **7.00pt** | 7.2pt | cap+0.2 |
+
+**Round 7 "fs=12 N=1 first_drop=12.5" REFUTED**: this round shows drop
+at slack=6.5pt for fs=12 N=1 (not 12.5). Round 7's value was completely
+sweep-gap artifact (slack 6.5..12.0 untested in Round 7). N=1 has NO
+special drop tolerance.
+
+**Final 3-way universal rule** (N × fs × font):
+
+| Invariant axis | Verified range |
+|---|---|
+| Yak count (N) | 1, 2, 3, 4, 5, 7 (mid-line placement) |
+| Font size | 10.5, 11, 12, 14 pt |
+| Font family | ＭＳ 明朝, ＭＳ ゴシック, Yu Mincho, Meiryo, HG明朝E |
+
+```
+cap = floor(sz_val_int / 2) × 0.5
+first_drop ≈ cap + 0.5pt   (observed cap+0.1..0.5pt across font sizes)
+```
+
+This formula is universal — no per-N, per-font, or per-size branching
+needed in implementation.
+
+`pipeline_data/n1_cap_fillers.json` (26 measurements).
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
