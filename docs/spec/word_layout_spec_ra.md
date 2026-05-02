@@ -2184,11 +2184,48 @@ glyph-advance position where section 1's last text ended (e.g., 99.5pt for
 first y=146.5 (gap=36, blank line)" was misinterpreted; the 36pt gap there was
 likely 2× line-height in a CJK-grid doc, not an extra-blank-line semantic.
 
-### 11.2 nextPage Section Break
+### 11.2 nextPage Section Break (REFINED 2026-05-02, `ra2_nextpage_section.py`)
 
-- Forced page break + section change
-- Section 2 starts from the beginning of the new page
-- Margin change: Section 2 leftMargin=108pt -> x=108pt (applied immediately)
+```
+fn s2_first_para_position(s2_topMargin, s2_leftMargin, body_grid_offset) -> (f32, f32):
+    # nextPage section break = full page reset + s2's PageSetup applied.
+    # Body first y follows §8.2 grid-offset formula (NOT inherited from s1).
+    final_y = s2_topMargin + body_grid_offset
+    final_x = s2_leftMargin
+    return (final_y, final_x)
+```
+
+Where `body_grid_offset` is per §8.2:
+- noGrid: 0
+- LineGrid: `max(0, (pitch - ceil(body_nat_lh)) / 2)`
+
+**COM measurement confirmed via 9 fixtures** (s1: Calibri 11pt 3 paras,
+s2: Calibri 11pt 3 paras, default Japanese-locale grid pitch ≈ 18pt):
+
+| Variant                         | s2.tm | s2.lm | s2 first y | s2 first x | y - tm | x - lm |
+|---------------------------------|-------|-------|------------|------------|--------|--------|
+| baseline                        | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108                | 108   | 72    | 110.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=144                | 144   | 72    | 146.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=36                 | 36    | 72    | 38.5       | 72.0       | +2.5   | 0      |
+| s2 leftMargin=144               | 72    | 144   | 74.5       | 144.0      | +2.5   | 0      |
+| s2 headerDistance=72            | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 columns=2                    | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108 leftMargin=144 | 108   | 144   | 110.5      | 144.0      | +2.5   | 0      |
+
+**Key observations:**
+- The +2.5pt offset is **constant across all topMargin values** — confirming
+  it's the body's grid offset (per §8.2), independent of section.
+- s2.leftMargin applies to s2 body x **exactly** (no offset).
+- s2.headerDistance change (36→72) **has no effect on body y** (no header
+  overflow case in this sweep — see §8.2 for tall-header pushdown).
+- s2 column count change is honored but doesn't shift first paragraph y.
+- s1's PageSetup is **completely irrelevant** to s2's positioning — each
+  section's body starts fresh based on its own PageSetup + the active
+  page's docGrid.
+
+**Source:** `tools/metrics/ra2_nextpage_section.py` (9 fixtures: baseline +
+6 single-property variants + 1 multi-property combo + 1 page-size).
 
 ### 11.3 Continuous + Column Change (CONFIRMED 2026-05-02)
 
