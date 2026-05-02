@@ -1171,6 +1171,54 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.6 w:vanish (hidden text) layout effect = ZERO width (Round 33, 2026-05-02)
+
+ECMA-376 §17.3.2.43 — `<w:vanish/>` run property hides text from
+display. Question: does hidden text still occupy layout space?
+
+**Test design**: 漢-based runs with mixed visible / hidden runs at
+fs=12 MS Mincho. Measure visible chars' x-positions to detect any
+shift caused by hidden runs.
+
+| variant | content | n_chars | first 5 visible positions |
+|---|---|---|---|
+| V1 baseline | 漢×5 visible | 5 | 85, 97, 109, 121, 133 |
+| V2 | 漢×3 visible + 漢×3 vanish + 漢×2 visible | 5 | 85, 97, 109, 121, 133 |
+| V3 | 漢×3 visible + 漢×10 vanish + 漢×2 visible | 5 | 85, 97, 109, 121, 133 |
+| V4 | 漢×5 vanish (all hidden) | 0 visible | — |
+| V5 | 漢×3 visible + 漢×200 vanish + 漢×3 visible | 6 | all on line 1 (no wrap) |
+
+Source: `pipeline_data/vanish.json` (5 m).
+
+**Findings**:
+
+1. **Hidden text takes ZERO layout space**. V1, V2, V3 produce
+   identical visible-char positions despite very different hidden-text
+   amounts (0, 3, 10 hidden chars).
+
+2. **Hidden text doesn't trigger line wrap**. V5's 200 hidden chars
+   between two short visible runs produce a single-line layout — Word
+   treats them as if they don't exist for line breaking.
+
+3. Word's COM `Range().Characters` may or may not enumerate hidden
+   chars; when enumerated, their `Information(5)` x position is the
+   layout-skipped value (visible-char positions only count).
+
+**Implementation in Oxi**:
+- Runs with `<w:vanish/>` should be SKIPPED entirely from layout
+  computation (zero contribution to line width, line break decisions).
+- For "show hidden text" rendering mode (Word's View setting), runs
+  would be drawn at zero-width positions overlapping subsequent
+  visible chars — behavior parser need not emulate unless explicitly
+  required.
+
+**Caveats** (Round 34+ open):
+- Empty paragraph entirely composed of hidden text untested for
+  paragraph height (vanish on entire paragraph with `<w:rPr>` at
+  pPr level vs run-level).
+- Cell-internal hidden text not tested but expected to follow same
+  rule.
+
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
 **Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
