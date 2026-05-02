@@ -3500,12 +3500,21 @@ impact: any source docx with malformed tblPr child order will
 render as floating in Oxi but inline in Word — likely a non-trivial
 SSIM drift on those docs.
 
-**Survey of baseline impact** (TODO, follow-up):
+**Survey of baseline impact** (RESOLVED 2026-05-02, `ra2_tblpr_order_survey.py`):
 
-```sh
-# Count baseline docs where any <w:tblPr> has tblpPr before tblStyle.
-# If the count is non-zero, this rule directly affects baseline SSIM.
-```
+194 baseline docx files surveyed (177 read successfully, 17 zip read errors):
+- 375 total `<w:tblPr>` blocks examined
+- 8 blocks contain BOTH `<w:tblStyle>` and `<w:tblpPr>` (i.e. cases that
+  could possibly violate the order)
+- **0 blocks have `<w:tblpPr>` appearing before `<w:tblStyle>`**
+
+**Conclusion**: 0 / 194 baseline docs are affected. This rule is
+**preventive-fix-only** — implementing the order check in Oxi will not
+move baseline SSIM. It remains worth implementing for robustness against
+future docx inputs that may have the malformed order, but should not be
+prioritized for SSIM-driven merge gates.
+
+Raw output: `tools/metrics/ra2_tblpr_order_survey.py`.
 
 ### 19.9 Test Matrix Summary (2026-05-02)
 
