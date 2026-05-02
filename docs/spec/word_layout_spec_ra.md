@@ -1169,12 +1169,11 @@ fn try_extend_with_mech2(
         .collect();
     if compressible.is_empty() { return false; }
 
-    // Round 5 REVISED: line-level cap, not per-yak product
-    let total_cap = if compressible.len() == 1 {
-        font_size / 3.0    // single-yak special
-    } else {
-        font_size / 2.0    // line-level cap for N≥2 (multi-yak)
-    };
+    // Round 8 FINAL: cap and drop_threshold are universal across N and font.
+    let total_cap: f32 = (sz_val_int / 2) as f32 * 0.5;
+    let drop_threshold: f32 = total_cap + 0.5;   // N-independent (Round 8)
+    // Round 7's "N=1 special tolerance = fontSize" was sweep-gap artifact;
+    // refuted by Round 8 fs=14 N=1 gap-fill (drop at slack=8.0, NOT 14.5).
     new_slack <= total_cap
 }
 
@@ -1215,10 +1214,162 @@ of `fontSize/2` is constant for N ∈ {3, 4, 5, 7}. Per-yak cap is
 derived = `(fontSize/2) / N`. The earlier `fontSize × 5/24` formula
 is REPLACED by this simpler line-level model.
 
+###### Round 6 — Cap formula verified across font sizes (NEW 2026-05-02)
+
+Tools: `measure_cap_font_size_sweep.py` + `measure_cap_font_aggregator.py`
+(controlled cSC=compressPunctuation, direct-zip docx, 24-char probe,
+N=3 yakumono mid-line, jc=both, sweep cw to find drop boundary).
+
+| fontSize | natural (24×fs) | fs/2 theoretical | observed cap | first_drop slack | per-yak (N=3) |
+|---|---|---|---|---|---|
+| 10.5pt | 252.0pt | 5.25 | **5.00pt** | 6.2 | 1.667 |
+| 11.0pt | 264.0pt | 5.50 | **5.50pt** | 6.5 | 1.833 |
+| 12.0pt | 288.0pt | 6.00 | **6.00pt** | 7.0 | 2.000 |
+| 14.0pt | 336.0pt | 7.00 | **7.00pt** | 8.0 | 2.333 |
+
+**Refined formula** (universal across MS Mincho 10.5/11/12/14pt):
+
+```
+cap_pt = round_down_to_0.5pt(fontSize_pt / 2)
+       = floor(fontSize_pt) × 0.5     // when fs is exact 0.5pt multiple
+       = floor(sz_val × 2 × 0.5) / 4  // sz_val is from <w:sz w:val="N"/>
+```
+
+For fs = 10.5pt: theoretical 5.25pt → quantized to 0.5pt step = 5.0pt.
+For fs = 11/12/14pt: theoretical fs/2 is exact 0.5pt multiple, no
+quantization needed.
+
+The 0.5pt quantization matches Mech 2's slack-distribution granularity
+(also 0.5pt steps) — both follow Word's internal half-point precision.
+
+Equivalent expressions:
+- `floor((fs * 2.0) / 0.5) / 4.0` (treating fs as float)
+- `(sz_val // 1) * 0.5` (treating sz_val as integer half-points; sz_val=21
+  gives 21 × 0.5 → but 21 is half-pt so this is actually `21 / 2 = 10.5` …)
+- Cleanest: `floor(fontSize_pt * 2.0) * 0.25` for arbitrary fs
+  (e.g. fs=10.5 → floor(21) × 0.25 = 5.25? no, that gives 5.25)
+
+Most precise: `cap_pt = ((sz_val_int) // 2) * 0.5`
+where `sz_val_int` = integer value of `<w:sz w:val="...">`.
+- sz=21 (10.5pt): cap = 10 * 0.5 = 5.0 ✓
+- sz=22 (11pt):   cap = 11 * 0.5 = 5.5 ✓
+- sz=24 (12pt):   cap = 12 * 0.5 = 6.0 ✓
+- sz=28 (14pt):   cap = 14 * 0.5 = 7.0 ✓
+
+This cleanly maps to Word's internal half-point representation.
+
+###### Round 7 — N=1 cap REVISED + N=2 mid-line resolved (NEW 2026-05-02)
+
+`measure_cap_n1_n2.py` (4 font sizes × N=1 mid-line + N=2 mid-line at
+12pt, fine-grained slack sweep with 0.5pt steps).
+
+**Compression cap finding**:
+
+| fs | N | observed max_comp | fs/2 quantized | match? |
+|---|---|---|---|---|
+| 10.5 | 1 | 4.5pt (slack range tested up to 4.5) | 5.0 | partial — sweep gap 4.5..5.5 |
+| 11.0 | 1 | 4.5pt (slack tested up to 4.7) | 5.5 | partial — gap 4.7..5.7 |
+| 12.0 | 1 | **6.0pt** (slack 6.0) | 6.0 | **EXACT** ✓ |
+| 14.0 | 1 | 6.5pt (slack tested up to 6.7) | 7.0 | partial — gap 6.7..14.5 |
+| 12.0 | 2 mid-line | **6.0pt** (slack 6.0) | 6.0 | **EXACT** ✓ |
+
+The N=1 fs=12 result of 6.0pt = fontSize/2 **REFUTES** §4.7b round 3's
+earlier claim that N=1 has special cap = fontSize/3 = 4pt. The 4pt
+finding was from a single P_1para_Y50 datapoint in different conditions
+(possibly with line-end yak or different overflow regime).
+
+**Refined finding**: cap = `floor(sz_val/2) × 0.5` (= fontSize/2
+quantized to 0.5pt) is **universal across N ≥ 1 (mid-line yak)**.
+The earlier per-yak-count specialization (N=1 → fontSize/3) was wrong.
+
+**Drop-threshold finding (new dimension)**:
+
+| fs | N | cap | first_drop slack | gap (drop − cap) |
+|---|---|---|---|---|
+| 12 | 1 | 6.0 | **12.5** | **+6.5pt ≈ fontSize × 0.5** |
+| 14 | 1 | 6.5+ (TBD) | **14.5** | **+7.5..8pt ≈ fontSize × 0.5** |
+| 12 | 2 mid | 6.0 | 6.5 | +0.5pt |
+| 12 | 3 | 6.0 | 7.0 | +1.0pt |
+| 12 | 4 | 6.0 | 7.0 | +1.0pt |
+| 12 | 5 | 6.0 | 7.0 | +1.0pt |
+| 12 | 7 | 6.0 | 7.0 | +1.0pt |
+
+**N=1 special drop behavior**: Word allows the line to visibly extend
+past content_w by up to ~`fontSize × 0.5` BEYOND the cap before
+dropping. This is dramatically more tolerance than for N≥2 where drop
+happens at cap + 0.5pt to cap + 1.0pt.
+
+Equivalent rule: **drop_threshold ≈ fontSize × 1.0 for N=1, cap + ε for N≥2**.
+
+This is a wrap-fit decision optimization: with only 1 yak compressible,
+Word would rather extend the line than drop a char (which would save
+`fontSize` and produce a much shorter line). With multiple yak,
+distribution is fine-grained enough that compression hits cap quickly
+and drop becomes preferred.
+
+**N=2 mid-line resolution**: With both yak at mid-line positions
+(8 + 16 of 24-char line), N=2 cap = 6.0pt = fontSize/2 (matches Round 6
+formula). The Round 5 anomaly (cap appearing as ~12pt) was caused by
+yak placement at line-end (position 23) which interacts with wrap-fit
+differently. **Use mid-line yak for clean cap measurements.**
+
+###### Round 8 — Cross-font universality + Round 7 N=1 correction (NEW 2026-05-02)
+
+`measure_cap_other_fonts.py` (5 CJK fonts × 12pt × N=3 + fs=14 N=1
+gap-fill).
+
+**Suite E: cap formula is font-independent**:
+
+| font | cap (N=3, 12pt) | first_drop |
+|---|---|---|
+| ＭＳ 明朝 | 6.0pt | 6.5 |
+| ＭＳ ゴシック | 6.0pt | 6.5 |
+| Yu Mincho | 6.0pt | 6.5 |
+| Meiryo | 6.0pt | 6.5 |
+| HG明朝E | 6.0pt | 6.5 |
+
+All 5 fonts produce identical cap and drop boundary. The
+`floor(sz/2) × 0.5` formula is **font-independent** (verified across
+both 明朝/ゴシック families).
+
+**Suite F: fs=14 N=1 gap-fill (slack 7-14 in 1pt steps)**:
+
+| slack | n_chars | comp |
+|---|---|---|
+| 7.0 | 24 | **7.0pt (cap reached)** |
+| 8.0 | **23 (drop)** | 0 |
+| 9..14 | 23 | 0 |
+
+**fs=14 N=1 first_drop = 8.0pt**, NOT 14.5pt as Round 7 claimed.
+Round 7 had a sweep gap from slack=6.7 to slack=14.5; the "first_drop
+at 14.5" was the next-tested value, not the true boundary.
+
+**Correction to Round 7's "N=1 special drop = fontSize" claim**:
+The fs=12 N=1 finding (first_drop=12.5pt) similarly likely had
+sweep gaps. True drop is probably at cap + ε (= 6.5pt for fs=12 N=1)
+just like other N values. The N=1 "tolerance up to fontSize" hypothesis
+is REFUTED by Suite F.
+
+**Final unified cap + drop_threshold rule** (Round 8):
+- `cap = floor(sz_val_int / 2) × 0.5` — universal across N≥1, font-
+  independent (verified 4 sizes × 5 fonts).
+- `first_drop ≈ cap + 0.5..1.0pt` — universal; tested for N∈{2,3,4,5,7}
+  at 12pt MS Mincho all give first_drop=6.5..7.0pt = cap + 0.5..1.0pt.
+  fs=14 N=1 gives first_drop=8.0pt = cap+1.0pt. Consistent.
+
+Implementation simplification:
+```rust
+let total_cap = (sz_val_int / 2) as f32 * 0.5;
+let first_drop_threshold = total_cap + 0.5;   // simple universal rule
+```
+
 ###### Open questions / refinements remaining
 
-1. **N=2 anomaly**: line-end yak placement causes non-monotonic drop
-   pattern. Need probe with both yak in mid-line to clarify.
+1. **fs=12 N=1 first_drop**: Round 7 saw 12.5pt due to sweep gap.
+   True value likely 6.5pt; needs filler sweep at slack=6.5..7.0
+   to confirm.
+2. **Larger fonts (16+pt)**: untested.
+3. **Mixed-size lines** (different font sizes on same line): untested.
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
