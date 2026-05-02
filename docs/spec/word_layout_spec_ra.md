@@ -6863,15 +6863,31 @@ bottom-bucket docs containing tables. **Empirically REFUTED 2026-05-03**:
 | Pre-fix            | 3.2646       | — | baseline |
 | Step 1: components 1+2 removed (3 retained) | 3.2221 | **−0.0425** | REVERTED |
 | Step 2: component 3 removed (1+2 retained)  | 3.2290 | **−0.0356** | REVERTED |
+| Step 3: component 1 only removed (2+3 retained) | 3.2338 | **−0.0308** | REVERTED |
 
 **Step 1**: 7 regressions (worst 1ec1 −0.0194, b35 −0.0117, d77a −0.0085,
-e3c545 −0.0082). 3 wins. Net negative.
+e3c545 −0.0082). 3 wins.
 
 **Step 2**: 4 regressions (worst d77a −0.0269, b35 −0.0084). 2 wins.
-Also net negative.
 
-**Both attempts REVERTED**. The §13.6 fix path is NOT viable as currently
-understood.
+**Step 3**: 4 regressions (worst d77a −0.0180, 1ec1 −0.0122, 04b88e −0.0046,
+e3c545 −0.0022). 3 wins (459f +0.0022, 2ea81a +0.0026, 1636d +0.0018).
+
+**All three attempts REVERTED**. The §13.6 fix path is EXHAUSTED — every
+combination of removing the 3 components regresses bottom-5 floor.
+
+**Final conclusion**: the +2.5pt aggregate offset in Oxi is REQUIRED for
+visual alignment with Word, even though it makes COM Information(6) values
+differ by +2.5pt between Word and Oxi. The §13.6 universal "Word dy=0"
+rule is real on the Word side but does NOT translate to an Oxi code fix.
+Likely root cause: COM Information(6) reports line-box top while Oxi's
+LayoutElement Y is glyph top — apples-to-oranges comparison.
+
+**§13.6 Oxi-side fix recommendation**: RETRACTED. The 3 cumulative additions
+in `crates/oxidocs-core/src/layout/mod.rs` (lines 5258-5260, 5283/5444-5447,
+5800-5810) **MUST BE PRESERVED** as-is. The c245888 analysis correctly
+identified them as the source of +2.5pt offset, but mis-recommended their
+removal — that offset is NEEDED for visual fidelity.
 
 **Why the fix failed**:
 
