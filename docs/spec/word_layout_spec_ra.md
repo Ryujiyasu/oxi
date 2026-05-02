@@ -1165,6 +1165,112 @@ So:
   `tools/metrics/measure_m2_position_sweep.py`
 - Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
 
+#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02)
+
+**Status**: characterized. Mech 3 = same algorithm as Mech 2 but fires
+under `jc=left` as well as `jc=both`. Confirmed by per-line per-char
+COM measurement of `7f272a2dfd3b_index-21.docx` paragraphs 11/13/16/22/
+25/27-30/34 + 5 controlled clone-doc minimal repros.
+
+##### Trigger conditions
+
+ALL must hold:
+1. `<w:kern>` in `docDefaults.rPrDefault.rPr` (Mech 1 / 2 / 3 共通 gate)
+2. **Real-doc supporting files** (styles.xml + settings.xml + theme1.xml
+   + numbering.xml of a Word-generated docx). Synthesized minimal OOXML
+   does NOT trigger Mech 3 even with kern set — the trigger requires
+   some component in the supporting files (compat settings, theme,
+   rsids — exact discriminator unknown, see Session 51 notes).
+3. Line natural width > content_w (overflow > 0).
+4. ≥1 compressible yakumono at line position > 1.
+
+##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
+
+```
+fn mech3_compress(line, content_w, fontSize):
+    natural = sum(natural_widths_after_mech1)
+    slack = natural - content_w
+    if slack <= 0: return None
+    candidates = [c for c in line[1:] if c in TypeA∪TypeB
+                                       and not c.was_mech1_compressed]
+    return distribute_in_half_pt_steps(candidates, slack)
+            // total reduction == slack EXACTLY
+```
+
+The algorithm is the **same as Mech 2**: distribute slack across
+uncompressed yakumono in 0.5pt steps, sum equals slack. The only
+distinction from Mech 2 is the **alignment gate is relaxed** to
+include `jc=left`.
+
+##### Empirical regression — 5 minimal repros (clone of 7f272a)
+
+Tools: `measure_mech3_compression_formula.py` (5 probes × 2 alignments,
+all clone 7f272a's supporting files; only `document.xml` replaced).
+
+| Probe | jc | n_chars | natural_imp | actual | overflow | n_yak | comp_dist | total |
+|---|---|---|---|---|---|---|---|---|
+| P_yak1_short | left | 29 | 300.5 | 300.5 | −164.4 | 2 | 0/0 | 0 |
+| P_yak1_short | both | 29 | 300.5 | 300.5 | −164.4 | 2 | 0/0 | 0 |
+| P_yak2_long | left | 40 | 416.0 | 416.0 | −48.9 | 3 | 0/0/0 | 0 |
+| P_yak2_long | both | 40 | 416.0 | 416.0 | −48.9 | 3 | 0/0/0 | 0 |
+| **P_yak3_overflow** | **left** | **45** | **468.5** | **465.0** | **+3.6** | **3** | **1.0 / 1.5 / 1.0** | **3.5** |
+| **P_yak3_overflow** | **both** | **45** | **468.5** | **465.0** | **+3.6** | **3** | **1.0 / 1.5 / 1.0** | **3.5** |
+| P_yak2_padded | left | 37 | 384.5 | 384.5 | −80.4 | 2 | 0/0 | 0 |
+| P_yak2_padded | both | 37 | 384.5 | 384.5 | −80.4 | 2 | 0/0 | 0 |
+
+The **P_yak3_overflow** probe with overflow=+3.6pt produces 3.5pt total
+compression in **0.5pt-step distribution**: 1.0 / 1.5 / 1.0 (sum=3.5
+≈ overflow). **jc=left and jc=both produce IDENTICAL output**.
+
+No-overflow probes (yak1_short, yak2_long, yak2_padded) produce zero
+compression under both alignments — Mech 3 needs overflow to fire,
+same as Mech 2.
+
+##### 7f272a P13 reference data
+
+Original `7f272a2dfd3b_index-21.docx` paragraph 13 (jc=left, kern in
+docDefaults):
+
+| Line | n_chars | actual | n_yak | per-yak compression | total | overflow estimate |
+|---|---|---|---|---|---|---|
+| L1 | 44 | 454.5 | 3 | `（`=1.0, `）`=1.0, `、`=0.5 | 2.5pt | ≈ +2.5pt |
+| L2 | 45 | 465.0 | 3 | `（`=2.5, `）`=2.5, `、`=2.5 | 7.5pt | ≈ +7.5pt |
+
+Both lines: total compression ≈ overflow, distributed in 0.5pt steps.
+L1 distribution `(1.0, 1.0, 0.5)` and L2 distribution `(2.5, 2.5, 2.5)`
+are both valid 0.5pt-step partitions of their respective slacks. The
+distribution choice (uniform vs spread) appears to depend on slack
+size relative to candidate count.
+
+##### Hypotheses tested and falsified
+
+| Hypothesis | Status | Evidence |
+|---|---|---|
+| (a) slack distribution | **CONFIRMED** | All probes consistent: total_compression ≈ overflow, sum=slack |
+| (b) grid-snap driven | REFUTED | Compression amounts {1.0, 1.5, 2.5pt} are NOT multiples of `linePitch=18pt` or any character grid pitch |
+| (c) per-yak = font_size × const | REFUTED | Per-yak ratios vary (0.86, 0.90, 0.95, 0.76) line-by-line; no single constant fits |
+
+##### Implication for Oxi
+
+The Mech 2 implementation sketch in §4.7b is reusable for Mech 3 with
+**ONE change**: relax the alignment gate from `jc=both` to
+`jc ∈ {both, left}` when kern is on AND the doc has real-doc supporting
+files (proxied as: any of `useFELayout` / specific compat settings /
+theme1 present — exact discriminator TBD, see Session 51).
+
+Conservative implementation: extend Mech 2 to fire under jc=left when
+`docDefaults.rPr.kern` is present. Real-doc-supporting-files
+requirement may fall out automatically since synthesized minimal
+OOXML used by R32 sentinel tests will not have all the components.
+
+##### Source data
+
+- 7f272a per-line: `pipeline_data/mech3_7f272a_perline.json`,
+  `tools/metrics/measure_mech3_7f272a_per_line.py`
+- 5-probe formula investigation: `pipeline_data/mech3_compression_formula.json`,
+  `tools/metrics/measure_mech3_compression_formula.py`
+- Session 51 prior context: `session_51_mech3_minimal_repro.md`
+
 ---
 
 ## 5. Page Break (page_break)
@@ -2017,18 +2123,47 @@ continuous-only § 11.1 cases × {n_s1, font, size} + 4 continuous-with-columns
 - **Cell-level takes priority**
 - COM confirmed: tbl=10, cell(1,1)=20 -> R1C1 text_x is 10pt right of R2C1
 
-### 13.3 Border Width Effect on Text Position
+### 13.3 Border Width Effect on Text Position (REFUTED 2026-05-02, `ra2_cell_border_absorption_v2`)
+
+**CORRECTED FORMULA** (border has NO effect on text x position):
 
 ```
-fn text_position_in_cell(cell_x, padding, border_width) -> f32:
-    return cell_x + padding + border_width / 2.0
+fn text_position_in_cell(cell_x, padding) -> f32:
+    return cell_x + padding   # border_width is NOT a factor
 ```
 
-**COM measurement confirmed:**
-- border=0: text_x=77.0
-- border=4halfpt(2pt): text_x=77.0 (no difference? absorbed into padding)
-- border=12halfpt(6pt): text_x=77.5 (+0.5pt)
-- border=24halfpt(12pt): text_x=78.5 (+1.5pt)
+**COM measurement confirmed via 40 fixtures** (4 paddings × 10 border widths,
+fixtures built directly via Word COM `cell.Borders(1).LineWidth = wdLineWidthN`):
+
+| Padding | text_x (with border 0..6pt — all 10 widths) |
+|---------|---------------------------------------------|
+| 0.0pt   | 72.0pt (= margin) for all widths            |
+| 1.0pt   | 73.0pt for all widths                       |
+| 2.5pt   | 74.5pt for all widths                       |
+| 4.95pt  | 77.0pt for all widths                       |
+
+The diff between row 1 (with border applied) and row 2 (no border) is
+**0.00pt for every combination**. Word renders the border within the
+padding area (or overlapping with cell edge); text x is unaffected.
+
+**Old spec entry RETRACTED** — the previous claim:
+```
+fn text_position_in_cell = cell_x + padding + border_width / 2
+```
+with measurement points "border=6pt → +0.5pt, border=12pt → +1.5pt" was
+incorrect. Possibly a different Word version, padding setup, or measurement
+method. Modern Word (compat=15, COM-confirmed): **border width has no
+effect on text x position.**
+
+**Source:** `tools/metrics/build_cell_border_via_com.py` (40 fixtures via
+direct Word COM, padding ∈ {0, 1.0, 2.5, 4.95pt} × border ∈ {0, 0.25, 0.5,
+0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0pt}) +
+`tools/metrics/measure_cell_border_v2.py`.
+
+Note: an earlier python-docx-authored fixture sweep failed because Word
+did not interpret python-docx's `<w:tcBorders>` XML as an active border
+(`Borders(1).LineStyle=0` reported despite `w:val="single"` in XML). The
+v2 build via COM avoids this and produces unambiguous data.
 
 ### 13.4 Cell Vertical Alignment (vAlign)
 
