@@ -3128,6 +3128,47 @@ fn render_break(br: &Break, layout: &mut Layout) {
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
 - Column break in 1-col layout: probably treated as line break or page break.
 
+### 5.HH Footnote/Endnote rendering (Round 84, 2026-05-03)
+
+ECMA-376 §17.11 — footnotes/endnotes in separate XML parts
+(`footnotes.xml`, `endnotes.xml`) referenced from body runs via
+`<w:footnoteReference w:id="..."/>` / `<w:endnoteReference>`.
+
+**Test design**: body with footnote reference at end of "BodyText".
+
+| variant | body n_chars | d.Footnotes count | footnote text |
+|---|---|---|---|
+| V1 no footnote | 8 (BodyText) | 0 | "" |
+| V2 with footnote | 8 (BodyText) | 1 | "FNText" |
+
+Source: `pipeline_data/footnote.json` (2 m).
+
+**Findings**:
+1. **Body character enumeration excludes footnotes**: `d.Range().Characters`
+   returns only body; footnote reference markers and footnote text NOT included.
+2. **Footnotes accessible via `d.Footnotes` API**: count + Range.Text per footnote.
+3. **Reference marker (superscript number)**: visually rendered in body
+   but not exposed as character; tied to footnote via id.
+4. Footnote content stored in separate XML part (`footnotes.xml`).
+5. Endnotes follow same pattern (separate `endnotes.xml`, `d.Endnotes` API).
+
+**Implementation in Oxi**:
+- Parse `<w:footnoteReference w:id="N">` in body runs.
+- Resolve via relationships to `footnotes.xml` part.
+- Parse `<w:footnote w:id="N">` for content; reserve id=-1 (separator)
+  and id=0 (continuationSeparator).
+- At render time:
+  - Body shows superscript reference marker (auto-generated number).
+  - Footnote area at page bottom (above footer zone) shows the
+    matching `<w:footnote>` content.
+
+**Caveats** (Round 85+ open):
+- Endnote position (default end of section) untested.
+- Footnote numbering format (`<w:numFmt>`) and restart per page/section
+  untested.
+- Footnote area sizing / overflow to next page untested.
+- Visible rendering verification not done.
+
 ### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
 
 ECMA-376 §17.6.4 — section property `<w:cols w:num="N" w:space="..."/>`
