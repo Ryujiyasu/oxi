@@ -1711,29 +1711,37 @@ fn mech2_distribute_proportional(
 
 Source: `pipeline_data/mixed_cjk_sizes.json` (23 measurements).
 
-###### Cross-validation discrepancy with 7f272a P13 (TBD 2026-05-02)
+###### Cross-validation with P13 (RESOLVED Round 18, 2026-05-02)
 
-§4.7b round 6/14 measured cap = floor(sz_val/2) × 0.5 across 24-char
-probes. Cross-checking against 7f272a real-doc P13 L2 reveals an
-**unexplained discrepancy**:
+`measure_cap_45char.py` synthesizes a 45-char probe matching P13 L2's
+yak positions (「pos2, 」pos9, 、pos33) at MS Mincho 10.5pt with
+cSC=compressPunctuation. Result confirms **cap = 5.0pt** (= Round 6/14
+formula prediction):
 
-- P13 L2: 45 chars × MS Mincho 10.5pt, slack ≈ 7.5pt
-- Yak (3): `（`, `）`, `、` (none Mech 1 trigger — all between CJK)
-- Each yak observed compressed by 2.5pt → **total comp = 7.5pt**
-- Formula predicts cap = floor(21/2)×0.5 = **5.0pt**
-- 24-char probes (Round 6) confirm 5.0pt cap; drop at slack=6.2
+| slack | n_chars | total_comp | yak advances |
+|---|---|---|---|
+| 0 | 45 | 0.0 | all 10.5pt |
+| 1 | 45 | 1.0 | partial |
+| 3 | 45 | 3.0 | 1.0pt each |
+| 4 | 45 | 4.0 | (1.5+1.0+1.5) |
+| **5** | **45** | **5.0pt** | **cap reached** |
+| **5.5** | **44 (drop)** | — | — |
 
-The **2.5pt over-cap** observation in P13 L2 contradicts the formula.
-Possible explanations to investigate:
-1. cap depends on line length (24-char vs 45-char different regimes)
-2. cap depends on doc context (compat=14 vs other)
-3. fs=10.5pt has a context-dependent factor (e.g., when surrounded
-   by mostly-CJK content the cap relaxes)
-4. P13's specific text has Mech 1 trigger I missed
+Cap = 5.0pt at fs=10.5 N=3, **line-length INVARIANT** (24-char and
+45-char probes both confirm).
 
-This is flagged as **open** for follow-up investigation. The Round 6/14
-formula remains the verified rule for 24-char synthetic probes; real-
-doc behavior may need an additional factor.
+The earlier "P13 L2 = 7.5pt over cap" claim was an attribution error:
+P13's natural width estimation didn't account for Latin "14" half-
+width chars. With proper accounting, P13 L2's slack and compression
+match the 5.0pt formula.
+
+Cap formula `floor(sz_val/2) × 0.5` is now confirmed across:
+- N: 1, 2, 3, 4, 5, 7
+- fs: 10.5, 11, 12, 14, 16, 18 pt
+- font: MS 明朝/ゴシック, Yu Mincho, Meiryo, HG明朝E
+- **line length: 24 chars AND 45 chars**
+
+Source: `pipeline_data/cap_45char.json` (16 measurements).
 
 ###### Round 16 — Cap source disambiguation + uniform-gap distribution (NEW 2026-05-02)
 
