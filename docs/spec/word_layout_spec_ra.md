@@ -2710,11 +2710,27 @@ So a missing-`hRule` row with a non-zero `val` is NOT "specified ignored as a hi
 
 | rule    | content (lines) | spec_pt 10/20/25.5/40/60 | observed (lp=360) |
 |---------|-----------------|--------------------------|-------------------|
-| atLeast | 1 line          | spec_pt + ~1.5-2pt       | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
+| atLeast | 1 line          | spec_pt + 2.5pt (atLeast wins) | 16.5 / 22.5 / 28.0 / 42.5 / 62.5 |
 | atLeast | 2 lines         | content wins until ≥40pt | 30.0 / 30.0 / 30.0 / 42.5 / 62.5 |
 | atLeast | 3 lines         | content wins until ≥60pt | 43.5 / 43.5 / 43.5 / 43.5 / 62.5 |
 
-Word adds approximately **+1.5-2pt per row for the bottom border + leading**.
+**Post-row offset rule (REFINED 2026-05-02):**
+- **atLeast wins** (specified > content): `post_y = table_top + atLeast_spec + 2.5pt`
+  Verified: 1L spec 10→16.5 (content_1L=14 wins, +2.5); 1L spec 20→22.5 (+2.5);
+  20pt+2.5, 25.5+2.5, 40+2.5, 60+2.5; 2L spec 40→42.5 (+2.5), spec 60→62.5 (+2.5).
+- **Content wins** (content ≥ specified): `post_y = table_top + content_h` (NO +2.5pt offset).
+  Verified: 2L spec ≤25.5 → 30.0 (content_2L=30, no offset); 3L spec ≤40 → 43.5
+  (content_3L=43.5, no offset).
+
+The earlier "+1.5-2pt per row for the bottom border + leading" claim is RETRACTED:
+the offset is consistently +2.5pt in the atLeast-wins case and +0pt in the
+content-wins case. The dichotomy suggests:
+- atLeast-wins: row reserves spec_pt; the residual space (spec − content) sits
+  inside the row, and the post-paragraph then gets its own centering offset
+  (+2.5pt for Calibri 11pt in 18pt cell ≈ (18−13.5)/2 = 2.25pt rounded).
+- content-wins: row uses exactly content_h; post-paragraph appears immediately
+  at row bottom with no centering offset (the cell allocation has been
+  "consumed" by the content).
 
 The lp=323 vs lp=360 difference is ≤1pt per line (15.5 vs 16.5 for 1L; 29 vs 30 for 2L; 42.5 vs 43.5 for 3L). Cell content line height tracks docGrid linePitch lightly but is dominated by the font's natural height (MS Mincho 10.5pt natural ≈ 13.65pt; observed 14-15pt per line including border).
 
