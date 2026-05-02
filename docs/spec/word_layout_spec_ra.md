@@ -732,6 +732,80 @@ One-quarter em rounded to nearest 0.5pt, half rounded up.
 
 **Impact on 49-doc set:** `japanese_font_mixing_baseline.docx` (12pt, single CJK→Latin boundary) — Oxi's L1 has 0.5pt extra room → fits 1 extra char (W=54, O=55, |dch|=1.0). This is the **last residual** in the 49-doc bottleneck list as of 2026-04-08.
 
+### 4.6.2.1 autoSpaceDE/DN gate orthogonality (Round 23/24, 2026-05-02)
+
+§4.6.2 measured boundary extra values (2.5–4.5pt by fs) but did not
+characterize the autoSpaceDE/autoSpaceDN flags that control whether
+the boundary fires at all. Round 23/24 close this question.
+
+**Round 23 (settings.xml-level)**: `<w:autoSpaceDE>` /
+`<w:autoSpaceDN>` placed inside `word/settings.xml` had **NO effect**
+on boundary spacing in any of 4 setting combinations × 5 probes.
+Boundary extra always applied at full +3.0pt for fs=12.
+
+**Round 24 (pPr-level + styles docDefaults)**: same flags inside
+`<w:pPr>` or styles `<w:docDefaults><w:pPrDefault><w:pPr>` **DO** work.
+Tested at fs=12pt MS Mincho + Times New Roman:
+
+| probe | desc | def | pprDE=0 | pprDN=0 | pprDE=DN=0 | styDE=DN=0 |
+|---|---|---|---|---|---|---|
+| `漢a` | kana→letter | 15.0 | **12.0** | 15.0 | 12.0 | 12.0 |
+| `漢1` | kana→digit | 15.0 | 15.0 | **12.0** | 12.0 | 12.0 |
+| `1漢` | digit→kana | 8.5 | 8.5 | **6.0** | 6.0 | 6.0 |
+| `a漢` | letter→kana | 7.5 | **5.5** | 7.5 | 5.5 | 5.5 |
+
+(advance values for the boundary char; bold = flag fired)
+
+**Three orthogonality findings**:
+1. **autoSpaceDE** controls letter↔kana boundary ONLY — has no
+   effect on digit boundaries.
+2. **autoSpaceDN** controls digit↔kana boundary ONLY — has no
+   effect on letter boundaries.
+3. **DE and DN are independent flags**; setting one does not
+   imply the other. Default for both = ON.
+
+**Spec location of the flag**: paragraph properties (CT_PPrBase per
+ECMA-376 §17.3.1.4 / §17.3.1.5). Apply via:
+- `<w:pPr><w:autoSpaceDE w:val="0"/></w:pPr>` (per-paragraph)
+- styles.xml docDefaults pPrDefault (document-wide default)
+- styles.xml `<w:style>` pPr (per-style)
+
+**settings.xml** has its own `<w:autoSpaceLikeWord95>` and similar
+compatibility flags but the autoSpaceDE/DN at `<w:settings>` root
+(if even valid in the schema) has no rendering effect — confirmed
+across 20 measurements.
+
+**Glyph asymmetry observation** (Round 24, opens follow-up):
+For 12pt Times New Roman + MS Mincho:
+- 漢→a boundary extra = +3.0pt (kana char widened)
+- 漢→1 boundary extra = +3.0pt (kana char widened)
+- a→漢 boundary extra = **+2.0pt** (Latin char widened)
+- 1→漢 boundary extra = **+2.5pt** (Latin char widened)
+
+§4.6.2 prior table showed `Mは` 'M' at fs=12 → +3.0pt extra (upper-case
+M, ~6.0pt natural). Round 24 measures lower-case 'a' (5.5pt natural)
+→ +2.0pt and digit '1' (6.0pt natural) → +2.5pt. The extra is NOT
+a constant +floor(fs/2+0.5)*0.5 in the Latin→CJK direction; it
+appears glyph-width dependent (smaller natural → smaller extra).
+
+Hypothesis: in the Latin→CJK direction, Word adds a smaller extra
+because the optical gap is computed from the kana side rather than
+the Latin side, with some compensation for the Latin glyph's right
+sidebearing. Round 25+ should sweep more letters {i, M, w, A, T} and
+digits {0..9} at fs=12 to derive the per-glyph rule.
+
+**Implementation in Oxi**:
+- Parse `w:autoSpaceDE` and `w:autoSpaceDN` from pPr / style chain
+  (currently may not be parsed — check `crates/oxidocs-core/src/parser/ooxml.rs`).
+- Default: both flags = true.
+- Gate kana↔letter boundary on autoSpaceDE; gate kana↔digit boundary
+  on autoSpaceDN.
+- §4.6.2 formula valid for kana→Latin direction; Latin→kana direction
+  appears glyph-dependent (Round 25+ TBD).
+
+Source: `pipeline_data/autospace_dn.json` (Round 23, 20 m),
+`pipeline_data/autospace_ppr.json` (Round 24, 20 m).
+
 ### 4.6.3 CJK-Adjacent Space Width — eastAsia attribute dependent (2026-04-08 COM確定)
 
 The Latin space (U+0020) widening when adjacent to CJK characters (the "5.0/5.5pt half-em" rule from `cjk_space_width_spec.md` memory) is **NOT universally applied**. It depends on whether the run's `<w:rFonts>` element has an explicit `w:eastAsia` attribute.
