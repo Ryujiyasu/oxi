@@ -1002,6 +1002,41 @@ Source: `pipeline_data/autospace_cross_font.json` (20 m).
 Source: `pipeline_data/autospace_dn.json` (Round 23, 20 m),
 `pipeline_data/autospace_ppr.json` (Round 24, 20 m).
 
+###### Round 30 — autoSpaceDE/DN inheritance chain (CONFIRMED 2026-05-02)
+
+Validates standard ECMA-376 inheritance for the autoSpaceDE flag.
+Probe: `漢a` (kana→letter, expected 漢 advance = 15.0pt with DE=on,
+12.0pt with DE=off at fs=12 TNR + MSM).
+
+| variant | DE source chain | expected 漢 | observed | match |
+|---|---|---|---|---|
+| V6 baseline | (default ON) | 15.0pt | 15.0pt | ✓ |
+| V1 | docDefaults pPrDefault DE=0 | 12.0pt | 12.0pt | ✓ |
+| V2 | Normal style pPr DE=0, p uses Normal | 12.0pt | 12.0pt | ✓ |
+| V3 | Normal DE=0, Custom basedOn Normal (no override), p uses Custom | 12.0pt | 12.0pt | ✓ |
+| V4 | Normal DE=0, Custom basedOn Normal explicitly DE=1, p uses Custom | 15.0pt | 15.0pt | ✓ |
+| V5 | Custom DE=0, p pPr explicitly DE=1 | 15.0pt | 15.0pt | ✓ |
+
+Source: `pipeline_data/autospace_inherit.json` (6 m).
+
+**Inheritance order** (lowest → highest priority):
+1. Built-in default = ON (autoSpaceDE/DN both default to true)
+2. docDefaults pPrDefault explicit value
+3. Style chain (resolve basedOn bottom-up; child explicit wins over parent)
+4. Paragraph pPr explicit value
+
+This is standard ECMA-376 §17.7 paragraph properties inheritance,
+empirically confirmed for autoSpaceDE.
+
+**Implementation in Oxi**: parser must walk the chain:
+1. Start with default = true
+2. Apply docDefaults pPrDefault if `<w:autoSpaceDE>` present
+3. Walk style basedOn chain (root to leaf); apply explicit values
+4. Apply paragraph pPr if `<w:autoSpaceDE>` present
+
+The same logic applies to autoSpaceDN (untested but assumed identical
+per ECMA-376).
+
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
 **Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
