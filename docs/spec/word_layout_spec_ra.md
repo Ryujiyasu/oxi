@@ -6744,16 +6744,46 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
-### 13.6 First Cell First-Character Y Position (RESEARCH-STATUS 2026-05-03)
+### 13.6 First Cell First-Character Y Position (RESOLVED 2026-05-03)
 
-**⚠️ Implementation interpretation REVERTED 2026-05-03**: The "3 cumulative
-additions" interpretation from c245888 was implemented and verified — result:
-**Path A bottom-5 floor 3.2646 → 3.2221 (Δ -0.0425, 7 docs regressed)**. The
-+2.5pt Oxi additions were COMPENSATING for an upstream bug (likely line-box-top
-vs glyph-top reporting mismatch), not pure error. Real fix path requires
-identifying the upstream bug. Spec entry below documents the **Word-side
-universal rule** which IS confirmed; the Oxi-side "fix recommendation" is
-RETRACTED.
+**✅ RESOLVED 2026-05-03 — measurement reference-frame mismatch confirmed**:
+
+The §13.6 universal "Word dy=0" rule (45 tables / 14 docs) measures Word's
+**COM `Information(6)`** which reports **line-box top**. Oxi's LayoutElement.y
+stores **glyph top** (passed directly to GDI TextOutW). The two reference
+frames differ by **(line_height − natural_height) / 2 ≈ 2.5pt** for typical
+10.5pt body in 18pt grid — exactly the §3.3 / §13.4 centering offset.
+
+**Empirical verification (b35 page 1)**:
+
+| measurement | reference frame | value |
+|-------------|----------------|-------|
+| Word para 1 (Information(6)) | line-box top | 72.0pt = top_margin |
+| Word table 1 top (Information(6)) | line-box top | 126.0pt |
+| Word first cell first char (Information(6)) | line-box top | 126.0pt (dy=0 ✓) |
+| Oxi first text element.y | glyph top | 74.5pt = top_margin + 2.5pt |
+| Oxi first cell first char.y (cached) | glyph top | 128.5pt (= 126.0 + 2.5pt) |
+
+The +2.5pt difference is the SAME at body-paragraph level (74.5 vs 72.0)
+and at first-cell level (128.5 vs 126.0). It's NOT a table-specific bug —
+it's a universal reference-frame difference between COM and Oxi internal.
+
+**Visual rendering verification**: GDI TextOutW(x, y) places glyph top-left
+at (x, y). Both Word and Oxi render the glyph at top_margin + ~2.5pt
+visually. Word's Information(6) reporting line-box top doesn't change
+visual placement.
+
+**Implication for Oxi**: NO FIX NEEDED. The 3 "cumulative additions" in
+`crates/oxidocs-core/src/layout/mod.rs` (cursor_y += top_bw, pad_t = bw,
+cell_text_y_off centering) correctly position glyph tops at Word's actual
+visual position. c245888's analysis identified the mechanical reality but
+mis-recommended their removal. All 3 fix attempts (2026-05-03) regressed
+bottom-5 floor by 0.03-0.04pt — confirming these additions are required.
+
+**§13.6 status**: Word-side universal rule (line-box top dy=0) STANDS as
+descriptive characterization of Word's COM behavior. Oxi-side "fix
+recommendation" is **fully RETRACTED** — Oxi's current implementation
+is correct for visual fidelity.
 
 **Universal Word rule (45 tables across 14 docs, dy=0 for all — Word side
 ONLY)**:
