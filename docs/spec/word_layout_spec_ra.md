@@ -950,6 +950,395 @@ than the 12pt-derived 1.0pt — possibly 1.25-1.5pt at design size.
 2. `rsb_pt(fs) = rsb_du × fs / units_per_em`
 3. boundary_adv = round_to_0.5pt(natural_adv + §4.6.2_extra − rsb_pt)
 
+###### Round 50 — autoSpaceDE/DN does NOT fire on fullwidth Latin (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.4/.5 — autoSpaceDE/DN trigger refined.
+
+**Test design**: 漢 + Latin chars at fs=12 TNR + MSM with various
+halfwidth vs fullwidth variants.
+
+| variant | probe | 漢 advance | boundary fires? |
+|---|---|---|---|
+| V1 halfwidth `a` (U+0061) | 漢a | **15.0** | ✓ (= 12 + 3.0pt extra) |
+| V2 fullwidth `Ａ` (U+FF21) | 漢Ａ | **12.0** | ✗ NO |
+| V3 fullwidth `１` (U+FF11) | 漢１ | **12.0** | ✗ NO |
+| V4 halfwidth uppercase `A` | 漢A | 15.0 | ✓ |
+| V5 fullwidth → kana | Ａ漢 | Ａ=12.0 | ✗ NO |
+
+Source: `pipeline_data/fullwidth_latin.json` (5 m).
+
+**Findings**:
+
+1. **autoSpaceDE/DN fires ONLY on HALFWIDTH Latin**:
+   - halfwidth (a-z, A-Z, 0-9, U+0030-0039, U+0041-005A, U+0061-007A): ✓ fires
+   - fullwidth (Ａ-Ｚ, ａ-ｚ, ０-９, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A): ✗ does NOT fire
+
+2. **Reason**: fullwidth Latin chars are already same-width as CJK
+   (12pt at fs=12pt MSM). No boundary spacing needed since visual
+   alignment already balanced.
+
+3. **Trigger condition refinement** (updates §4.6.2 Round 22 rule):
+   - autoSpaceDE: kana ↔ HALFWIDTH letter (a-z, A-Z) — fires
+   - autoSpaceDN: kana ↔ HALFWIDTH digit (0-9) — fires
+   - kana ↔ FULLWIDTH Latin (any case): does NOT fire
+
+**Implementation in Oxi**:
+
+```rust
+fn is_autospace_de_trigger_char(ch: char) -> bool {
+    // Halfwidth ASCII letters + digits ONLY
+    matches!(ch, 'a'..='z' | 'A'..='Z' | '0'..='9')
+}
+
+fn is_fullwidth_latin(ch: char) -> bool {
+    matches!(ch as u32,
+        0xFF10..=0xFF19  // Fullwidth digits ０-９
+      | 0xFF21..=0xFF3A  // Fullwidth uppercase Ａ-Ｚ
+      | 0xFF41..=0xFF5A) // Fullwidth lowercase ａ-ｚ
+}
+```
+
+The current `is_ascii_alphanumeric()` check at `layout/mod.rs:4727`
+correctly excludes fullwidth chars (since `is_ascii_*` only matches
+U+0000-007F range). This finding confirms the existing logic is
+correct — fullwidth chars don't satisfy `is_ascii_alphanumeric()` so
+they correctly skip the boundary path.
+
+###### Round 51 — halfwidth katakana does NOT trigger autoSpaceDE (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.4/.5 trigger refined further. Round 50 found
+fullwidth Latin doesn't fire; Round 51 closes halfwidth katakana case.
+
+**Test design**: 漢 + various katakana variants at fs=12 MS Mincho.
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 漢 + ア (fullwidth U+30A2) | 漢 | 12.0 | no boundary (CJK adjacent) |
+| V2 漢 + ｱ (halfwidth U+FF71) | 漢 | **12.0** | **no boundary!** |
+| V3 ア + 漢 | ア | 12.0 | no boundary |
+| V4 ｱ + 漢 | ｱ | **6.0** | halfwidth ｱ natural = fs/2 |
+| V5 漢漢 (baseline) | 漢 | 12.0 | reference |
+
+Source: `pipeline_data/halfwidth_katakana.json` (5 m).
+
+**Findings**:
+
+1. **Halfwidth katakana** (ｱ-ｿ U+FF66-FF9F) has **natural advance =
+   fs/2** (= 6pt at fs=12), genuinely half-width as the name suggests.
+
+2. **autoSpaceDE/DN does NOT fire on halfwidth katakana ↔ kana**:
+   - V2: 漢ｱ → 漢=12.0 (no +3pt extra)
+   - V4: ｱ漢 → ｱ=6.0 (just natural, no boundary added)
+
+3. **Trigger condition FINAL** (combining Rounds 24, 50, 51):
+   - autoSpaceDE fires for: kana ↔ HALFWIDTH ASCII letter (a-z, A-Z) ONLY
+   - autoSpaceDN fires for: kana ↔ HALFWIDTH ASCII digit (0-9) ONLY
+   - Fullwidth Latin (Ａ-Ｚ, ０-９): NO fire (Round 50)
+   - Halfwidth katakana (ｱ-ｿ): NO fire (Round 51)
+   - Fullwidth katakana (ア-ン): NO fire (CJK adjacent, no boundary needed)
+
+4. Word's intent: autoSpaceDE = "ASCII alphanumeric ↔ kana" boundary
+   spacing, narrower than just "halfwidth Latin". Other halfwidth
+   chars (katakana) are treated as CJK in this context.
+
+**Updated Oxi check**:
+
+```rust
+fn is_autospace_de_letter(ch: char) -> bool {
+    // ASCII letters ONLY (not halfwidth katakana, not fullwidth Latin)
+    ch.is_ascii_alphabetic()  // a-z, A-Z
+}
+
+fn is_autospace_dn_digit(ch: char) -> bool {
+    ch.is_ascii_digit()  // 0-9
+}
+```
+
+The current `is_ascii_alphanumeric()` correctly excludes katakana
+(both halfwidth and fullwidth) and fullwidth Latin (none of these
+satisfy `is_ascii_*`).
+
+###### Round 52 — kanji/hiragana/fullwidth-katakana all trigger boundary (CONFIRMED 2026-05-02)
+
+§4.6.2 boundary fires identically for all 3 fullwidth CJK char types
+when adjacent to halfwidth ASCII alphanumeric.
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 漢a (kanji U+6F22) | 漢 | 15.0 | reference |
+| V2 あa (hiragana U+3042) | あ | **15.0** | identical to V1 |
+| V3 アa (fullwidth katakana U+30A2) | ア | **15.0** | identical |
+| V4 a漢 | a | 7.5 | reference (RSB-aware) |
+| V5 aあ | a | **7.5** | identical |
+| V6 aア | a | **7.5** | identical |
+
+Source: `pipeline_data/hiragana_boundary.json` (6 m).
+
+**Findings**:
+
+- All 3 fullwidth CJK char types (kanji ideograph, hiragana,
+  fullwidth katakana) produce IDENTICAL boundary advances.
+- Confirms §4.6.2 trigger uses "fullwidth CJK character" broadly,
+  not specifically ideographs.
+
+**Final §4.6.2 trigger condition (FULLY CONFIRMED Rounds 24, 50, 51, 52)**:
+
+The boundary fires when **HALFWIDTH ASCII alphanumeric** (a-z, A-Z, 0-9
+= U+0030-0039, U+0041-005A, U+0061-007A) is adjacent to ANY of:
+- Kanji ideographs (CJK Unified Ideographs U+4E00-9FFF + extensions)
+- Hiragana (U+3040-309F)
+- Fullwidth katakana (U+30A0-30FF)
+
+Boundary does NOT fire when adjacent to:
+- Halfwidth katakana (U+FF66-FF9F) — Round 51
+- Fullwidth Latin (U+FF10-FF19, U+FF21-FF5A) — Round 50
+- Other CJK punctuation (Type B yak per §4.7) — separately handled
+  by Mech 1/2
+
+**Implementation in Oxi**:
+
+```rust
+fn is_cjk_for_autospace(ch: char) -> bool {
+    // Fullwidth kanji + hiragana + fullwidth katakana
+    matches!(ch as u32,
+        0x3040..=0x309F           // hiragana
+      | 0x30A0..=0x30FF           // fullwidth katakana
+      | 0x4E00..=0x9FFF           // CJK Unified
+      | 0x3400..=0x4DBF           // CJK Extension A
+      | 0x20000..=0x2A6DF         // CJK Extension B
+        // (etc. for other ideograph blocks)
+    )
+}
+// Halfwidth katakana (FF66-FF9F) and fullwidth Latin (FF00-FF6F mostly)
+// are NOT in this set.
+```
+
+###### Round 53 — autoSpaceDN trigger symmetric to DE (CONFIRMED 2026-05-02)
+
+Round 52 confirmed all 3 fullwidth CJK types fire boundary with
+halfwidth letter (autoSpaceDE). Round 53 verifies the same for
+halfwidth digit (autoSpaceDN).
+
+| variant | first char | adv | matches DE? |
+|---|---|---|---|
+| V1 漢1 (kanji + digit) | 漢 | 15.0 | ✓ same as 漢a |
+| V2 あ1 (hiragana + digit) | あ | **15.0** | ✓ |
+| V3 ア1 (fullwidth katakana + digit) | ア | **15.0** | ✓ |
+| V4 1漢 | 1 | 8.5 | ✓ |
+| V5 1あ | 1 | **8.5** | ✓ |
+| V6 1ア | 1 | **8.5** | ✓ |
+
+Source: `pipeline_data/hiragana_digit.json` (6 m).
+
+**Findings**:
+
+- All 3 fullwidth CJK types (kanji/hiragana/fullwidth katakana) fire
+  autoSpaceDN identically with halfwidth digit (0-9).
+- Boundary advance values match autoSpaceDE letter test exactly:
+  - kana side: 15.0pt = 12.0 + 3.0 (boundary extra)
+  - digit side: 8.5pt = 6.0 (digit natural) + 2.5 (RSB-aware extra)
+- Confirms autoSpaceDE/DN are symmetric in CJK-side trigger; only
+  differ on Latin-side char class (letter vs digit).
+
+**Final unified rule**:
+
+```
+autoSpaceDE fires when (kana_char ↔ ascii_letter)
+autoSpaceDN fires when (kana_char ↔ ascii_digit)
+where:
+  kana_char ∈ {kanji, hiragana, fullwidth katakana}
+  ascii_letter ∈ {a-z, A-Z}
+  ascii_digit ∈ {0-9}
+```
+
+The trigger is symmetric for boundaries in both directions
+(CJK→Latin and Latin→CJK).
+
+###### Round 54 — halfwidth katakana × halfwidth Latin FIRES (REFINEMENT 2026-05-02)
+
+Round 51 found 漢ｱ (full CJK + half kata) does NOT fire boundary,
+suggesting halfwidth katakana doesn't trigger. Round 54 finds the
+opposite for ｱa (half kata + half Latin).
+
+| variant | first char | adv | finding |
+|---|---|---|---|
+| V1 ｱa | ｱ | **9.0** (= 6 + 3) | **boundary FIRES** |
+| V2 aｱ | a | **7.5** (= 5.5 + 2 RSB-aware) | **boundary FIRES** |
+| V3 ｱア (control) | ｱ | 6.0 (natural) | no boundary |
+
+Source: `pipeline_data/half_half.json` (3 m).
+
+**TRUE FINAL RULE** (unifies Rounds 24, 50, 51, 52, 53, 54):
+
+```
+autoSpaceDE fires at Japanese-domain ↔ Latin-domain transition
+where the Latin-domain side is HALFWIDTH ASCII letter (a-z, A-Z).
+
+autoSpaceDN fires at Japanese-domain ↔ Latin-domain transition
+where the Latin-domain side is HALFWIDTH ASCII digit (0-9).
+```
+
+**Japanese-domain** (right side of CJK font region):
+- Kanji ideographs (CJK Unified U+4E00-9FFF + extensions)
+- Hiragana (U+3040-309F)
+- Fullwidth katakana (U+30A0-30FF)
+- **Halfwidth katakana** (U+FF66-FF9F)
+- Fullwidth Latin (U+FF10-FF19, U+FF21-FF5A) — fullwidth display
+
+**Latin-domain** (ASCII region):
+- Halfwidth ASCII letter (U+0041-005A, U+0061-007A) → autoSpaceDE
+- Halfwidth ASCII digit (U+0030-0039) → autoSpaceDN
+
+**Why Round 51 didn't fire**:
+- 漢ｱ: BOTH chars are Japanese-domain (full kanji + half kata).
+  No transition → no boundary.
+- ｱ漢: BOTH Japanese-domain → no transition → no boundary.
+
+**Why Round 54 V1/V2 fire**:
+- ｱa: ｱ (Japanese-domain) ↔ a (Latin-domain) → transition → boundary
+- aｱ: a (Latin-domain) ↔ ｱ (Japanese-domain) → transition → boundary
+
+This unification explains all observations:
+- 漢a (Round 24): full kanji (Jp) ↔ half a (Lat) → fires ✓
+- あa (Round 52): hiragana (Jp) ↔ half a (Lat) → fires ✓
+- アa (Round 52): full kata (Jp) ↔ half a (Lat) → fires ✓
+- 漢Ａ (Round 50): full kanji (Jp) ↔ full Ａ (Jp) → no transition → no fire ✓
+- 漢ｱ (Round 51): both Jp → no transition → no fire ✓
+- ｱa (Round 54): half kata (Jp) ↔ half a (Lat) → fires ✓
+- 漢1 (Round 53): full kanji (Jp) ↔ half 1 (Lat) → fires ✓
+
+**Implementation in Oxi**:
+
+```rust
+fn is_japanese_domain(ch: char) -> bool {
+    matches!(ch as u32,
+        0x3040..=0x309F   // hiragana
+      | 0x30A0..=0x30FF   // fullwidth katakana
+      | 0x4E00..=0x9FFF   // CJK Unified
+      | 0x3400..=0x4DBF   // CJK Ext A
+      | 0xFF66..=0xFF9F   // halfwidth katakana ← NEW from Round 54
+      | 0xFF10..=0xFF19   // fullwidth digits
+      | 0xFF21..=0xFF3A   // fullwidth uppercase Latin
+      | 0xFF41..=0xFF5A)  // fullwidth lowercase Latin
+}
+
+fn is_latin_domain_alphanumeric(ch: char) -> bool {
+    ch.is_ascii_alphanumeric()  // a-z, A-Z, 0-9
+}
+
+fn boundary_fires(prev: char, curr: char) -> bool {
+    (is_japanese_domain(prev) && is_latin_domain_alphanumeric(curr))
+        || (is_latin_domain_alphanumeric(prev) && is_japanese_domain(curr))
+}
+```
+
+This refines Oxi's current `is_ascii_alphanumeric()` check at
+`layout/mod.rs:4727` — needs to also include halfwidth katakana
+in the "Japanese side" detection. Current code may miss the ｱa
+boundary because it treats halfwidth katakana as outside the
+Japanese-side check.
+
+###### Round 55 — w:lang does NOT affect autoSpaceDE (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.2.20 `<w:lang>` run property tested for boundary
+gating. 6 variants × probe 漢a:
+
+| variant | w:lang | 漢 adv |
+|---|---|---|
+| V1 no lang | — | 15.0 ✓ |
+| V2 val=ja-JP | ja-JP | 15.0 |
+| V3 val=en-US | en-US | 15.0 |
+| V4 eastAsia=ja-JP | ja-JP | 15.0 |
+| V5 eastAsia=en-US | en-US | 15.0 |
+| V6 combined | val=en, eastAsia=ja | 15.0 |
+
+Source: `pipeline_data/lang_effect.json` (6 m).
+
+**Findings**: All 6 variants produce identical boundary firing (漢=15.0).
+The `w:lang` attribute does NOT gate autoSpaceDE; trigger is purely
+character-class based (Japanese-domain ↔ Latin-domain per Round 54).
+
+**Implementation**: Oxi need not check `w:lang` for autoSpaceDE
+boundary decisions. Lang affects spell-check/font-substitution
+selection, but layout-level boundary spacing is character-class
+based only.
+
+**Caveats** (Round 56+ open):
+- Other fullwidth scripts (Greek, Cyrillic) untested but unlikely
+  to occur in practice.
+- Halfwidth digit (e.g., U+FF10 ０) ↔ halfwidth Latin behavior:
+  ０a or 0Ａ — both expected to fire (one Lat-domain, one Jp-domain).
+
+###### Round 42 — balanceSingleByteDoubleByteWidth disables RSB asymmetry (NEW 2026-05-02)
+
+**MAJOR FINDING**: ECMA-376 §17.15.1.4 settings.xml flag
+`<w:balanceSingleByteDoubleByteWidth>` switches the Latin→kana
+boundary formula between RSB-aware (default OFF) and symmetric
+(when ON).
+
+Test probe: `漢a漢b漢c` at fs=12 TNR + MSM, varying flag presence.
+
+| variant | 漢 | a | 漢 | b | 漢 | c |
+|---|---|---|---|---|---|---|
+| V1 default | 15.0 | 7.5 | 15.0 | 8.5 | 15.0 | (no adv) |
+| V2 ON (val=1 implicit) | 15.0 | **8.5** | 15.0 | **9.0** | 15.0 | (no adv) |
+| V3 OFF (val=0) | 15.0 | 7.5 | 15.0 | 8.5 | 15.0 | (no adv) |
+
+Source: `pipeline_data/balance_byte.json` (3 m).
+
+**Interpretation**:
+
+- V1 default ≡ V3 (OFF): default behavior is OFF. Latin→kana extra
+  follows Round 25's RSB-aware formula:
+  - 'a' adv = 5.5 + 2.0pt = 7.5pt (rsb=1.0pt)
+  - 'b' adv = 6.0 + 2.5pt = 8.5pt (rsb=0.5pt)
+
+- V2 ON: Latin→kana extra **becomes symmetric +3.0pt** (= same as
+  kana→Latin direction):
+  - 'a' adv = 5.5 + **3.0pt** = 8.5pt (RSB asymmetry removed)
+  - 'b' adv = 6.0 + **3.0pt** = 9.0pt (RSB asymmetry removed)
+
+- CJK side (漢=15.0pt = 12.0 + 3.0pt) unchanged in all variants.
+
+**Updated formula dispatcher**:
+
+```rust
+fn latin_to_kana_boundary_advance(
+    glyph: char, fs: f32, balance_byte_width: bool
+) -> f32 {
+    let nat = glyph_natural_advance(glyph, fs);
+    let extra_pt = ((fs / 2.0) + 0.5).floor() * 0.5;  // §4.6.2
+    if balance_byte_width {
+        // Symmetric: use full extra, no RSB subtraction
+        nat + extra_pt
+    } else {
+        // Default: RSB-aware (Round 25)
+        let rsb = glyph_right_side_bearing(glyph, fs);
+        nat + extra_pt - rsb
+    }
+}
+```
+
+**Implications**:
+
+- Round 25's RSB formula (Latin→kana = nat + extra - rsb) is
+  CONDITIONAL on `balanceSingleByteDoubleByteWidth = false`.
+- When the flag is present in settings.xml (modern Word default
+  for new Japanese docs varies), boundary becomes symmetric.
+- Documents with the flag set will have larger Latin→kana
+  boundaries than predicted by pure RSB formula.
+
+**For Oxi**:
+- Parse `<w:balanceSingleByteDoubleByteWidth>` from settings.xml
+- Default to OFF if not present
+- Dispatch boundary formula based on flag
+
+**Caveats** (Round 43+ open):
+- Only TNR + MSM at fs=12 tested. Other fonts/sizes assumed to
+  follow same pattern (untested).
+- Interaction with `useFELayout`, `compatibilityMode` and other
+  settings.xml flags untested.
+
 ###### Round 27 — cross-font RSB validation (CONFIRMED 2026-05-02)
 
 Tested Round 25 RSB-based formula on Arial and Calibri at fs=12pt:
@@ -1001,6 +1390,2492 @@ Source: `pipeline_data/autospace_cross_font.json` (20 m).
 
 Source: `pipeline_data/autospace_dn.json` (Round 23, 20 m),
 `pipeline_data/autospace_ppr.json` (Round 24, 20 m).
+
+###### Round 30 — autoSpaceDE/DN inheritance chain (CONFIRMED 2026-05-02)
+
+Validates standard ECMA-376 inheritance for the autoSpaceDE flag.
+Probe: `漢a` (kana→letter, expected 漢 advance = 15.0pt with DE=on,
+12.0pt with DE=off at fs=12 TNR + MSM).
+
+| variant | DE source chain | expected 漢 | observed | match |
+|---|---|---|---|---|
+| V6 baseline | (default ON) | 15.0pt | 15.0pt | ✓ |
+| V1 | docDefaults pPrDefault DE=0 | 12.0pt | 12.0pt | ✓ |
+| V2 | Normal style pPr DE=0, p uses Normal | 12.0pt | 12.0pt | ✓ |
+| V3 | Normal DE=0, Custom basedOn Normal (no override), p uses Custom | 12.0pt | 12.0pt | ✓ |
+| V4 | Normal DE=0, Custom basedOn Normal explicitly DE=1, p uses Custom | 15.0pt | 15.0pt | ✓ |
+| V5 | Custom DE=0, p pPr explicitly DE=1 | 15.0pt | 15.0pt | ✓ |
+
+Source: `pipeline_data/autospace_inherit.json` (6 m).
+
+**Inheritance order** (lowest → highest priority):
+1. Built-in default = ON (autoSpaceDE/DN both default to true)
+2. docDefaults pPrDefault explicit value
+3. Style chain (resolve basedOn bottom-up; child explicit wins over parent)
+4. Paragraph pPr explicit value
+
+This is standard ECMA-376 §17.7 paragraph properties inheritance,
+empirically confirmed for autoSpaceDE.
+
+**Implementation in Oxi**: parser must walk the chain:
+1. Start with default = true
+2. Apply docDefaults pPrDefault if `<w:autoSpaceDE>` present
+3. Walk style basedOn chain (root to leaf); apply explicit values
+4. Apply paragraph pPr if `<w:autoSpaceDE>` present
+
+The same logic applies to autoSpaceDN — verified Round 35.
+
+###### Round 35 — autoSpaceDN inheritance verified identical to DE
+
+Round 30 verified autoSpaceDE inheritance via 6 variants. Round 35
+runs the same 6 variants for autoSpaceDN with probe `漢1` (kana→digit).
+
+| variant | DN source chain | expected 漢 | observed | match |
+|---|---|---|---|---|
+| V6 baseline (default ON) | — | 15.0pt | 15.0pt | ✓ |
+| V1 docDefaults pPrDefault DN=0 | docDef | 12.0pt | 12.0pt | ✓ |
+| V2 Normal style DN=0 | style | 12.0pt | 12.0pt | ✓ |
+| V3 Custom basedOn Normal (no override) | inherit | 12.0pt | 12.0pt | ✓ |
+| V4 Custom overrides DN=1 | child wins | 15.0pt | 15.0pt | ✓ |
+| V5 pPr override DN=1 | pPr wins | 15.0pt | 15.0pt | ✓ |
+
+Source: `pipeline_data/autospace_dn_inherit.json` (6 m).
+
+**Confirmation**: autoSpaceDN inheritance chain is IDENTICAL to
+autoSpaceDE. Both flags follow the same 4-level hierarchy:
+1. Built-in default = true
+2. docDefaults pPrDefault explicit value
+3. Style chain (resolve basedOn bottom-up; child explicit wins)
+4. Paragraph pPr explicit value
+
+### 4.6.4 overflowPunct (ぶら下がり) — line-end Type B yak overflow (Round 31, 2026-05-02)
+
+ECMA-376 §17.3.1.32 paragraph property `<w:overflowPunct>` controls
+whether line-ending punctuation (Type B yak: 」、。, etc.) may extend
+past the right margin. Japanese typography convention "ぶら下がり".
+
+**Test design**: 21-char probe (`漢×20 + 」`), fs=12 MS Mincho, jc=left.
+Vary content width (cw) to bracket overflow behavior.
+
+| cw (pt) | right_edge x | def (no setting) | val=1 (ON) | val=0 (OFF) |
+|---|---|---|---|---|
+| 252 (natural fit) | 337 | n=21 (fits) | n=21 (fits) | n=21 (fits) |
+| 246 (slack 6pt) | 331 | n=21, 」 at x=331 | n=21, 」 at x=331 | **n=19, wraps** |
+| 240 (slack 12pt) | 325 | n=21, 」 at x=325 | n=21, 」 at x=325 | **n=19, wraps** |
+| 235 (slack 17pt) | 320 | n=19, wraps | n=19, wraps | n=19, wraps |
+
+Source: `pipeline_data/overflow_punct.json` (12 m).
+
+**Findings**:
+
+1. **Default = ON**: `def` ≡ `val=1` across all slacks. Japanese-
+   localized Word's effective default.
+
+2. **overflowPunct=ON**: line-end Type B yak positioned with its
+   **left edge at right margin**. Yak's full advance (12pt at fs=12)
+   extends past right_edge into margin. Maximum overflow =
+   `yak_natural_advance` (= fs for full-width yak).
+
+3. **overflowPunct=OFF**: yak must fit within content width. When 」
+   doesn't fit, line wraps with **line-start kinsoku retreat** (」
+   cannot start a line per gyo-tou-kinsoku, so preceding 漢 also
+   moves to line 2 → line 1 ends with 19 chars, line 2 = 漢」).
+
+4. **Limit**: overflow only saves wrap up to ONE yak's full width.
+   When cw is so tight that even ignoring the trailing yak can't
+   fit preceding chars (cw=235 → only 19 chars fit at 12pt natural),
+   the flag is irrelevant — line wraps regardless.
+
+**Visual geometry**:
+```
+overflowPunct=ON, cw=240, last char = 」:
+  page_margin=85    content_width=240    right_edge=325
+  ├─────────┤├──────── content area ─────────┤
+              漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢」
+                                                325→337 (12pt overflow)
+                                                ↑
+                                          left edge of 」 at right_edge
+
+overflowPunct=OFF, cw=240:
+  漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢          (19 chars on line 1)
+  漢」                                          (kinsoku retreat → line 2)
+```
+
+**Implementation in Oxi**:
+- Parse `<w:overflowPunct>` from pPr / style chain (Round 30 inheritance).
+- Default: ON for Japanese localization.
+- When applying line break, if last char would be a Type B yak
+  exceeding right_edge by ≤ yak_advance, allow it to overflow.
+  Otherwise (or when flag=OFF), invoke standard line break with
+  line-start kinsoku retreat.
+
+**Caveats** (Round 32+ open):
+- Only Type B yak (」) tested. Type A 「 unlikely at line end (it
+  opens, not closes). Other line-end punctuation behavior unknown.
+- Cell-internal overflowPunct not tested; assumed identical.
+- Interaction with Mech 2 cap when both compression AND overflow
+  could fire simultaneously — not tested.
+
+### 4.6.5.1 w:kinsoku flag — disable 禁則 entirely (Round 38, 2026-05-02)
+
+ECMA-376 §17.3.1.16 paragraph property `<w:kinsoku>` controls
+whether east Asian typography rules (kinsoku line breaking) are
+applied for this paragraph.
+
+**Test design**: same probe as Round 32 (漢×20 + 」 at cw=246,
+overflowPunct=off). 3 variants of kinsoku flag.
+
+| variant | line 1 | line 2 | retreat |
+|---|---|---|---|
+| V1 def (no override) | 漢×19 (19 chars) | 漢」 (2 chars) | 1-char retreat fires |
+| V2 val=0 (OFF) | 漢×20 (20 chars) | **」 alone** | NO retreat — 」 at line[0] |
+| V3 val=1 (ON) | 漢×19 (19 chars) | 漢」 (2 chars) | retreat fires |
+
+Source: `pipeline_data/kinsoku_flag.json` (3 m).
+
+**Findings**:
+1. **Default = ON** (V1 ≡ V3 results identical)
+2. **kinsoku=0**: completely disables 線頭/行末禁則. Line-start
+   forbidden chars (」) allowed at line[0]. Round 32's 1-char retreat
+   does NOT fire.
+3. **kinsoku=1**: explicit confirmation of standard kinsoku behavior.
+
+**Implementation in Oxi**: parse `<w:kinsoku>` from pPr/style chain
+(default ON for Japanese). Gate Round 32's retreat algorithm on
+this flag:
+
+```rust
+fn apply_kinsoku_retreat(line_break_idx: usize, chars: &[Char],
+                          kinsoku_enabled: bool) -> usize {
+    if !kinsoku_enabled {
+        return line_break_idx;  // no retreat
+    }
+    if is_line_start_forbidden(chars[line_break_idx]) {
+        line_break_idx - 1
+    } else {
+        line_break_idx
+    }
+}
+```
+
+**Interaction with other flags**:
+- `kinsoku=0` overrides line-start 禁則 retreat entirely
+- `overflowPunct=on` allows line-end yak overflow even with kinsoku=on
+  (independent mechanism per Round 31)
+- These two flags can combine in 4 modes; only Round 32 (k=on, op=off)
+  and Round 38 V2 (k=off, op=off) tested.
+
+### 4.6.5 Line-start Kinsoku retreat depth = 1 char (Round 32, 2026-05-02)
+
+When a line's natural break would place a line-start-forbidden char
+(Type B yak: 」、。）, etc.) at the beginning of the next line, Word
+retreats the line break by **exactly 1 char** to avoid the violation.
+The retreat depth is INDEPENDENT of how many consecutive forbidden
+chars follow.
+
+**Test design**: 漢×20 + tail variants. cw chosen to force the tail's
+first char to be at line2 start. overflowPunct=0 to disable hanging.
+
+| probe | tail | line1 (chars) | line2 (chars) | retreat |
+|---|---|---|---|---|
+| P1 | 」 | 漢×19 (19) | 漢」 (2) | **1** |
+| P2 | 」」 | 漢×19 (19) | 漢」」 (3) | **1** |
+| P3 | 」、 | 漢×19 (19) | 漢」、 (3) | **1** |
+| P4 | 」、） | 漢×19 (19) | 漢」、） (4) | **1** |
+| P5 | 、漢 | 漢×20 + 、 (21) | 漢 (1) | **0** |
+
+Source: `pipeline_data/kinsoku_retreat.json` (5 m).
+
+**Findings**:
+
+1. **Retreat depth = exactly 1 char** for all forbidden-yak-prefixed
+   line breaks. Even with 3 consecutive forbidden chars (P4: 」、）),
+   1 retreat is enough — line2 then starts with 漢 (CJK, legal),
+   and the forbidden chars become mid-line / line-end (which are OK).
+
+2. **No retreat fires** when natural break already lands on a legal
+   line-start (P5: 、 at line end is allowed; line2 starts with 漢
+   = legal CJK, no violation, no retreat).
+
+3. Word's rule: *minimum disturbance to avoid line-start violation*.
+   Don't try to "balance" or "evenly retreat".
+
+**Implementation in Oxi**:
+```rust
+fn apply_line_start_kinsoku_retreat(line_break_idx: usize, chars: &[Char]) -> usize {
+    let candidate_first_char = chars[line_break_idx];
+    if is_line_start_forbidden(candidate_first_char) {
+        line_break_idx - 1  // retreat exactly 1 char
+    } else {
+        line_break_idx  // no retreat
+    }
+}
+
+fn is_line_start_forbidden(ch: char) -> bool {
+    // Type B yak (closing brackets, terminating punctuation)
+    matches!(ch, '」' | '』' | '）' | '］' | '｝'
+                | '、' | '。' | '，' | '．'
+                | '？' | '！' | '；' | '：'
+                | /* etc. per JIS X 4051 */)
+}
+```
+
+The 1-char retreat invariant simplifies the algorithm: no need for
+recursive retreat, no need to look beyond the immediate line-start
+candidate.
+
+**Caveats** (Round 33+ open):
+- Tested at fs=12 MS Mincho only. Multi-character forbidden compounds
+  (e.g., line2 starts with `」「` — type B then type A) might trigger
+  different retreat behavior.
+- Untested: line break inside a long Latin word (different rule apply).
+- Untested: interaction with hyphenation / wordWrap.
+
+### 4.6.14 Explicit tab stops alignment (Round 45, 2026-05-02)
+
+ECMA-376 §17.3.1.38 — `<w:tabs>` paragraph property defines explicit
+tab stops. Each `<w:tab w:val="..." w:pos="..."/>` element specifies
+alignment and absolute position from left margin (in twentieths of a pt).
+
+**Test design**: probe `"A\tBCD"` at fs=12 TNR with tab_pos=144pt.
+Right margin x = 85 + 144 = 229pt.
+
+| variant | tab advance | B at x | formula | matches |
+|---|---|---|---|---|
+| V1 left | 135.5pt | 229.0 | `tab_x` | ✓ |
+| V2 center | 123.0pt | 216.5 | `tab_x − text_width/2` | ✓ (24/2=12, 229-12=217 → 216.5) |
+| V3 right | 111.0pt | 204.5 | `tab_x − text_width` | ✓ (229-24=205 → 204.5) |
+| V4 decimal (no decimal char) | 111.0pt | 204.5 | = V3 (right) | ✓ |
+
+Source: `pipeline_data/tab_stops.json` (4 m).
+
+**Findings**:
+
+1. **left tab** (`w:val="left"`): subsequent text starts AT tab position.
+2. **center tab** (`w:val="center"`): text centered ON tab position.
+   B starts at `tab_x − (BCD_natural_width / 2)`.
+3. **right tab** (`w:val="right"`): text right-aligned TO tab position.
+   B starts at `tab_x − BCD_natural_width`.
+4. **decimal tab** (`w:val="decimal"`): with no decimal point in
+   subsequent text, behaves identically to right tab.
+   With decimal text (e.g., "1.5"), alignment would occur at the
+   decimal point (untested).
+
+5. **Tab character advance**: variable — fills space from previous
+   char's right edge to the target tab position. Computed as
+   `target_x − previous_char_right_edge_x`.
+
+**Implementation in Oxi**:
+```rust
+fn process_tab(prev_x: f32, tab: &TabStop, run_text: &str, font: &Font) -> f32 {
+    let tab_x = tab.pos_pt + page_margin;
+    let text_width = compute_natural_width(run_text, font);
+    let text_start_x = match tab.alignment {
+        TabAlign::Left => tab_x,
+        TabAlign::Center => tab_x - text_width / 2.0,
+        TabAlign::Right => tab_x - text_width,
+        TabAlign::Decimal => {
+            if let Some(decimal_pos) = run_text.find(['.', ',']) {
+                let pre_decimal = &run_text[..decimal_pos];
+                tab_x - compute_natural_width(pre_decimal, font)
+            } else {
+                tab_x - text_width  // = right
+            }
+        }
+    };
+    text_start_x  // tab character spans (prev_x .. text_start_x)
+}
+```
+
+###### Round 46 — Decimal tab with actual decimal char (CONFIRMED 2026-05-02)
+
+Round 45 caveat resolved. With decimal tab + text containing `.`,
+Word aligns the `.` character EXACTLY at tab_pos.
+
+| variant | text | '.' at x | target | offset |
+|---|---|---|---|---|
+| V1 "12.34" | (decimal middle) | 229.0 | 229.0 | **0.0** ✓ |
+| V2 "1.234" | (decimal early) | 229.0 | 229.0 | **0.0** ✓ |
+| V3 "1234.5" | (decimal late) | 229.0 | 229.0 | **0.0** ✓ |
+| V4 "1234" | (no decimal) | — | — | text right-aligned to tab_pos |
+
+Source: `pipeline_data/decimal_tab.json` (4 m).
+
+**Refined formula** for decimal tab:
+```rust
+if text.contains(['.', ',']) {
+    let decimal_pos = text.find_decimal_char();
+    let pre_decimal = &text[..decimal_pos];
+    let pre_width = compute_natural_width(pre_decimal, font);
+    text_start_x = tab_x - pre_width  // decimal char lands at tab_x
+} else {
+    let text_width = compute_natural_width(text, font);
+    text_start_x = tab_x - text_width  // = right tab behavior
+}
+```
+
+The decimal-tab rule is essentially "right-align the part BEFORE the
+decimal point AT tab_pos". When no decimal present, the entire text
+is treated as "before-decimal", giving right-tab behavior.
+
+###### Round 47 — Tab leaders are visual-only (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 `<w:tab w:leader="...">` attribute. Tested:
+none / dot / hyphen / underscore / middleDot.
+
+| variant | A x | tab adv | B x | n_chars |
+|---|---|---|---|---|
+| none | 85.0 | 135.5 | 229.0 | 3 |
+| dot | 85.0 | 135.5 | 229.0 | 3 |
+| hyphen | 85.0 | 135.5 | 229.0 | 3 |
+| underscore | 85.0 | 135.5 | 229.0 | 3 |
+| middleDot | 85.0 | 135.5 | 229.0 | 3 |
+
+Source: `pipeline_data/tab_leader.json` (5 m).
+
+**Findings**:
+- All 5 variants produce IDENTICAL char counts and positions.
+- Leader characters are drawn during rendering as pure visual fill;
+  they are NOT added to the document character stream.
+- Tab character advance unchanged (135.5pt in all variants).
+- For Oxi: parse `w:leader` for rendering hints (draw leader glyphs
+  in tab gap), but layout calculations (advance, wrap, etc.) are
+  unaffected — treat identically to no leader.
+
+###### Round 48 — Multi-tab consumption + default tab fallback (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 — multiple `<w:tab>` stops in one paragraph
+are consumed in order by successive `\t` characters in text.
+
+**Test design**: probes with 2-3 tab stops + corresponding `\t` chars.
+
+| variant | tab stops (pt) | text | A | B | C | D |
+|---|---|---|---|---|---|---|
+| V1 | 100, 200 | A\tB\tC | 85 | 185 (= 85+100) | 285 (= 85+200) | — |
+| V2 | 50, 150, 250 | A\tB\tC\tD | 85 | 135 (= 85+50) | 235 | 335 |
+| V3 | 100 only (2 tabs in text) | A\tB\tC | 85 | 185 (= tab1) | 211 (= 193 + 18pt fallback) | — |
+
+Source: `pipeline_data/multi_tabs.json` (3 m).
+
+**Findings**:
+
+1. **Multiple stops consumed in order**: each `\t` advances to the next
+   defined stop (V1: 2 stops, 2 tabs perfectly align; V2: 3 stops, 3 tabs).
+
+2. **Default tab fallback**: when stops are exhausted, additional `\t`
+   uses the default tab interval (settings.xml `<w:defaultTabStop>`,
+   default 360tw = 18pt for Japanese-localized Word; fallback is
+   relative to current x position).
+
+3. **V3 C position**: B's right edge at x=193, second `\t` advances 18pt
+   (default step) → C at x=211. Confirms default step kicks in only
+   after defined stops are consumed.
+
+**Implementation in Oxi**:
+```rust
+fn process_tab_with_stops(prev_x: f32, tab_stops: &[TabStop],
+                           consumed: usize, default_step_pt: f32,
+                           run_text: &str) -> (f32, usize) {
+    if consumed < tab_stops.len() {
+        let stop = &tab_stops[consumed];
+        // Apply alignment formula (Round 45-46)
+        let text_start_x = compute_text_start(prev_x, stop, run_text);
+        (text_start_x, consumed + 1)
+    } else {
+        // Default tab fallback
+        let next_default = ((prev_x - page_margin) / default_step_pt).ceil() * default_step_pt + page_margin;
+        (next_default, consumed)
+    }
+}
+```
+
+###### Round 49 — Tab clear removes inherited tabs (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.38 — `<w:tab w:val="clear" w:pos="N"/>` in a
+derived paragraph style removes the inherited tab at position N.
+
+**Test design**: Normal style with tab @100pt, Custom basedOn Normal
+with various tabs configurations. Probe `A\tB\tC`.
+
+| variant | Custom tabs | A | B | C | finding |
+|---|---|---|---|---|---|
+| V1 inherits | (no override) | 85 | **185** (= 85+100 inherited) | 211 | Normal's tab inherited |
+| V2 adds | add @200pt | 85 | 185 (inherited 100pt) | **285** (Custom 200pt) | both active |
+| V3 clears | clear @100pt + add @200pt | 85 | **285** (NOT 185!) | 295 | inherited tab REMOVED |
+
+Source: `pipeline_data/tab_clear.json` (3 m).
+
+**Findings**:
+
+1. **`<w:tab w:val="clear" w:pos=N>` correctly removes the inherited
+   tab at position N** from the parent style.
+
+2. Only the new tabs from the derived style remain active after clear.
+
+3. **Anomaly**: V3 second `\t` advances only 2pt (B's right_x=293 →
+   C=295). Default tab step normally 18pt. This is an edge case —
+   Word's behavior when no defined tabs remain after a clear may
+   differ from the standard default fallback (Round 48). Likely
+   compat-mode or implementation-specific quirk; not a stable rule.
+
+**Implementation in Oxi**:
+
+```rust
+fn resolve_tab_stops(parent_tabs: &[TabStop], own_tabs: &[TabStop]) -> Vec<TabStop> {
+    let mut result: Vec<TabStop> = parent_tabs.iter().cloned().collect();
+    for own_tab in own_tabs {
+        if own_tab.alignment == TabAlign::Clear {
+            // Remove inherited tab at this position
+            result.retain(|t| t.pos_pt != own_tab.pos_pt);
+        } else {
+            // Replace existing or add
+            result.retain(|t| t.pos_pt != own_tab.pos_pt);
+            result.push(own_tab.clone());
+        }
+    }
+    result.sort_by_key(|t| (t.pos_pt * 100.0) as i64);
+    result
+}
+```
+
+**Caveats** (Round 50+ open):
+- Comma decimal vs period decimal — locale-dependent? untested.
+- Tab in middle of run (run boundary at \t) vs separate run-per-piece
+  may differ — only single-run probes tested.
+- V3 anomalous 2pt default after clear — edge case, not a rule.
+
+### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
+
+ECMA-376 §17.3.1.1 — `<w:adjustRightInd>` paragraph property,
+"specifies whether the right indent shall be automatically adjusted
+when text within the paragraph is followed by a [grid]".
+
+**Test design**: paragraph with explicit right indent (30pt) + line-
+based docGrid (linePitch=360, type=lines), fs=12 MSM, jc=left.
+Probe 漢×30 to force wrap.
+
+| variant | line 1 n / last_x | line 2 n / last_x |
+|---|---|---|
+| V1 default | 22 / 337 | 8 / 169 |
+| V2 val=1 (ON) | 22 / 337 | 8 / 169 |
+| V3 val=0 (OFF) | 22 / 337 | 8 / 169 |
+
+Source: `pipeline_data/adjust_right_ind.json` (3 m).
+
+**Findings**:
+
+1. **No observable effect** at the tested configuration. All 3
+   variants produce identical line breaks and char positions.
+
+2. The right indent (30pt) is correctly applied — 22 chars × 12pt =
+   264pt fits; 23rd would exceed 270pt effective width (cw 300 − 30 ind).
+
+3. Possible reasons for no effect:
+   - **Line-based grid** (linePitch=360, type=lines) doesn't engage
+     adjustRightInd's char-based adjustment logic. Char-based grid
+     (`type="linesAndChars"`) might trigger it.
+   - **Modern Word (compat=15) may have deprecated or disabled** the
+     adjustment for typical layouts.
+   - Adjustment might only fire when right indent value is **between**
+     two grid boundaries, requiring a specific cw / indent combination.
+
+**Implementation in Oxi**:
+- For now: parse `<w:adjustRightInd>` from pPr / style chain (default ON
+  per ECMA), but layout effect can be a no-op for line-based grid.
+- Round 45+ TODO: test with char-based grid (linesAndChars type) to
+  determine actual rule.
+
+### 4.6.12 doNotExpandShiftReturn — soft-break line justification (Round 43, 2026-05-02)
+
+ECMA-376 §17.15.1.40 — settings.xml `<w:doNotExpandShiftReturn>`
+controls whether a line ending in Shift+Enter (`<w:br/>`, soft line
+break) is justified to full width when paragraph alignment is jc=both.
+
+**Test design**: paragraph with 漢×10 + `<w:br/>` + 漢×5 at fs=12 MSM,
+jc=both, cw=200pt (line 1 natural = 120pt, slack = 80pt).
+
+| variant | line 1 last_x | line 1 avg_adv | line 1 status |
+|---|---|---|---|
+| V1 default | 273.0 | 20.89pt | **JUSTIFIED** |
+| V2 val=1 (ON) | 193.0 | 12.0pt | natural (NOT expanded) |
+| V3 val=0 (OFF) | 273.0 | 20.89pt | JUSTIFIED |
+
+Source: `pipeline_data/donot_expand.json` (3 m).
+
+**Findings**:
+
+1. **Default behavior = OFF (= expand/justify)** — V1 ≡ V3.
+   This contradicts ECMA's stated "default ON" — modern Word
+   (compat=15) defaults the soft-break line to BE justified.
+
+2. **doNotExpandShiftReturn=ON (val=1)**: line ending in `<w:br/>`
+   is NOT expanded; remains at natural width.
+
+3. **doNotExpandShiftReturn=OFF (val=0)**: line IS justified to
+   full width (matches default behavior).
+
+4. **Tracking-space distribution** when justified:
+   - Slack = cw − natural = 200 − 120 = 80pt distributed across
+     9 inter-char gaps (10 chars on line)
+   - Per-gap extra = 80/9 ≈ 8.89pt
+   - Average char advance = base_advance(12) + tracking(~8.89) ≈ 20.89pt
+   - Last char keeps natural advance (line ends at right_edge − last_advance)
+
+**Implementation in Oxi**:
+- Parse `<w:doNotExpandShiftReturn>` from settings.xml.
+- Default: assume OFF (= expand) per modern Word behavior.
+- When line ends in `<w:br/>` AND paragraph jc=both AND flag is OFF/absent:
+  - Apply tracking-space distribution = (cw − natural_line_width) / (n_chars − 1)
+- When flag is ON: line remains at natural width (no tracking).
+
+**Caveats** (Round 44+ open):
+- Tested only with all-CJK content. Mixed Latin+CJK with soft break
+  may have different distribution rule (Latin spaces vs CJK gaps).
+- Interaction with Mech 1/2 yakumono compression untested when
+  soft-break line also has yakumono.
+- ECMA spec wording vs observed default discrepancy may indicate
+  Word's behavior differs by compat mode.
+
+### 4.6.11 w:position baseline shift = NO width effect (Round 41, 2026-05-02)
+
+ECMA-376 §17.3.2.24 — `<w:position w:val="N"/>` shifts text by N
+half-points (positive = up, negative = down). Distinct from vertAlign:
+position does NOT change font size.
+
+**Test design**: probe "abc" + "DEF" run with various position values
++ "ghi" at fs=12 TNR. Compare DEF advances and y-positions.
+
+| variant | DEF advances | y |
+|---|---|---|
+| V1 baseline (def lowercase, no position) | d=6.0, e=5.5 | 56.5 |
+| V2 position=12 (6pt up) | D=9.0, E=7.0, F=7.0 | 56.5 |
+| V3 position=-12 (6pt down) | D=9.0, E=7.0, F=7.0 | 56.5 |
+| V4 position=24 (12pt up) | D=9.0, E=7.0, F=7.0 | 56.5 |
+
+Source: `pipeline_data/position_shift.json` (4 m).
+
+**Findings**:
+
+1. **w:position does NOT affect advance widths**: V2/V3/V4 produce
+   identical DEF advances regardless of shift magnitude or direction.
+
+2. **Y-shift exists in rendering but not detectable via Information(6)**
+   (line top return). The visual baseline shift would be visible in
+   pixel-rendered output.
+
+3. **Distinct from vertAlign**:
+   - vertAlign: scales font (~0.7×) AND shifts baseline; advance reduced
+   - w:position: shifts baseline only; advance unchanged
+
+The DEF advance values (9.0, 7.0, 7.0) differ from V1's def (6.0,
+5.5, ?) because the variants use uppercase letters (D vs d) — not
+because of position effect.
+
+**Implementation in Oxi**:
+```rust
+fn apply_position_shift(run: &Run, glyph_y: f32) -> f32 {
+    let shift_pt = run.position_half_pt as f32 * 0.5;
+    glyph_y - shift_pt  // positive position → glyph rendered higher
+}
+```
+
+The shift applies only to the y rendering coordinate; advance widths,
+line wrap, and Mech 2 calculations remain unaffected.
+
+**Caveats** (Round 42+ open):
+- Line-height interaction with large positive position (e.g., 24
+  half-pts = 12pt up) — does line height grow to accommodate the
+  shifted glyph above the natural ascender? Not measured.
+- Combination with vertAlign — likely position adds on top of
+  vertAlign's auto-shift, but untested.
+
+### 4.6.10 vertAlign super/subscript (Round 40, 2026-05-02)
+
+ECMA-376 §17.3.2.42 — `<w:vertAlign w:val="superscript|subscript"/>`
+run property. Reduces font size and shifts baseline.
+
+**Test design**: probe "abc" + "DEF" run (vertAlign super or sub)
++ "ghi" at fs=12 TNR. Compare D/E/F advances vs plain uppercase D/E/F.
+
+| variant | D adv | E adv | F adv | total DEF |
+|---|---|---|---|---|
+| (plain D, E, F at fs=12 — Round 25 ref) | 8.5 | ~6.5 | ~6.0 | ~21pt |
+| V2 superscript DEF | 6.0 | 5.0 | 4.5 | 15.5pt |
+| V3 subscript DEF | 6.0 | 5.0 | 4.5 | 15.5pt |
+
+Source: `pipeline_data/vert_align.json` (3 m).
+
+**Findings**:
+
+1. **vertAlign DOES affect advance widths**: super/sub chars rendered
+   with reduced advance (~30% smaller). Effective scaling ratio for
+   TNR fs=12: D 6.0/8.5 = 0.71, suggesting effective font size
+   ≈ base × 0.7 ≈ 8.5pt.
+
+2. **Superscript and subscript have IDENTICAL advances**. Both
+   directions use the same reduced font; only baseline-shift direction
+   differs (super: up; sub: down).
+
+3. **Y-position shift not detectable via COM Information(6)**: that
+   method returns line top, not glyph top — the baseline shift exists
+   in rendering but is not exposed to the measurement we use.
+
+**Implementation in Oxi**:
+```rust
+fn render_run(run: &Run) -> Vec<Glyph> {
+    let effective_fs = match run.vert_align {
+        VertAlign::Baseline => run.font_size_pt,
+        VertAlign::Superscript | VertAlign::Subscript => run.font_size_pt * 0.7,
+    };
+    let baseline_offset = match run.vert_align {
+        VertAlign::Baseline => 0.0,
+        VertAlign::Superscript => -run.font_size_pt * 0.33,  // up
+        VertAlign::Subscript  =>  run.font_size_pt * 0.33,   // down
+    };
+    // Use effective_fs for glyph advance lookup
+    // Apply baseline_offset to y position when rendering
+    // ...
+}
+```
+
+The 0.7 advance scaling and 0.33 baseline shift are TNR-specific
+empirical values; other fonts may differ slightly. Spec doesn't
+define exact ratios — it's font/Word-version dependent.
+
+**Caveats** (Round 41+ open):
+- Other fonts (Arial, Calibri, MS Mincho) untested.
+- Line-height interaction with super/sub: does line height grow
+  to accommodate super-shift glyph above the baseline?
+- Mixed run on same line: super char in middle, line height effect.
+
+### 4.6.9 Decoration vs glyph-changing flags (Round 39, 2026-05-02)
+
+Run-property classification: which flags affect advance widths
+vs visual decoration only.
+
+**Test design**: probe "abcd" at fs=12 TNR with various run flags.
+
+| flag | a | b | c | span | width effect |
+|---|---|---|---|---|---|
+| (plain baseline) | 5.5 | 6.0 | 5.0 | 16.5pt | — |
+| `<w:strike/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:dstrike/>` (double) | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:u w:val="single"/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:u w:val="double"/>` | 5.5 | 6.0 | 5.0 | 16.5pt | **NONE** (visual only) |
+| `<w:b/>` (bold) | 6.0 | 6.5 | 5.5 | 18.0pt | **YES** (TNR Bold glyph) |
+| `<w:i/>` (italic) | 6.0 | 6.0 | 5.5 | 17.5pt | **YES** (TNR Italic glyph) |
+
+Source: `pipeline_data/strike_underline.json` (7 m).
+
+**Findings**:
+
+1. **Pure visual decoration** (no width effect):
+   - `<w:strike/>` (strikethrough)
+   - `<w:dstrike/>` (double strikethrough)
+   - `<w:u w:val="single|double|..."/>` (underline, all variants)
+
+2. **Glyph-changing flags** (different font face → different metrics):
+   - `<w:b/>` (bold) → TNR Bold typeface (~+0.5pt avg per char)
+   - `<w:i/>` (italic) → TNR Italic typeface
+   - Width changes match the actual typeface's design
+
+**Implementation in Oxi**:
+- Decoration flags: render the line/strike on top of glyphs at
+  layout time without adjusting advance widths.
+- Bold/italic flags: select the appropriate font face variant
+  (TNR Bold, TNR Italic) and use that face's glyph metrics.
+
+**Caveats** (Round 40+ open):
+- Color, highlight, shading: assumed visual-only but untested.
+- `<w:vertAlign w:val="superscript|subscript"/>`: scales font and
+  shifts baseline — likely affects advance — untested.
+- `<w:position w:val="N"/>` baseline shift: untested.
+- `<w:emboss>`, `<w:imprint>`, `<w:outline>`, `<w:shadow>` — text
+  effects, assumed visual-only.
+
+### 4.6.8 w:caps / w:smallCaps width effect (Round 37, 2026-05-02)
+
+ECMA-376 §17.3.2.5 caps and §17.3.2.33 smallCaps run properties.
+
+**caps**: transforms lowercase chars to uppercase rendering.
+**smallCaps**: transforms lowercase to small uppercase (uppercase
+glyph at reduced size).
+
+**Test design**: 4-char Latin probes at fs=12 Times New Roman with
+various flags. Compare advance widths.
+
+| variant | input text | rendered | first 3 advances | total span |
+|---|---|---|---|---|
+| V1 lower | abcd | abcd | a=5.5, b=6.0, c=5.0 | 16.5pt |
+| V2 +caps | abcd | ABCD | A=8.5, B=8.0, C=8.0 | 24.5pt |
+| V3 +smallCaps | abcd | (small caps) | a=7.0, b=6.0, c=6.5 | 19.5pt |
+| V4 explicit upper | ABCD | ABCD | A=8.5, B=8.0, C=8.0 | 24.5pt |
+| V5 +smallCaps mixed | AbCd | (mixed sizes) | A=8.5, b=6.5, C=8.0 | 23.0pt |
+
+Source: `pipeline_data/caps_smallcaps.json` (5 m).
+
+**Findings**:
+
+1. **w:caps** — full uppercase transformation:
+   - V2 advances ≡ V4 advances exactly (8.5, 8.0, 8.0)
+   - Implementation: apply Unicode uppercase mapping to text, use
+     uppercase glyph widths from font metrics.
+
+2. **w:smallCaps** — selective transformation:
+   - **Uppercase chars unchanged** (V5: A=8.5, C=8.0 = full uppercase)
+   - **Lowercase chars rendered as smaller uppercase**:
+     - V3 lowercase advances are between V1 lowercase and V4 uppercase
+     - Empirical scaling factor ≈ 0.80 of uppercase advance:
+       - 'a' smallCaps = 7.0 ≈ 8.5 × 0.82 (A at 80%)
+       - 'c' smallCaps = 6.5 ≈ 8.0 × 0.81 (C at 80%)
+     - Times New Roman has NO true smallCaps glyphs; Word fakes it
+       by rendering uppercase glyphs at ~80% of the run's font size
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_text_and_size(run: &Run) -> (String, f32) {
+    let base_size = run.font_size_pt;
+    let text = match (run.caps, run.small_caps) {
+        (true, _) => run.text.to_uppercase(),
+        (false, true) => run.text.clone(),  // see per-char rendering
+        _ => run.text.clone(),
+    };
+    (text, base_size)
+}
+
+fn render_char_advance(ch: char, run: &Run) -> f32 {
+    let base_size = run.font_size_pt;
+    if run.caps {
+        // ch already uppercased in text transform
+        glyph_advance(ch.to_uppercase(), base_size)
+    } else if run.small_caps {
+        if ch.is_lowercase() {
+            // uppercase glyph at ~80% font size
+            let small_size = base_size * 0.80;
+            glyph_advance(ch.to_ascii_uppercase(), small_size)
+        } else {
+            glyph_advance(ch, base_size)  // normal
+        }
+    } else {
+        glyph_advance(ch, base_size)
+    }
+}
+```
+
+**Caveats** (Round 38+ open):
+- 0.80 scaling factor measured for Times New Roman only; other
+  fonts (Arial, Calibri) may use different ratios — spec OOXML may
+  not define this precisely (it's font-feature dependent).
+- Fonts with TRUE OpenType smallCaps feature (sc1, sc2, c2sc)
+  would use designed glyphs, not scaling — untested.
+- Line height with smallCaps not measured (might use base size LH
+  or scaled LH).
+
+### 5.Y Empty paragraph height = pPr.rPr.sz × line-height ratio (Round 56, 2026-05-02)
+
+Empty paragraph (no run content) takes vertical space equal to its
+line-height as derived from `pPr.rPr.sz` (or docDefault.rPr.sz when
+not set).
+
+**Test design**: 2 paragraphs, P1 empty with various `pPr.rPr.sz`,
+P2 = "あ" at docDefault 12pt. Measure gap = P1 vertical height.
+
+| variant | sz_val | fs (pt) | gap (P1 height) | LH ratio |
+|---|---|---|---|---|
+| V1 no rPr (= docDefault) | 24 | 12.0 | 16.0pt | 1.333 |
+| V2 pPr.rPr.sz=24 | 24 | 12.0 | **16.0pt** (≡ V1) | 1.333 |
+| V3 pPr.rPr.sz=48 | 48 | 24.0 | 31.5pt | 1.313 |
+| V4 pPr.rPr.sz=18 | 18 | 9.0 | 12.0pt | 1.333 |
+| V5 pPr.rPr.sz=72 | 72 | 36.0 | 47.0pt | 1.306 |
+
+Source: `pipeline_data/empty_para_pprrpr.json` (5 m).
+
+**Findings**:
+
+1. **Empty paragraph height = `font_line_height(pPr.rPr.sz)`**.
+   Linear scaling with font size; LH ratio ~1.33 for MS Mincho with
+   minor rounding variation at larger sizes (0.5pt steps).
+
+2. **V1 ≡ V2 confirmed**: when P1 has no `pPr.rPr`, the docDefault.
+   rPrDefault.sz is used. Setting pPr.rPr.sz to the same value
+   produces identical height.
+
+3. **No special empty-paragraph height logic needed**: Word treats
+   the empty paragraph identically to a paragraph with one CJK char
+   at the effective font size — line height computed via standard
+   font metrics.
+
+**Implementation in Oxi**:
+```rust
+fn empty_paragraph_height_pt(para: &Paragraph, doc_default: &RPr) -> f32 {
+    let effective_rpr = para.pPr.rPr.as_ref().unwrap_or(&doc_default);
+    let fs = effective_rpr.size_pt;
+    font_line_height(&effective_rpr.font, fs)  // standard LH calc
+}
+```
+
+This matches existing memo entry "empty para ppr_rpr (2026-04-14)"
+which observed ppr_rpr drives raw_spaced_tw computation.
+
+###### Round 57 — w:line / w:lineRule semantics (CONFIRMED 2026-05-02)
+
+ECMA-376 §17.3.1.33 — `<w:spacing w:line="..." w:lineRule="...">`
+controls line height. Three rule values: auto, exact, atLeast.
+
+**Test design**: empty P1 with various line/lineRule overrides;
+P2 = "あ" at 12pt baseline. Measure gap.
+
+| variant | line (tw), rule | gap (P1 height) | formula |
+|---|---|---|---|
+| V1 default | (no override) | 16.0pt | natural LH at 12pt |
+| V2 240, auto | 12pt × multiplier | 16.0pt | line/240 × natural_LH |
+| V3 480, auto | 24pt × multiplier | 31.5pt | 2 × natural_LH (= 32pt ~) |
+| V4 240, exact | 12pt fixed | **12.0pt** | line/20pt EXACTLY |
+| V5 480, exact | 24pt fixed | **24.0pt** | line/20pt EXACTLY |
+| V6 240, atLeast | min 12pt | 16.0pt | max(natural 16, min 12) |
+| V7 480, atLeast | min 24pt | 24.0pt* | max(natural 16, min 24) |
+
+*V7 COM reports gap=15.5 due to baseline-shifted Y position
+(para_ys[0]=65.0 not 56.5). Actual P2 at 80.5 confirms total
+P1 height = 80.5 − 56.5 = 24.0pt.
+
+Source: `pipeline_data/empty_para_spacing.json` (7 m).
+
+**Three lineRule formulas confirmed**:
+
+```rust
+fn line_height_pt(line_tw: u32, rule: LineRule, natural_lh: f32) -> f32 {
+    match rule {
+        LineRule::Auto => natural_lh * (line_tw as f32 / 240.0),
+        LineRule::Exact => line_tw as f32 / 20.0,
+        LineRule::AtLeast => natural_lh.max(line_tw as f32 / 20.0),
+    }
+}
+```
+
+- **auto**: multiplier semantics. line=240 means 1× (single spacing),
+  line=480 means 2× (double), line=360 means 1.5×.
+- **exact**: literal pt value, OVERRIDES natural LH (can be smaller).
+- **atLeast**: minimum guarantee, allows growing for taller content.
+
+**Implementation note for Oxi**: empty paragraph height per Round 56
+is `font_line_height(pPr.rPr.sz)` ONLY when `w:line` is unset (default
+auto with 240). With explicit override, apply the formula above. The
+font's natural_lh is the input.
+
+**Caveats** (Round 58+ open):
+- Inheritance via style chain (pStyle → pPr) not separately tested
+  but expected to follow Round 30/35 4-level chain.
+- Multi-character paragraph with mixed font sizes + each lineRule
+  (interaction with Mixed Font §1.7) not specifically tested.
+
+### 5.GG firstLine vs hanging indent (Round 73, 2026-05-03)
+
+ECMA-376 §17.3.1.12 — `<w:ind>` paragraph indent attributes:
+- `w:left` — uniform left indent
+- `w:right` — right indent
+- `w:firstLine` — additional first-line indent (positive shifts line 1 right)
+- `w:hanging` — hanging indent (positive shifts line 1 LEFT relative to lines 2+)
+
+`firstLine` and `hanging` are mutually exclusive within a single
+ind element (use one or the other).
+
+**Test design**: 20-char probe at content_w=200pt forcing wrap.
+Verify via line-break char count (Information(5) reports margin x
+regardless of indent — only line-break point reveals effective width).
+
+| variant | line 1 chars | predicted | formula |
+|---|---|---|---|
+| V1 plain | 16 | 200/12 = 16.67 → 16 | full content |
+| V2 firstLine=20pt | 15 | (200−20)/12 = 15 | line 1 width − firstLine |
+| V3 hanging=20pt | 18 | (200+20)/12 = 18.33 → 18 | line 1 width + hanging |
+| V4 left=20 + firstLine=10 | 14 | (200−20−10)/12 = 14.17 → 14 | content − left − firstLine |
+| V5 left=20 + hanging=10 | 15 | line 1 effective indent = 10, (200−10)/12 = 15.83 → 15 | content − (left − hanging) |
+
+Source: `pipeline_data/first_line_ind.json` (5 m).
+
+**Formulas**:
+
+```rust
+fn line_width_pt(line_idx: usize, ind: &Indent, content_w: f32) -> f32 {
+    let base_indent = ind.left_pt + ind.right_pt;
+    let line_extra = if line_idx == 0 {
+        // First line gets additional firstLine OR negative hanging
+        ind.first_line_pt - ind.hanging_pt
+    } else {
+        0.0
+    };
+    content_w - base_indent - line_extra
+}
+
+fn first_x_for_line(line_idx: usize, ind: &Indent, page_margin: f32) -> f32 {
+    let base = page_margin + ind.left_pt;
+    if line_idx == 0 {
+        base + ind.first_line_pt - ind.hanging_pt
+    } else {
+        base
+    }
+}
+```
+
+**COM measurement caveat**: `Information(5)` returns the page-margin
+x (= 85pt in tests) regardless of indent value. The visual rendered
+position is `page_margin + effective_line_indent` but COM doesn't
+expose it. Verification must be done via:
+1. Line-break point (chars per line varies with effective width)
+2. Pixel-rendered output (PNG comparison)
+
+**Caveats** (Round 74+ open):
+- Char-grid + indent interaction not separately tested.
+- `<w:ind>` chars-based attributes (firstLineChars, hangingChars,
+  leftChars) tested elsewhere; numeric (twip) priority confirmed
+  in §15 memo.
+
+### 5.FF Paragraph shading — purely visual, no layout effect (Round 71, 2026-05-03)
+
+ECMA-376 §17.3.5.31 — `<w:shd w:val="..." w:fill="..." w:color="..."/>`
+in pPr applies background fill behind the paragraph.
+
+| variant | shd config | first_y | last_y | finding |
+|---|---|---|---|---|
+| V1 no shd | — | 56.5 | 72.5 | reference |
+| V2 yellow fill | clear, fill=FFFF00 | 56.5 | 72.5 | **NO layout effect** |
+| V3 gray pattern | pct50 | 56.5 | 72.5 | NO layout effect |
+| V4 shd + border | combined | 62.0 | 83.5 | matches Round 70 V3 (border-only effect) |
+
+Source: `pipeline_data/para_shading.json` (4 m).
+
+**Findings**:
+1. **w:shd is purely visual**: V1 ≡ V2 ≡ V3 produce identical
+   character positions. Shading paints background fill behind the
+   paragraph but does NOT shift text position.
+2. **Combined with borders (V4)**: shading + borders produce same
+   y positions as borders alone (Round 70). Shading doesn't compound
+   with border's y shift.
+
+**Implementation in Oxi**:
+- Parse `<w:shd>` from pPr for visual rendering only.
+- Background fill rectangle covers paragraph's bounding box (x: from
+  left margin to right margin, y: paragraph top to bottom).
+- Layout positions (cursor x/y) unchanged.
+
+```rust
+fn apply_paragraph_shading(para: &Paragraph, layout: &mut Layout) {
+    if let Some(shd) = &para.shading {
+        // Queue background fill rectangle for rendering
+        layout.add_visual_element(VisualElement::ParagraphBackground {
+            fill: shd.fill_color,
+            // bounds computed from paragraph's content rectangle
+        });
+    }
+    // No cursor adjustment — layout proceeds normally
+}
+```
+
+###### Round 72 — Run-level highlight + shading also purely visual
+
+ECMA-376 §17.3.2.15 highlight (predefined colors) and §17.3.2.32
+run-level shd both confirmed layout-transparent.
+
+| variant | rPr | a/b/c advances | finding |
+|---|---|---|---|
+| V1 plain | — | 5.5/6.0/5.0 | reference |
+| V2 highlight=yellow | `<w:highlight w:val="yellow"/>` | 5.5/6.0/5.0 | NO effect |
+| V3 run-level shd | `<w:shd w:val="clear" .../>` | 5.5/6.0/5.0 | NO effect |
+| V4 combined | both | 5.5/6.0/5.0 | NO effect |
+
+Source: `pipeline_data/run_highlight.json` (4 m).
+
+**Findings**:
+- All 4 variants produce IDENTICAL char advances (a=5.5, b=6.0, c=5.0).
+- Background fill paints behind characters; advance widths unchanged.
+- Implementation: parse for visual rendering, do not modify layout.
+
+**All shading classes confirmed visual-only**:
+- Paragraph-level shd (Round 71): no layout effect
+- Run-level highlight (Round 72): no layout effect
+- Run-level shd (Round 72): no layout effect
+- Cell-level shd (§13.X separate): also visual (per §13 docs)
+
+**Caveats** (Round 73+ open):
+- Cell-level shading interaction with paragraph-level shading not
+  separately tested (cell shading covered in §13).
+
+### 5.EE Paragraph borders — y shift formula (Round 70, 2026-05-03)
+
+ECMA-376 §17.3.1.24 — `<w:pBdr>` paragraph border element with
+sub-elements `<w:top>`, `<w:bottom>`, `<w:left>`, `<w:right>`,
+`<w:between>`, `<w:bar>`. Each has `w:sz` (1/8 pt), `w:space` (pt),
+`w:val` (single/double/etc.), `w:color`.
+
+**Test design**: 2 paragraphs at fs=12 MS Mincho. P1 has border,
+P2 plain. Vary border thickness/space.
+
+| variant | P1 first_y | P2 first_y | y shift analysis |
+|---|---|---|---|
+| V1 no border | 56.5 | 72.5 | reference |
+| V2 top 1.5pt + 4pt space | **62.0** | 78.0 | top: 5.5pt (= 1.5 + 4) |
+| V3 all 4 sides 1.5pt + 4pt | 62.0 | **83.5** | top + bottom: 11pt |
+| V4 6pt all + 12pt space | **74.5** | **108.5** | top + bottom: 36pt (= 18 each) |
+
+Source: `pipeline_data/para_borders.json` (4 m).
+
+**Formula**:
+```
+y_offset_top = border_top.thickness_pt + border_top.space_pt
+y_offset_bottom = border_bottom.thickness_pt + border_bottom.space_pt
+para_text_y = base_paragraph_y + y_offset_top
+next_para_y = current_para_text_end + y_offset_bottom
+```
+
+Where:
+- `thickness_pt = w:sz / 8.0`  (w:sz in 1/8 pt units)
+- `space_pt = w:space`  (w:space directly in pt)
+
+**Findings**:
+
+1. **Top/bottom borders shift Y**: text content moves down by
+   thickness + space. Subsequent paragraph also pushed by bottom side.
+
+2. **Left/right borders do NOT shift X**: text remains at
+   `page_margin + indent_left`. Borders are drawn within the margin
+   area or overlapping the text edge — they do not push text inward.
+
+3. **Linear** in border thickness and space.
+
+**Implementation in Oxi**:
+
+```rust
+fn apply_paragraph_border(para: &Paragraph, layout: &mut Layout) {
+    if let Some(top) = para.borders.top {
+        let offset_pt = (top.size_8th_pt as f32 / 8.0) + top.space_pt;
+        layout.cursor_y += offset_pt;
+    }
+    // x unchanged (left/right borders don't push text)
+    // ... render content ...
+    if let Some(bottom) = para.borders.bottom {
+        let offset_pt = (bottom.size_8th_pt as f32 / 8.0) + bottom.space_pt;
+        layout.cursor_y += offset_pt;  // applied AFTER content rendering
+    }
+}
+```
+
+###### Round 74 — w:between border fires regardless of style match
+
+ECMA-376 §17.3.1.24 `<w:between>` sub-element. Spec says "between
+identical paragraphs" but Word's implementation does NOT enforce
+style match.
+
+| variant | gap1 | gap2 | configuration |
+|---|---|---|---|
+| V1 plain (no border) | 16.0 | 15.5 | reference (LH only) |
+| V2 same style MyStyle + between | **25.5** | **25.0** | between fires |
+| V3 mixed StyleA/B/A + between | **25.5** | **25.0** | **between fires too (style-independent)** |
+
+Source: `pipeline_data/between_border.json` (3 m).
+
+**Findings**:
+
+1. **Style match NOT required**: V3 (alternating styles) produces same
+   gaps as V2 (same style). Word's between fires whenever the border
+   is defined, regardless of style ID match.
+
+2. **gap formula**: `LH + thickness + 2 × space`
+   - thickness = w:sz / 8 = 12/8 = 1.5pt
+   - space applied both above AND below the border line
+   - V2 gap = 16 (LH) + 1.5 (border) + 2 × 4 (space) = 25.5 ✓
+
+3. **Distinct from top+bottom borders**: Round 70 used top + bottom
+   on each paragraph (4 border lines for 3 paragraphs). Between uses
+   1 border line per gap (2 lines for 3 paragraphs).
+
+**Implementation in Oxi**:
+
+```rust
+fn paragraph_gap_with_between(p_curr: &Paragraph, p_next: &Paragraph) -> f32 {
+    let mut gap = standard_gap(p_curr, p_next);  // LH + collapse(sa, sb)
+    if let Some(between) = p_curr.borders.between {
+        gap += between.thickness_pt() + 2.0 * between.space_pt;
+    }
+    gap
+}
+```
+
+The between border applies between p_curr and p_next regardless of
+style — but only ONCE per pair (use p_curr's between, not p_next's).
+
+###### Round 75 — Border space is per-paragraph, NOT per-line
+
+Round 70 caveat resolved. Border top/bottom space applies ONCE
+per paragraph regardless of line count.
+
+| variant | line 1 y | line 2 y | line 3 (P2) y | gap analysis |
+|---|---|---|---|---|
+| V1 short no border | 56.5 | 72.5 (P2) | — | LH only |
+| V2 short with border | **62.0** | 83.5 (P2) | — | top 5.5 + bottom 5.5 |
+| V3 multi-line border | **62.0** | 77.5 (=62+15.5 internal LH) | 99.0 (P2) | bottom applied AFTER last line |
+| V4 multi-line no border | 56.5 | 72.0 | 88.0 (P2) | reference |
+
+Source: `pipeline_data/multi_line_border.json` (4 m).
+
+**Findings**:
+
+1. **Top border space**: added ONCE before line 1 of paragraph.
+2. **Bottom border space**: added ONCE after last line of paragraph.
+3. **Internal lines (2, 3, ...): NO border space added** — internal
+   line gaps are pure LH (V3 line 1→2 gap = 15.5pt = LH only).
+4. V3 vs V4 comparison: P2 y difference = 99 − 88 = 11pt = top 5.5
+   + bottom 5.5 (confirms per-paragraph application even when paragraph
+   has multiple lines).
+
+**Refined formula**:
+```rust
+fn render_paragraph_with_border(para: &Paragraph, layout: &mut Layout) {
+    if let Some(top) = para.borders.top {
+        layout.cursor_y += top.thickness_pt() + top.space_pt;  // before first line
+    }
+    for line in para.lines {
+        layout.render_line(line);  // uses LH for vertical advance internally
+    }
+    if let Some(bottom) = para.borders.bottom {
+        layout.cursor_y += bottom.thickness_pt() + bottom.space_pt;  // after last line
+    }
+}
+```
+
+**Border characters complete (Rounds 70, 74, 75)**:
+- Top/bottom borders: y shift = thickness + space (Round 70)
+- Left/right borders: NO x shift (Round 70)
+- Between border: gap = LH + thickness + 2×space, style-independent (Round 74)
+- All border space applied per-paragraph not per-line (Round 75)
+
+**Caveats** (Round 76+ open):
+- Border styles other than `single` (double, dashed, dotted, wave, etc.)
+  may have different visual rendering but identical layout impact.
+- `<w:bar>` border (left bar) untested — likely vertical bar with
+  similar mechanics to `<w:left>`.
+
+### 5.DD Section break types — null finding via COM (Round 69, 2026-05-03)
+
+ECMA-376 §17.6.21 defines 5 `<w:sectPr><w:type w:val="..."/></w:sectPr>`
+section break types: continuous, nextPage (default), nextColumn,
+evenPage, oddPage.
+
+**Test design**: 2 paragraphs in 2 sections, vary inline sectPr type.
+
+| variant | break type | P1 page | P2 page |
+|---|---|---|---|
+| V1 continuous | continuous | 1, y=56.5 | **2**, y=56.5 |
+| V2 nextPage | nextPage | 1, y=56.5 | 2, y=56.5 |
+| V3 evenPage | evenPage | 1, y=56.5 | 2, y=56.5 |
+| V4 oddPage | oddPage | 1, y=56.5 | 2, y=56.5 |
+| V5 default | (none) | 1, y=56.5 | 2, y=56.5 |
+
+Source: `pipeline_data/section_break.json` (5 m).
+
+**Findings (unexpected)**:
+
+1. **All 5 types produce identical results via COM measurement** —
+   even `continuous` (which spec says should keep next section on
+   same page) puts P2 on page 2.
+
+2. **Possible explanations**:
+   - COM `Information(3)` (page number) may not distinguish "same
+     page logical section" from "page break section".
+   - Modern Word (compat=15) may have deprecated or normalized
+     section types.
+   - P1 text contains `\x0c` (form feed) — Word's section break
+     model uses form-feed regardless of type.
+
+3. **Visible rendering difference** (between continuous and nextPage)
+   would only appear in a rendered PDF/PNG, not via COM character
+   position queries.
+
+**Implementation guidance for Oxi**:
+- Parse `<w:sectPr>` per paragraph (inline) or document end.
+- Section type affects PAGE BREAK behavior at section boundary:
+  - `continuous`: section_2 starts on same page (continued layout)
+  - `nextPage` / default: section_2 starts on new page
+  - `evenPage` / `oddPage`: section_2 starts on next even/odd page
+    (insert blank page if needed)
+- For pixel rendering, treat continuous as visual section continuation
+  with potentially different per-section properties (margins, columns).
+
+###### Round 76 — Per-section page margins applied independently
+
+ECMA-376 §17.6.11 — `<w:pgMar>` per section. Confirmed each
+section uses its own pgMar values.
+
+| variant | S1 left margin | S1 first_x |
+|---|---|---|
+| V1 single section margin=85 | 85pt | x=85.0 ✓ |
+| V2 S1=85, S2=120 | S1=85 | x=85.0 ✓ |
+| V3 S1=120, S2=85 | S1=120 | **x=120.0 ✓** |
+
+Source: `pipeline_data/section_margins.json` (3 m).
+
+**Findings**:
+
+1. **Per-section margins applied independently**: V3's S1 starts at
+   x=120 (= S1's left margin), even though V1/V2 start at x=85.
+2. Each section uses its OWN `<w:pgMar>` values from its `<w:sectPr>`.
+3. Combined with section break (Round 69 forces page break), different
+   pages in the same document can have completely different layouts.
+
+**Implementation in Oxi**:
+
+```rust
+struct Section {
+    page_w_pt: f32, page_h_pt: f32,
+    margin_t: f32, margin_b: f32,
+    margin_l: f32, margin_r: f32,
+    cols: ColumnLayout,
+    // ... other section properties
+}
+
+fn render_paragraph_in_section(para: &Paragraph, section: &Section, layout: &mut Layout) {
+    // Each section has its own margins; cursor_x starts at section.margin_l + indent
+    layout.cursor_x = section.margin_l + para.indent.left_pt;
+    // ... render
+}
+```
+
+**Practical use**: real documents with cover page (centered, small
+margins) followed by body (large margins for binding) leverage
+per-section margins.
+
+###### Round 77 — Per-section page sizes and orientation independent
+
+ECMA-376 §17.6.7 — `<w:pgSz w:w="..." w:h="..." w:orient="..."/>`
+per section. Each section's pgSz / orient applied independently.
+
+| variant | sections detected via PageSetup |
+|---|---|
+| V1 single | [w=425pt, h=841.9pt, portrait] |
+| V2 portrait + landscape | S1 [425×841.9 portrait], **S2 [841.9×425 landscape]** |
+| V3 small + large | S1 [300pt wide], **S2 [600pt wide]** |
+
+Source: `pipeline_data/section_page_size.json` (3 m).
+
+**Findings**:
+
+1. **Per-section pgSz**: Word's `Sections.PageSetup` API reports each
+   section's individual page dimensions. Sections in same document
+   can have different sizes.
+2. **`w:orient` attribute**: `portrait` (default) or `landscape`.
+   Combined with pgSz it sets the visual page orientation.
+3. **First paragraph of each section**: starts at section's own
+   margins (Round 76 confirmed).
+4. **Combined with section break = page break (Round 69)**: each
+   section starts on a fresh page with its own dimensions.
+
+**Implementation in Oxi**:
+```rust
+struct Section {
+    page_w_pt: f32,
+    page_h_pt: f32,
+    orientation: Orientation,  // Portrait or Landscape
+    margins: Margins,
+    cols: ColumnLayout,
+    // ...
+}
+
+fn render_document(doc: &Document, layout: &mut Layout) {
+    for section in &doc.sections {
+        layout.start_new_page_with_section(section);
+        for para in &section.paragraphs {
+            layout.render_paragraph(para, section);
+        }
+    }
+}
+```
+
+**Use cases**: documents with different sections (cover landscape +
+body portrait, mixed-size pages for technical drawings, etc.) common
+in real Word documents.
+
+###### Round 78 — mirrorMargins setting swaps even-page L/R margins
+
+ECMA-376 §17.6.13 — `<w:mirrorMargins/>` in settings.xml. When set,
+even-numbered pages swap left/right margins (book/binding layout).
+
+**Test design**: 2 pages, asymmetric margins (L=85, R=200).
+
+| variant | page 1 first_x | page 2 first_x | finding |
+|---|---|---|---|
+| V1 no mirror | 85 | 85 | both pages: L=85 (no swap) |
+| V2 mirror set | 85 | **200** | page 2 swapped (L=200, R=85) |
+
+Source: `pipeline_data/mirror_margins.json` (2 m).
+
+**Findings**:
+1. **mirrorMargins** swaps left/right margins on EVEN pages.
+2. Document-wide setting (in settings.xml), NOT per-section.
+3. Combined with section break, applies after each page transition
+   regardless of section.
+4. Book layout: `inside` margin = page 1's left = page 2's right
+   (binding edge), `outside` margin = page 1's right = page 2's left
+   (page edge).
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_margin_l(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    if mirror && page_num % 2 == 0 {
+        // Even page: swap L/R
+        section.margin_r
+    } else {
+        section.margin_l
+    }
+}
+
+fn effective_margin_r(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    if mirror && page_num % 2 == 0 {
+        section.margin_l
+    } else {
+        section.margin_r
+    }
+}
+```
+
+Applied at page-rendering boundary using current page number.
+
+###### Round 79 — w:gutter binding margin alternates with mirror
+
+ECMA-376 §17.6.11 — `<w:pgMar w:gutter="..."/>` adds extra margin
+for book binding.
+
+| variant | page 1 first_x | page 2 first_x | analysis |
+|---|---|---|---|
+| V1 no gutter | 85 | 85 | reference |
+| V2 gutter=36pt no mirror | **121** | **121** | always on left (=85+36) |
+| V3 gutter=36pt + mirror | **121** | **85** | alternates per page |
+
+Source: `pipeline_data/gutter.json` (3 m).
+
+**Findings**:
+
+1. **gutter without mirror**: added to LEFT margin on every page.
+2. **gutter + mirror**: added to BINDING side (alternates):
+   - Page 1 (odd, "right page" in book layout): gutter on left
+   - Page 2 (even, "left page" in book layout): gutter on right
+3. Book/binding layout: gutter is extra space for the binding edge
+   (where pages are stitched/glued together).
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_left_margin(page_num: u32, section: &Section, mirror: bool) -> f32 {
+    let base_l = if mirror && page_num % 2 == 0 {
+        section.margin_r  // mirror swap
+    } else {
+        section.margin_l
+    };
+    let gutter_left = if !mirror || (page_num % 2 == 1) {
+        section.gutter
+    } else {
+        0.0  // gutter on right side for even pages with mirror
+    };
+    base_l + gutter_left
+}
+```
+
+Combined with mirror (Round 78), this implements full book/print
+layout: page 1 has binding-side margin = margin_l + gutter, page 2
+has binding-side margin = margin_r + gutter (mirror swaps L/R, then
+gutter applies to the new binding side).
+
+###### Round 80 — gutterAtTop puts gutter on top instead of side
+
+ECMA-376 §17.6.10 — `<w:gutterAtTop/>` in settings.xml. When set,
+gutter applies to top of page instead of left/right.
+
+| variant | first_x | first_y | analysis |
+|---|---|---|---|
+| V1 gutter, no gutterAtTop | **121** (= 85+36) | 56.5 | gutter on left |
+| V2 gutterAtTop set | 85 | **92.5** (= 56.5+36) | gutter on top |
+
+Source: `pipeline_data/gutter_at_top.json` (2 m).
+
+**Findings**:
+1. **gutterAtTop**: gutter applied to TOP edge (y shift), NOT to side.
+2. V1: x=121 (= margin_l + gutter), y=56.5 (default top margin).
+3. V2: x=85 (no left shift), y=92.5 (= margin_t + gutter).
+4. Use case: top-binding orientation (notepad-style, calendar pads).
+
+**Implementation in Oxi**:
+```rust
+fn effective_top_margin(section: &Section, gutter_at_top: bool) -> f32 {
+    section.margin_t + if gutter_at_top { section.gutter } else { 0.0 }
+}
+
+fn effective_left_margin(...) -> f32 {
+    let gutter_left = if !gutter_at_top { /* use Round 79 logic */ } else { 0.0 };
+    section.margin_l + gutter_left
+}
+```
+
+When gutterAtTop is set, gutter applies ONLY to top; left/right are
+unaffected (no mirror swap of gutter side either, since binding is
+on top edge).
+
+###### Round 81 — evenPage/oddPage blank page insertion not detectable via COM
+
+Round 69 found section break types indistinguishable via COM.
+Round 81 verifies oddPage's expected blank page insertion is also
+not detectable.
+
+| variant | n_pages | P2 page | finding |
+|---|---|---|---|
+| V1 nextPage | 2 | 2 | as expected |
+| V2 evenPage | 2 | 2 | P2 on page 2 (even) ✓ |
+| V3 oddPage | 2 | 2 | **NOT 3** — blank page not detected |
+
+Source: `pipeline_data/section_break_evenodd.json` (3 m).
+
+**Findings**:
+1. V3 oddPage SHOULD insert blank page 2 to put P2 on page 3 (next
+   odd) per ECMA spec.
+2. Word's COM `Information(3)` returns the visible page number;
+   blank pages from oddPage break don't increment the count.
+3. **Visible rendering (PDF/PNG)** would show blank page; COM
+   character-position queries cannot detect this.
+4. Round 69 pattern confirmed: section break types are equivalent
+   via COM measurement.
+
+**Implementation guidance for Oxi**:
+- Parse `<w:type>` for section breaks: continuous / nextPage / nextColumn / evenPage / oddPage.
+- Apply pagination logic:
+  - `evenPage`: ensure section starts on even page (insert blank if currently odd would follow).
+  - `oddPage`: ensure section starts on odd page.
+  - `continuous`: same page (no break).
+  - `nextPage` (default): next page.
+  - `nextColumn`: next column in multi-col layout.
+- For PNG/PDF rendering, blank page insertion needed for evenPage/oddPage.
+
+###### Round 82 — Header content accessible via Sections.Headers API
+
+ECMA-376 §17.10 — header/footer in separate XML parts referenced
+from sectPr via `<w:headerReference>` and `<w:footerReference>`.
+
+| variant | body n_chars | Sections.Headers Range |
+|---|---|---|
+| V1 no header | 8 (BodyText) | "\r\r\r" (empty default/even/odd) |
+| V2 with header | 8 (BodyText) | **"MyHeader\r\r\r"** |
+
+Source: `pipeline_data/header_footer.json` (2 m).
+
+**Findings**:
+1. **`d.Range().Characters`** enumerates ONLY body content; headers
+   not included.
+2. **`Sections[i].Headers[j].Range.Text`** API retrieves header text
+   for each section. Three header types per section: default, odd, even.
+3. **Body position unchanged** by header presence (V1 ≡ V2 body):
+   body starts at `pgMar.top` (= 56.5pt with 1134tw margin), header
+   is rendered separately within `pgMar.header` zone.
+4. Headers stored in separate XML parts (`word/header1.xml`,
+   `word/header2.xml`, etc.) referenced from sectPr.
+
+**Implementation in Oxi**:
+- Parse `<w:headerReference>` / `<w:footerReference>` from sectPr.
+- Resolve relationship ID to header XML part path.
+- Render header content within `pgMar.top - pgMar.header` zone (above body).
+- Footer rendered within `pgMar.bottom - pgMar.footer` zone (below body).
+- Header/footer may have its own paragraphs, runs, fields (PAGE field
+  for page numbers — Round 59).
+
+###### Round 83 — Header types: default / first / even
+
+ECMA-376 §17.10 + §17.6.7 (titlePg) + §17.10.6 (evenAndOddHeaders).
+Three header types accessible via `Sections[i].Headers`:
+
+| variant | primary (default) | first | even |
+|---|---|---|---|
+| V1 default only | "DefaultHdr" | empty | empty |
+| V2 default + first + titlePg | "DefaultHdr" | **"FirstHdr"** | empty |
+| V3 default + even + evenAndOddHeaders | "OddHdr" | empty | **"EvenHdr"** |
+
+Source: `pipeline_data/header_types.json` (3 m).
+
+**Findings**:
+1. **`w:headerReference w:type="default"`**: applies to all pages
+   unless overridden by first/even.
+2. **`w:headerReference w:type="first"` + `<w:titlePg/>`** in sectPr:
+   first page uses first header; subsequent pages use default.
+3. **`w:headerReference w:type="even"` + `<w:evenAndOddHeaders/>`**
+   in settings.xml: even pages use even header; odd pages use default.
+4. **Without titlePg**: even with `first` reference, first page uses
+   default header (titlePg is the activator).
+5. **Without evenAndOddHeaders**: all pages use default regardless
+   of `even` reference.
+6. Word's COM `Sections.Headers` exposes 3 entries in fixed order:
+   primary (= default), first, even.
+
+**Implementation in Oxi**:
+
+```rust
+fn select_header(page_num: u32, section: &Section, evenAndOdd: bool) -> Option<&Header> {
+    if page_num == 1 && section.title_pg {
+        section.headers.get(&HeaderType::First)
+            .or_else(|| section.headers.get(&HeaderType::Default))
+    } else if evenAndOdd && page_num % 2 == 0 {
+        section.headers.get(&HeaderType::Even)
+            .or_else(|| section.headers.get(&HeaderType::Default))
+    } else {
+        section.headers.get(&HeaderType::Default)
+    }
+}
+```
+
+The same logic applies to footers (footerReference / Footers).
+
+**Caveats** (Round 84+ open):
+- Combined: titlePg + evenAndOddHeaders + first/even/default
+  (3 types simultaneously) untested.
+- Per-section different headers when document has multiple sections
+  (each section can override) untested.
+- Header text overlap with body (when header content too large) untested.
+- Visible rendering verification (PDF/PNG) not done.
+
+### 5.CC Page break — w:br w:type="page" (Round 65, 2026-05-02)
+
+ECMA-376 §17.3.3.1 — `<w:br w:type="page"/>` forces a page break.
+
+**Test design**: 3 variants of page break placement.
+
+| variant | configuration | result |
+|---|---|---|
+| V1 plain | 2 paragraphs, no break | both on page 1 (y=56.5, y=72.5) |
+| V2 inline break | 1 paragraph with break in middle | text = "Page1\\x0cPage2"; paragraph spans pages 1-2 |
+| V3 separate break para | 3 paragraphs, middle has only break | P1 page 1 y=56.5; P2 (empty break) page 1 y=72.5; **P3 page 2 y=56.5** |
+
+Source: `pipeline_data/page_break.json` (3 m).
+
+**Findings**:
+
+1. **`<w:br w:type="page"/>` corresponds to `\x0c` (form feed)** in
+   Word's text representation.
+
+2. **Inline break (V2)**: paragraph spans both pages. Content
+   before the break is on the current page; content after the break
+   is on the next page. COM reports the paragraph as on page 2
+   (final position).
+
+3. **Standalone break paragraph (V3)**: the break-only paragraph
+   itself occupies a line on the current page (y=72.5 = next line
+   after preceding content). The FOLLOWING paragraph starts on the
+   new page (y=56.5).
+
+4. **New page Y position**: paragraph after break starts at
+   `top_margin = 56.5pt`, which corresponds to `pgMar.top` (1134tw
+   = 56.7pt with 0.2pt rounding to 56.5).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_run(run: &Run, layout: &mut Layout) {
+    for elem in run.elements {
+        match elem {
+            RunElement::Break(BreakType::Page) => {
+                layout.advance_to_next_page();  // resets cursor_y to top margin
+            }
+            RunElement::Text(t) => {
+                layout.render_text(t);
+            }
+            // ...
+        }
+    }
+}
+```
+
+`<w:br>` without `w:type` (or `w:type="textWrapping"`) is a soft
+line break (not page break) — handled separately.
+
+###### Round 66 — w:pageBreakBefore paragraph property
+
+ECMA-376 §17.3.1.27 — `<w:pageBreakBefore/>` in pPr causes the
+paragraph to start on a new page (cleaner than inline `<w:br
+w:type="page"/>` from Round 65).
+
+| variant | configuration | result |
+|---|---|---|
+| V1 plain | 2 plain paragraphs | P1 page 1, P2 page 1 |
+| V2 P2 break | P2 has pageBreakBefore | P1 page 1, **P2 page 2 y=56.5** ✓ |
+| V3 P1 break | First paragraph has pageBreakBefore | P1 page 1 (IGNORED), P2 page 1 |
+| V4 3 paras P2 break | middle paragraph has break | P1 page 1, P2 page 2, P3 page 2 |
+
+Source: `pipeline_data/page_break_before.json` (4 m).
+
+**Findings**:
+1. pageBreakBefore on non-first paragraph: paragraph forced to new page.
+2. **pageBreakBefore on FIRST paragraph IGNORED** — already at page top,
+   no break needed (Word's optimization).
+3. Subsequent paragraphs after the break stay on the new page (no
+   cascade).
+
+**Differences from `<w:br w:type="page"/>`**:
+- pageBreakBefore: paragraph-level cleanly; no form-feed char in text
+- br type=page: run-level; inserts `\x0c` form-feed char in text stream
+- Both produce equivalent visual output (paragraph starts new page).
+
+**Implementation in Oxi**:
+```rust
+fn render_paragraph(para: &Paragraph, layout: &mut Layout) {
+    if para.pPr.page_break_before && layout.cursor_y > layout.section.margin_t {
+        // Skip break if already at page top (V3 case)
+        layout.advance_to_next_page();
+    }
+    // ... render runs
+}
+```
+
+The `> layout.section.margin_t` guard implements V3's optimization:
+don't advance when already at top of page.
+
+###### Round 67 — w:br soft line break (default = textWrapping)
+
+ECMA-376 §17.3.3.1 — `<w:br/>` without `w:type` defaults to
+`textWrapping` (soft line break). Confirms within-paragraph
+line break.
+
+| variant | n_paras | n_lines | y values |
+|---|---|---|---|
+| V1 "HelloWorld" plain | 1 | 1 | 56.5 |
+| V2 "Hello<br/>World" | 1 | 2 | 56.5, 70.5 |
+| V3 "Hello<br/>World<br/>!" | 1 | 3 | 56.5, 70.5, 84.0 |
+| V4 explicit textWrapping | 1 | 2 | 56.5, 70.5 (= V2) |
+
+Source: `pipeline_data/soft_break.json` (4 m).
+
+**Findings**:
+1. `<w:br/>` ≡ `<w:br w:type="textWrapping"/>` (default type confirmed).
+2. Soft break stays in same paragraph (n_paras=1 invariant).
+3. Line height = 14pt for TNR fs=12 (y diff 70.5-56.5).
+4. Each break advances y by line_height; x resets to left margin.
+5. NO paragraph sa/sb spacing applied between soft-break lines
+   (it's all one paragraph).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_break(br: &Break, layout: &mut Layout) {
+    match br.kind {
+        BreakKind::TextWrapping | BreakKind::Default => {
+            // Soft break: advance to next line in same paragraph
+            layout.cursor_y += layout.current_line_height;
+            layout.cursor_x = layout.section.left_margin + layout.current_indent;
+        }
+        BreakKind::Page => layout.advance_to_next_page(),
+        BreakKind::Column => layout.advance_to_next_column(),
+    }
+}
+```
+
+Soft break is the simplest type and most common in plain-text-style
+content (line breaks within a single thought).
+
+###### Round 68 — w:br w:type="column" column break
+
+ECMA-376 §17.3.3.1 — `<w:br w:type="column"/>` forces advance to
+next column in multi-column layout.
+
+**Test design**: 2-col layout (col_w=182pt, space=36pt → col 2 starts
+at x=303). Probe "Col1Text" + break + "Col2Text".
+
+| variant | "Col2Text" first char position |
+|---|---|
+| V1 no break | x=145 in col 1 (continues line) |
+| V2 col break | **x=303**, y=56.5 (col 2 start) |
+| V3 page break (control) | x=85 page 2 (new page col 1) |
+
+Source: `pipeline_data/column_break.json` (3 m).
+
+**Findings**:
+1. Column break advances to next column at same vertical y (top of
+   next column = page top margin).
+2. Column 2 start x = `page_margin + col_w + col_space` = 85 + 182 + 36 = 303.
+3. Distinct from page break: column break stays on SAME page;
+   page break advances to NEW PAGE's column 1.
+4. Column flow direction confirmed (col 1 → col 2 → ... → next page).
+
+**Implementation in Oxi**:
+
+```rust
+fn render_break(br: &Break, layout: &mut Layout) {
+    match br.kind {
+        BreakKind::TextWrapping | BreakKind::Default => {
+            layout.cursor_y += layout.current_line_height;
+            layout.cursor_x = layout.section.left_margin + layout.current_indent;
+        }
+        BreakKind::Page => layout.advance_to_next_page(),
+        BreakKind::Column => {
+            // Skip to next column on same page (or next page if last col)
+            if layout.current_col_idx + 1 < layout.cols.len() {
+                layout.current_col_idx += 1;
+                layout.cursor_y = layout.section.margin_t;
+                layout.cursor_x = layout.cols[layout.current_col_idx].x_start;
+            } else {
+                layout.advance_to_next_page();
+                layout.current_col_idx = 0;
+            }
+        }
+    }
+}
+```
+
+**Caveats** (Round 69+ open):
+- `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
+- Column break in 1-col layout: probably treated as line break or page break.
+
+### 5.JJ Numbered list (w:numPr) — auto-prefix via numbering.xml (Round 87, 2026-05-03)
+
+ECMA-376 §17.9 — list numbering. Paragraph references list level
+via `<w:pPr><w:numPr><w:ilvl/><w:numId/></w:numPr></w:pPr>`. Definition
+in `numbering.xml`:
+- `<w:abstractNum>`: abstract numbering definition (level format,
+  start value, lvlText, indent)
+- `<w:num>`: numId mapping to abstractNumId
+
+| variant | body n_chars | ListString per paragraph |
+|---|---|---|
+| V1 plain | 15 (Item1+Item2+Item3) | "" "" "" |
+| V2 numbered | 15 (Item1+Item2+Item3) | **"1." "2." "3."** |
+
+Source: `pipeline_data/numbered_list.json` (2 m).
+
+**Findings**:
+1. **List number prefix excluded from body chars**: V1 ≡ V2 in
+   `n_chars` (15 each). Word's auto-generated number prefix is
+   not in the character stream.
+2. **`Range.ListFormat.ListString`**: COM API exposes the
+   auto-generated number ("1.", "2.", "3.") per paragraph.
+3. **Counter logic**: Word increments per-paragraph based on
+   abstractNum.lvl.start + sequential occurrence within numId.
+4. **Pattern matches header/footnote/comment**: list prefix is
+   metadata, not body content.
+
+**Implementation in Oxi**:
+
+```rust
+struct NumberingDef {
+    abstract_nums: HashMap<u32, AbstractNum>,
+    num_to_abstract: HashMap<u32, u32>,  // numId → abstractNumId
+}
+
+struct AbstractNum {
+    levels: Vec<Level>,  // index by ilvl
+}
+
+struct Level {
+    start: u32,
+    num_fmt: NumFmt,  // decimal, lowerLetter, bullet, etc.
+    lvl_text: String,  // "%1.", "%1.%2.", "•" etc.
+    lvl_jc: Justification,
+    p_pr: PPr,  // indent for the level
+}
+
+struct ListState {
+    counters: HashMap<(u32, u32), u32>,  // (numId, ilvl) → current value
+}
+
+fn render_paragraph_with_list(para: &Paragraph, list_state: &mut ListState,
+                               numbering: &NumberingDef, layout: &mut Layout) {
+    if let Some(num_pr) = &para.num_pr {
+        let abs_id = numbering.num_to_abstract[&num_pr.num_id];
+        let lvl = &numbering.abstract_nums[&abs_id].levels[num_pr.ilvl as usize];
+        let counter = list_state.counters.entry((num_pr.num_id, num_pr.ilvl))
+            .or_insert(lvl.start);
+        let prefix = format_lvl_text(&lvl.lvl_text, *counter);
+        layout.render_text_with_indent(&prefix, lvl.p_pr.indent);
+        *counter += 1;
+    }
+    // ... render paragraph content with appropriate indent
+}
+```
+
+**Caveats** (Round 88+ open):
+- Multi-level nesting (ilvl > 0) untested.
+- Bullet markers (`numFmt="bullet"` with `lvlText="•"`) untested.
+- List restart mechanism (`<w:lvlOverride>`) untested.
+- Visible rendering position of list prefix not directly verified.
+
+### 5.II Separate-XML auxiliary content pattern (Headers/Footnotes/Comments — Round 82-85)
+
+Word's docx separates auxiliary content into independent XML parts
+referenced from the main document. All follow the same pattern:
+
+| auxiliary content | XML part | reference element | COM API |
+|---|---|---|---|
+| Header (default/first/even) | `header*.xml` | `<w:headerReference w:type="..." r:id="..."/>` | `Sections[i].Headers[j].Range` |
+| Footer | `footer*.xml` | `<w:footerReference w:type="..." r:id="..."/>` | `Sections[i].Footers[j].Range` |
+| Footnote | `footnotes.xml` | `<w:footnoteReference w:id="..."/>` | `d.Footnotes(i).Range` |
+| Endnote | `endnotes.xml` | `<w:endnoteReference w:id="..."/>` | `d.Endnotes(i).Range` |
+| Comment | `comments.xml` | `<w:commentReference w:id="..."/>` (+ rangeStart/End) | `d.Comments(i).Range` |
+
+**Common pattern (Rounds 82-85, ~10 measurements total)**:
+
+1. **Body character enumeration excludes auxiliary content**:
+   `d.Range().Characters` returns only body text. Reference markers
+   (`headerReference`, `footnoteReference`, `commentReference`,
+   `commentRangeStart`/`End`) do NOT contribute body characters.
+
+2. **Auxiliary content accessible via separate API**: each part type
+   has its own COM API endpoint. Returns count + text per item.
+
+3. **Auxiliary content stored in separate XML parts**:
+   referenced from main `document.xml` via relationships.
+
+4. **Visual rendering location** (per ECMA spec):
+   - Header: `pgMar.header` zone (above body, within top margin)
+   - Footer: `pgMar.footer` zone (below body, within bottom margin)
+   - Footnote: bottom of page (above footer zone)
+   - Endnote: end of section/document
+   - Comment: typically right margin (Word's review pane) or balloons
+
+**Implementation in Oxi**:
+
+```rust
+struct Document {
+    body: Vec<Paragraph>,
+    headers: HashMap<HeaderId, Header>,  // keyed by relationship id
+    footers: HashMap<FooterId, Footer>,
+    footnotes: HashMap<NoteId, Footnote>,
+    endnotes: HashMap<NoteId, Endnote>,
+    comments: HashMap<CommentId, Comment>,
+}
+
+fn parse_body_run(run: &Run, doc: &mut Document) {
+    for elem in run.elements {
+        match elem {
+            RunElement::FootnoteReference { id } => {
+                // Render superscript number; resolve text from doc.footnotes[id]
+            }
+            RunElement::CommentReference { id } => {
+                // Render comment indicator; comment text in doc.comments[id]
+            }
+            // ... HeaderReference (resolved at section level)
+            RunElement::Text(t) => layout.render_text(t),
+        }
+    }
+}
+```
+
+###### Round 86 — Track changes ins/del are inline (NOT separate-XML)
+
+ECMA-376 §17.13.5.x — `<w:ins>` (insertion) and `<w:del>`
+(deletion) wrappers around runs in body XML. Distinct from
+the separate-XML pattern of headers/footnotes/comments.
+
+| variant | n_chars (body) | first_chars | Revisions count |
+|---|---|---|---|
+| V1 plain | 10 | "HelloWorld" | 0 |
+| V2 with ins | **18** | "HelloInsertedWorld" | 1 |
+| V3 with del | **17** | "HelloDeletedWorld" | 1 |
+
+Source: `pipeline_data/track_changes.json` (3 m).
+
+**Findings**:
+1. **`<w:ins>` inserted text contributes to body chars**: V2's 18
+   = 5 (Hello) + 8 (Inserted) + 5 (World).
+2. **`<w:del>` deleted text ALSO contributes**: V3's 17 = 5 + 7 + 5.
+   Word's default view shows all tracked changes.
+3. **`d.Revisions.Count` exposes pending revision count**: 1 each
+   for V2 and V3.
+4. **Distinct from separate-XML pattern (Round 85)**: ins/del are
+   inline wrappers that affect body character enumeration directly,
+   not stored in a separate XML part.
+
+**Implementation in Oxi**:
+
+```rust
+enum TrackingMode { ShowAll, Accept, Reject, AcceptInsRejectDel }
+
+fn parse_run_with_track(elem: &XmlElement, mode: TrackingMode, runs: &mut Vec<Run>) {
+    match elem.name {
+        "w:ins" => match mode {
+            TrackingMode::ShowAll | TrackingMode::Accept => {
+                // Keep inserted runs
+                parse_inner_runs(elem, runs);
+            }
+            TrackingMode::Reject => {
+                // Skip inserted runs (they were not present pre-edit)
+            }
+            _ => parse_inner_runs(elem, runs),
+        },
+        "w:del" => match mode {
+            TrackingMode::ShowAll => {
+                // Render with strikethrough; w:delText becomes visible
+                parse_inner_runs(elem, runs);  // mark as deleted-rendered
+            }
+            TrackingMode::Accept => {
+                // Skip deleted runs (they were removed)
+            }
+            TrackingMode::Reject => {
+                // Keep deleted runs (revert to original)
+                parse_inner_runs(elem, runs);
+            }
+            _ => parse_inner_runs(elem, runs),
+        },
+        "w:r" => parse_run(elem, runs),
+        // ...
+    }
+}
+```
+
+Default mode for static rendering: `ShowAll` (matches Word's
+default view) or `Accept` (final state).
+
+**Caveats** (Round 87+ open):
+- `<w:moveFrom>` / `<w:moveTo>` (move tracking) untested.
+- Property-level changes (`<w:rPrChange>`, `<w:pPrChange>`) untested.
+- Endnote content rendering at end of section/document not separately tested.
+- Comment range visual highlight (which part of body to underline)
+  not directly verified via COM.
+
+### 5.HH Footnote/Endnote rendering (Round 84, 2026-05-03)
+
+ECMA-376 §17.11 — footnotes/endnotes in separate XML parts
+(`footnotes.xml`, `endnotes.xml`) referenced from body runs via
+`<w:footnoteReference w:id="..."/>` / `<w:endnoteReference>`.
+
+**Test design**: body with footnote reference at end of "BodyText".
+
+| variant | body n_chars | d.Footnotes count | footnote text |
+|---|---|---|---|
+| V1 no footnote | 8 (BodyText) | 0 | "" |
+| V2 with footnote | 8 (BodyText) | 1 | "FNText" |
+
+Source: `pipeline_data/footnote.json` (2 m).
+
+**Findings**:
+1. **Body character enumeration excludes footnotes**: `d.Range().Characters`
+   returns only body; footnote reference markers and footnote text NOT included.
+2. **Footnotes accessible via `d.Footnotes` API**: count + Range.Text per footnote.
+3. **Reference marker (superscript number)**: visually rendered in body
+   but not exposed as character; tied to footnote via id.
+4. Footnote content stored in separate XML part (`footnotes.xml`).
+5. Endnotes follow same pattern (separate `endnotes.xml`, `d.Endnotes` API).
+
+**Implementation in Oxi**:
+- Parse `<w:footnoteReference w:id="N">` in body runs.
+- Resolve via relationships to `footnotes.xml` part.
+- Parse `<w:footnote w:id="N">` for content; reserve id=-1 (separator)
+  and id=0 (continuationSeparator).
+- At render time:
+  - Body shows superscript reference marker (auto-generated number).
+  - Footnote area at page bottom (above footer zone) shows the
+    matching `<w:footnote>` content.
+
+**Caveats** (Round 85+ open):
+- Endnote position (default end of section) untested.
+- Footnote numbering format (`<w:numFmt>`) and restart per page/section
+  untested.
+- Footnote area sizing / overflow to next page untested.
+- Visible rendering verification not done.
+
+### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
+
+ECMA-376 §17.6.4 — section property `<w:cols w:num="N" w:space="..."/>`
+divides page content into N equal-width columns separated by space.
+
+**Test design**: probe 漢×60 at fs=12, content_w=400pt, varying
+column count and space.
+
+| variant | n_cols | space (tw) | x_range observed | col_w computed |
+|---|---|---|---|---|
+| V1 | 1 | 720 | 85-469 (384pt span) | 400pt content (full) |
+| V2 | 2 | 720 (36pt) | 85-253 (168pt span) | (400−36)/2 = 182pt |
+| V3 | 2 | 1440 (72pt) | 85-229 (144pt span) | (400−72)/2 = 164pt |
+| V4 | 3 | 720 (36pt) | 85-181 (96pt span) | (400−2×36)/3 = 109pt |
+
+Source: `pipeline_data/cols_layout.json` (4 m).
+
+**Column width formula** (equal-width assumption):
+```
+col_w = (content_w − (n_cols − 1) × col_space) / n_cols
+col_i_x_start = page_margin + i × (col_w + col_space)  // 0-indexed
+```
+
+**Findings**:
+1. Column width formula confirmed empirically across n_cols ∈ {1,2,3}
+   and space ∈ {720, 1440}tw.
+2. Text wraps within `col_w`, x positions stay within col 1 boundary.
+3. Probe 60 chars insufficient to fill col 1 (page content height
+   728pt allows many lines per column). Column overflow → next
+   column behavior not verified in this round.
+
+**Implementation in Oxi**:
+```rust
+fn column_layout(section: &Section) -> Vec<Column> {
+    let content_w = section.page_w - section.margin_l - section.margin_r;
+    let n = section.cols.num.max(1);
+    let space = section.cols.space_pt;
+    let col_w = (content_w - (n - 1) * space) / n;
+    (0..n).map(|i| Column {
+        x_start: section.margin_l + i * (col_w + space),
+        x_end: section.margin_l + i * (col_w + space) + col_w,
+        // ...
+    }).collect()
+}
+```
+
+###### Round 64 — Column overflow flow confirmed
+
+Probe 漢×1000 with 1/2/3-col layouts at content_w=400pt verifies
+text flow direction:
+
+| variant | n_chars | x_range observed | last char | finding |
+|---|---|---|---|---|
+| V1 1 col | 1000 | 85-469 | x=193, y=523.5 | line wraps within col 1 |
+| V2 2 col, space=36pt | 1000 | 85-471 | x=411, y=368 | reaches col 2 (x ≥ 303) |
+| V3 3 col, space=36pt | 1000 | 85-471.5 | x=375.5, y=352 | reaches col 3 (x ≥ 349) |
+
+Source: `pipeline_data/cols_overflow.json` (3 m).
+
+**Findings**:
+1. **Column flow direction**: text fills col 1 top-to-bottom first,
+   then flows to col 2 top-to-bottom, then col 3, etc.
+2. Column boundary positions match Round 63 formula:
+   - 2 col, space=36: col 1 = 85-267, col 2 = 303-485
+   - 3 col, space=36: col 1 = 85-194, col 2 = 230-339, col 3 = 375-484
+3. Within each column, text wraps at `col_w` boundary (line break
+   when char would exceed col_w).
+4. Text reaches deeper columns when prior columns are vertically full.
+
+**Implementation in Oxi**:
+
+```rust
+fn flow_text_through_columns(text: &[Char], section: &Section, layout: &mut Layout) {
+    let cols = compute_column_layout(section);  // Round 63 formula
+    let col_height = section.page_h - section.margin_t - section.margin_b;
+    let mut current_col = 0;
+    let mut cursor_y = section.margin_t;
+    
+    for ch in text {
+        if cursor_y + line_height > section.margin_t + col_height {
+            // Column full, advance to next column
+            current_col += 1;
+            cursor_y = section.margin_t;
+            if current_col >= cols.len() {
+                // Page full, advance to next page (cols cycle from col 0)
+                current_col = 0;
+                // ... new page logic
+            }
+        }
+        let col = &cols[current_col];
+        // Place char within col bounds [col.x_start, col.x_end]
+        // ...
+    }
+}
+```
+
+**Caveats** (Round 65+ open):
+- Unequal column widths (`<w:col w:w="..."/>` per-col) untested.
+- `<w:cols w:sep="1"/>` separator line behavior untested.
+- Page-to-page column flow (col cycle) not separately verified.
+
+### 5.AA w:fldSimple PAGE field — layout-transparent wrapper (Round 59, 2026-05-02)
+
+ECMA-376 §17.16 — `<w:fldSimple w:instr="...">` simple field
+wrapper. Field instruction (e.g., "PAGE") may be re-evaluated by
+Word at print/refresh time, but the cached content is stored in
+the docx and is what static layout uses.
+
+**Test design**: 4 probes with various PAGE field configurations.
+
+| variant | content | n_chars | rendered |
+|---|---|---|---|
+| V1 fldSimple PAGE empty | empty cached | 0 | nothing |
+| V2 fldSimple PAGE "1" | cached "1" | 1 | "1" as text |
+| V3 plain "Page 1" | (control) | 6 | P,a,g,e,space,1 |
+| V4 "Page " + fldSimple PAGE "1" | mixed | 6 | identical to V3 |
+
+Source: `pipeline_data/field_page.json` (4 m).
+
+**Findings**:
+
+1. **fldSimple is layout-transparent**: the wrapper element does not
+   affect run-by-run layout. V4 (mixed plain + field) produces
+   identical positions to V3 (pure plain text).
+
+2. **No automatic field evaluation at open**: V1 (empty cached) renders
+   nothing. Word does not auto-replace the empty field with the current
+   page number when the document is opened via COM (or the COM
+   `Information(5)` enumeration sees no chars). Live evaluation is
+   triggered separately (print, F9 refresh).
+
+3. **Cached content drives layout**: the inner `<w:r>` runs inside
+   `<w:fldSimple>` provide the actual displayed text and are what
+   Word measures.
+
+**Implementation in Oxi**:
+
+```rust
+fn render_field_simple(field: &FieldSimple, layout: &mut Layout) {
+    // Field instruction is metadata only for static rendering.
+    // Render the cached inner runs as if no wrapper present.
+    for run in &field.runs {
+        layout.render_run(run);
+    }
+    // Future: live update could re-evaluate field.instr at render time
+    // (PAGE, DATE, etc.) but for static doc → cached content suffices.
+}
+```
+
+###### Round 60 — Complex field (fldChar begin/separate/end) also layout-transparent
+
+ECMA-376 §17.16.18-19 — complex field XML structure:
+```
+<w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText>PAGE</w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r>
+<w:r><w:t>1</w:t></w:r>           ← cached result
+<w:r><w:fldChar w:fldCharType="end"/></w:r>
+```
+
+Verified layout-transparent like fldSimple (Round 59):
+
+| variant | n_chars | content |
+|---|---|---|
+| V1 plain "Page 1" | 6 | reference |
+| V2 complex PAGE cached '1' | 1 | '1' only |
+| V3 'Page ' + complex PAGE | 6 | identical to V1 |
+
+Source: `pipeline_data/field_complex.json` (3 m).
+
+**Findings**:
+- `<w:fldChar>` markers (begin/separate/end) do NOT contribute to
+  visible chars — they're metadata.
+- `<w:instrText>` (instruction text) is also NOT rendered — internal
+  representation only.
+- **Only the cached result run** (between separator and end) is
+  rendered.
+
+**Implementation in Oxi**:
+```rust
+fn render_runs_with_fields(runs: &[Run], layout: &mut Layout) {
+    let mut in_field_instr = false;
+    for run in runs {
+        for elem in &run.elements {
+            match elem {
+                RunElement::FldChar(FldCharType::Begin) => in_field_instr = true,
+                RunElement::FldChar(FldCharType::Separate) => in_field_instr = false,
+                RunElement::FldChar(FldCharType::End) => {} // back to normal
+                RunElement::InstrText(_) => continue,  // skip instruction text
+                RunElement::Text(t) if !in_field_instr => layout.render_text(t),
+                _ => continue,
+            }
+        }
+    }
+}
+```
+
+Both fldSimple (Round 59) and complex fldChar (Round 60) handled
+uniformly — render only the cached/inner runs; skip wrappers and
+instruction text.
+
+###### Round 61 — proofErr / bookmark / smartTag all layout-transparent
+
+Common XML wrappers verified layout-transparent like fields:
+
+| wrapper | XML element | layout effect |
+|---|---|---|
+| Spell/grammar error | `<w:proofErr>` | NONE |
+| Bookmark | `<w:bookmarkStart>` / `<w:bookmarkEnd>` | NONE |
+| Smart tag | `<w:smartTag>` | NONE |
+
+Test: probe "Hello World" with each wrapper variant.
+
+| variant | n_chars | char positions |
+|---|---|---|
+| V1 plain | 11 | reference |
+| V2 with proofErr | 11 | identical to V1 |
+| V3 with bookmark | 11 | identical to V1 |
+| V4 with smartTag | 11 | identical to V1 |
+
+Source: `pipeline_data/xml_wrappers.json` (4 m).
+
+**Implementation summary**: All 5 wrapper types tested across
+Rounds 33, 59-61 are metadata-only:
+- `<w:vanish>` (run prop, hides from layout): Round 33
+- `<w:fldSimple>`: Round 59
+- `<w:fldChar>` / `<w:instrText>`: Round 60
+- `<w:proofErr>`: Round 61
+- `<w:bookmarkStart>` / `<w:bookmarkEnd>`: Round 61
+- `<w:smartTag>`: Round 61
+
+Oxi parser should treat all as transparent wrappers — render only
+the inner content runs.
+
+###### Round 62 — Field types differ in auto-update behavior
+
+Round 59 found PAGE field uses cached content (no auto-evaluation
+at open). Round 62 reveals NOT all field types behave this way.
+
+| variant | cached | rendered | auto-evaluated? |
+|---|---|---|---|
+| V1 plain "X" | — | "X" | (control, n=1) |
+| V2 DATE "2026/05/02" | — | "5/2/2026" (8 chars) | **YES** (current date) |
+| V3 TIME "10:30" | — | "11:21 PM" (8 chars) | **YES** (current time) |
+| V4 NUMPAGES "10" | — | "10" (or "1" — n=2) | possibly (page count) |
+| V5 REF "ABC" | — | "ABC" (3 chars) | NO (cached used) |
+
+Source: `pipeline_data/field_types.json` (5 m).
+
+**Findings**:
+- **DATE / TIME**: auto-evaluated at document open. Cached value
+  in XML is overwritten with current date/time.
+- **PAGE (Round 59)**: NOT auto-evaluated; cached used.
+- **REF**: cached used (when target bookmark missing).
+- **NUMPAGES**: possibly evaluates to actual page count.
+
+**Implication**: Field type-specific behavior. For Oxi to render
+faithfully:
+- **Cached content suffices** for stable fields (PAGE, REF, etc.)
+  in static documents.
+- **DATE / TIME / volatile fields** need re-evaluation at render
+  time (or accept cached as best-effort).
+- Most baseline docs render fine using cached values; live update
+  is a Word-only behavior at open/print/refresh time.
+
+**Implementation strategy**:
+```rust
+fn render_field(field: &Field, layout: &mut Layout) {
+    // Default: use cached content (works for most fields)
+    for run in field.cached_runs {
+        layout.render_run(run);
+    }
+    // Optional live-evaluation:
+    // match field.instr_type {
+    //     "DATE" => render_current_date(layout),
+    //     "TIME" => render_current_time(layout),
+    //     ...
+    // }
+}
+```
+
+**Caveats** (Round 63+ open):
+- The exact list of auto-evaluating field types not enumerated.
+- Nested fields (field within field) untested.
+- Other XML structures: `<w:moveFromRangeStart>`, `<w:commentRangeStart>`,
+  `<w:rangeMarkupElement>` — assumed transparent but untested.
+
+### 5.Z wordWrap — Latin no-op in modern Word, CJK always breaks (Round 58, 2026-05-02)
+
+ECMA-376 §17.3.1.40 — `<w:wordWrap>` paragraph property:
+- val=true: break mid-word when Latin word exceeds line width
+- val=false: move whole Latin word to next line
+
+**Test design**: 16-char Latin word + 20-char CJK at cw=60pt (very
+narrow, forces wrap). Vary wordWrap flag.
+
+| variant | content | wordWrap | n_lines | line 1 |
+|---|---|---|---|---|
+| V1 default | Latin word | — | 3 | ABCDEFG |
+| V2 val=0 (OFF) | Latin word | OFF | 3 | ABCDEFG (= V1) |
+| V3 val=1 (ON) | Latin word | ON | 3 | ABCDEFG (= V1) |
+| V4 default | 漢×20 | — | 4 | 5 漢 |
+| V5 val=0 (OFF) | 漢×20 | OFF | 4 | 5 漢 (= V4) |
+
+Source: `pipeline_data/word_wrap.json` (5 m).
+
+**Findings**:
+
+1. **Latin behavior**: All 3 wordWrap variants identical. The "move
+   whole word to next line" mode (val=0) does NOT engage in modern
+   Word (compat=15). All Latin words break mid-word regardless of flag.
+   Possibly compat-mode dependent or deprecated.
+
+2. **CJK behavior**: Always breaks at character boundary regardless
+   of wordWrap value (V4 ≡ V5). This confirms the memo's claim that
+   wordWrap should NOT gate CJK breaking.
+
+**Implementation in Oxi**:
+- For modern docs (compat=15 default): wordWrap is effectively no-op;
+  break Latin words at line edge unconditionally if they don't fit.
+- Memo "wordWrap CJK gating bug" at `crates/oxidocs-core/src/layout/
+  mod.rs:4581` correctly identifies the issue: Oxi's `else if
+  kinsoku::is_cjk(ch) && para_style.word_wrap` gates CJK breaking on
+  the flag, which is wrong. Fix: remove the `&& para_style.word_wrap`
+  condition (24 baseline docs affected, 757 instances per memo).
+
+**Caveats** (Round 59+ open):
+- Compat-mode 14 or earlier may have different wordWrap behavior
+  (move-whole-word mode). Untested.
+- Mixed Latin+CJK wraps (e.g., "ABCDEF漢漢漢漢") not tested for
+  interaction.
+
+### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
+
+ECMA-376 §17.3.1.7 — paragraph property `<w:contextualSpacing>`
+"specifies that any spacing specified by the spaceBefore and
+spaceAfter elements ... shall be ignored if the previous and next
+paragraph (respectively) have the same paragraph style."
+
+**Test design**: 3 paragraphs each with sa=200tw (10pt), sb=200tw
+(10pt). Standard collapse (max(sa_i, sb_{i+1})) = 10pt added between
+paragraphs → gap = LH + 10pt = 26pt at fs=12 MSM.
+
+| variant | gap P1→P2 | gap P2→P3 | configuration |
+|---|---|---|---|
+| V1 default | 26.0pt | 25.5pt | no contextualSpacing |
+| V2 all same style+ctxSp | **16.0pt** | **15.5pt** | all 3 paras MyStyle (ctxSp); both gaps suppressed |
+| V3 mixed styles | 26.0pt | **15.5pt** | P1=StyleA, P2-P3=StyleB(ctxSp); only same-style gap suppressed |
+| V4 pPr-only on P2 | 26.0pt | **15.5pt** | P2 has pPr ctxSp; only forward gap (P2→P3) suppressed |
+
+Source: `pipeline_data/contextual_spacing.json` (4 m).
+
+**Findings — contextualSpacing is FORWARD-ACTING**:
+
+When paragraph P_i has `<w:contextualSpacing/>` AND P_{i+1} has the
+same paragraph style:
+- P_i.sb (this paragraph's spacing-after) → **suppressed**
+- P_{i+1}.sa (next paragraph's spacing-before, from P_i) →
+  **also suppressed**
+- The gap between P_i and P_{i+1} = line-height only (no sa/sb)
+
+When P_i has `<w:contextualSpacing/>` BUT P_{i-1} doesn't:
+- The previous paragraph's sb (P_{i-1}.sb) is NOT suppressed
+- P_i.sa (received from P_{i-1}) is NOT suppressed
+- Gap P_{i-1} → P_i = standard collapse rule (LH + max(sb, sa))
+
+This forward-acting behavior explains V4: only P2 has ctxSp →
+P1→P2 gap (where P1 lacks ctxSp) is full 26pt; P2→P3 gap (where
+P2's forward ctxSp acts on P3) is suppressed to 15.5pt.
+
+**Implementation in Oxi**:
+```rust
+fn gap_between(p_curr: &Paragraph, p_next: &Paragraph) -> f32 {
+    let mut sb = p_curr.spacing_after_pt;
+    let mut sa = p_next.spacing_before_pt;
+    if p_curr.contextual_spacing && p_curr.style_id == p_next.style_id {
+        sb = 0.0;
+        sa = 0.0;
+    }
+    p_curr.line_height_pt + sb.max(sa)  // standard collapse
+}
+```
+
+The check is FORWARD-only: look at p_curr's flag, not p_next's.
+
+**Caveats** (Round 37+ open):
+- Only single-paragraph chain tested (3 paras). Behavior in edge
+  cases (first paragraph of doc, last paragraph in cell) untested.
+- Style inheritance for contextualSpacing flag (basedOn chain)
+  not tested; assumed to follow standard pPr inheritance per
+  Round 30/35.
+- Cell-internal contextualSpacing not tested.
+
+### 4.6.7 topLinePunct line-start opening yak compression (Round 34, 2026-05-02)
+
+ECMA-376 §17.3.1.43 paragraph property `<w:topLinePunct>` — "specifies
+whether punctuation shall be compressed at the start of a line if
+needed to allow another character on that line".
+
+**Test design**: probe `「 + 漢×20` (Type A 「 at line start, 21 chars
+total, natural 252pt). Vary cw to bracket compression effect.
+
+| cw (pt) | right_edge | def (no setting) | val=1 (ON) | val=0 (OFF) |
+|---|---|---|---|---|
+| 252 (natural) | 337 | 「=12pt n=21 | **「=6pt** n=21 | 「=12pt n=21 |
+| 248 | 333 | n=20 wraps | **「=6pt** n=21 fits | n=20 wraps |
+| 246 | 331 | n=20 wraps | **「=6pt** n=21 fits | n=20 wraps |
+| 240 | 325 | n=20 wraps | 「=6pt n=20 (slack > 6pt, wraps) | n=20 wraps |
+
+Source: `pipeline_data/top_line_punct.json` (12 m).
+
+**Findings**:
+
+1. **Default = OFF** (`def` ≡ `off` results identical).
+
+2. **topLinePunct=ON**: line-start Type A yak (「『（) compressed
+   **unconditionally** to half-width (= fs/2). Compression fires
+   even at cw=252 where 21 chars fit at natural — saves 6pt of
+   line width regardless of need.
+
+3. ECMA's "if needed to allow another character" wording suggests
+   conditional compression, but observed behavior is unconditional —
+   the flag enables the rule globally for the paragraph, and Word
+   applies it on every line that starts with Type A yak.
+
+4. **Compression saves fs/2** of line width. When slack > fs/2,
+   wrap still occurs (cw=240, slack=12pt > 6pt save → wraps).
+
+**Visual geometry** (fs=12, cw=246):
+```
+topLinePunct=OFF (default):
+  「漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢            (20 chars on line 1)
+  漢                                              (1 char on line 2)
+  ↑ 「 = 12pt natural
+
+topLinePunct=ON:
+  「漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢          (21 chars on line 1)
+  ↑ 「 compressed to 6pt → 6pt slack reused
+```
+
+**Implementation in Oxi**:
+- Parse `<w:topLinePunct>` from pPr / style chain (Round 30 inheritance).
+- Default: OFF.
+- When applying first char of a line: if topLinePunct=ON and the char
+  is Type A opening yak (「『（［｛, etc.), render at fs/2 advance.
+  Subsequent chars positioned accordingly.
+
+**Caveats** (Round 35+ open):
+- Type A character set boundary not exhaustively tested (only 「 used).
+  Other Type A: 『、（、［、｛、〔、《 likely behave identically per
+  JIS X 4051 typology, but unverified.
+- Interaction with overflowPunct (line ending with Type B yak AND
+  starting with Type A) untested — both flags may apply.
+- Cell-internal topLinePunct not tested; assumed identical.
+
+### 4.6.6 w:vanish (hidden text) layout effect = ZERO width (Round 33, 2026-05-02)
+
+ECMA-376 §17.3.2.43 — `<w:vanish/>` run property hides text from
+display. Question: does hidden text still occupy layout space?
+
+**Test design**: 漢-based runs with mixed visible / hidden runs at
+fs=12 MS Mincho. Measure visible chars' x-positions to detect any
+shift caused by hidden runs.
+
+| variant | content | n_chars | first 5 visible positions |
+|---|---|---|---|
+| V1 baseline | 漢×5 visible | 5 | 85, 97, 109, 121, 133 |
+| V2 | 漢×3 visible + 漢×3 vanish + 漢×2 visible | 5 | 85, 97, 109, 121, 133 |
+| V3 | 漢×3 visible + 漢×10 vanish + 漢×2 visible | 5 | 85, 97, 109, 121, 133 |
+| V4 | 漢×5 vanish (all hidden) | 0 visible | — |
+| V5 | 漢×3 visible + 漢×200 vanish + 漢×3 visible | 6 | all on line 1 (no wrap) |
+
+Source: `pipeline_data/vanish.json` (5 m).
+
+**Findings**:
+
+1. **Hidden text takes ZERO layout space**. V1, V2, V3 produce
+   identical visible-char positions despite very different hidden-text
+   amounts (0, 3, 10 hidden chars).
+
+2. **Hidden text doesn't trigger line wrap**. V5's 200 hidden chars
+   between two short visible runs produce a single-line layout — Word
+   treats them as if they don't exist for line breaking.
+
+3. Word's COM `Range().Characters` may or may not enumerate hidden
+   chars; when enumerated, their `Information(5)` x position is the
+   layout-skipped value (visible-char positions only count).
+
+**Implementation in Oxi**:
+- Runs with `<w:vanish/>` should be SKIPPED entirely from layout
+  computation (zero contribution to line width, line break decisions).
+- For "show hidden text" rendering mode (Word's View setting), runs
+  would be drawn at zero-width positions overlapping subsequent
+  visible chars — behavior parser need not emulate unless explicitly
+  required.
+
+**Caveats** (Round 34+ open):
+- Empty paragraph entirely composed of hidden text untested for
+  paragraph height (vanish on entire paragraph with `<w:rPr>` at
+  pPr level vs run-level).
+- Cell-internal hidden text not tested but expected to follow same
+  rule.
 
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
@@ -2335,6 +5210,79 @@ Mech 2 distribution.
   Total compression (Mech 1 + Mech 2) on pure-yak at cap = 12 ×
   fs/2 (Mech 1) + 0.75 × fs (Mech 2) = 6.75 × fs ≈ 37.5% of
   natural width.
+###### Round 28 — Mech 2 inside table cell = body cap (CONFIRMED 2026-05-02)
+
+Question: does Mech 2 cap formula change inside table cells?
+Cell context might modify cap via cellMar, border, or jc inheritance.
+
+**Probe**: 1×1 table, default cellMar=4.95pt left/right.
+Cell content width = `tcW - 2 × cellMar`. Same 24-char `「漢」漢×6` probe
+inside cell vs body paragraph at matching content widths.
+
+**Body vs cell at fs=12 MS Mincho jc=both** (`pipeline_data/mech2_cell.json`):
+
+| slack (pt) | cw (pt) | body n / m2_comp | cell n / m2_comp | match |
+|---|---|---|---|---|
+| 3.0 | 285 | 24 / +3.0 | 24 / +3.0 | ✓ |
+| 5.0 | 283 | 24 / +5.0 | 24 / +5.0 | ✓ |
+| 6.0 | 282 | 24 / +6.0 (cap) | 24 / +6.0 (cap) | ✓ |
+| 7.0 | 281 | 23 (wrap) | 23 (wrap) | ✓ |
+| 8.0 | 280 | 23 (wrap) | 23 (wrap) | ✓ |
+| 10.0 | 278 | 23 (wrap) | 23 (wrap) | ✓ |
+
+**Conclusion**: Mech 2 cap formula inside cell = body cap formula
+(Round 16 fs/2 in this mixed-line case). Wrap point at slack=7
+(cap exceeded) identical for both. Cell context contributes NO
+additional modifier to Mech 2.
+
+**Implementation**: For Oxi, cell's effective Mech 2 line width =
+`tcW - 2 × cellMar` (subtracting cellMar from BOTH sides per §13.1).
+The §4.7b cap dispatcher applies unchanged — no cell-specific branch
+required.
+
+###### Round 29 — cellMar variation × Mech 2 (CONFIRMED 2026-05-02)
+
+Validates Round 28 holds with non-default cellMar. Test cell sized so
+`effective_inner_width = tcW - L_cellMar - R_cellMar` is constant
+across variants.
+
+| slack | cellMar L/R | cell_w | first_x | last_x | n | m2_comp |
+|---|---|---|---|---|---|---|
+| 3.0 | 0pt / 0pt | 285pt | 85pt | 358pt | 24 | +3.0pt |
+| 3.0 | 4.95pt / 4.95pt | 294.9pt | 90pt | 363pt | 24 | +3.0pt |
+| 3.0 | 10pt / 10pt | 305pt | 95pt | 368pt | 24 | +3.0pt |
+| 3.0 | 2pt / 10pt (asym) | 297pt | 87pt | 360pt | 24 | +3.0pt |
+| 6.0 | all 4 variants | varies | varies | varies | 24 | +6.0pt (cap) |
+| 8.0 | all 4 variants | varies | varies | varies | 23 | wrap |
+
+**Confirmation across all cellMar variants** (zero, default, 10pt
+symmetric, 2/10 asymmetric):
+- Inner content width = `tcW - L_cellMar - R_cellMar` (asymmetric included)
+- `first_x = page_margin + left_cellMar` (left padding correctly applied)
+- Mech 2 cap (= fs/2 = 6pt at fs=12) cellMar-INDEPENDENT
+- Wrap point at slack > cap cellMar-INDEPENDENT
+- m2_comp identical across variants at same slack
+
+**§13.1 effective width formula validated**:
+```rust
+fn cell_inner_content_width_pt(cell: &Cell) -> f32 {
+    cell.tcW_pt - cell.cellMar_left_pt - cell.cellMar_right_pt
+    // border has no effect on text x (§13.3)
+}
+```
+
+This is the line-width input to §4.7b's Mech 2 cap dispatcher;
+no cell-specific modifier needed.
+
+**Caveats** (Round 30+ open):
+- Tested at fs=12 MS Mincho only. Other fs/font may need verification
+  but the body↔cell equivalence is structural; expected to hold.
+- Border presence not tested — §13.3 confirmed border has no effect
+  on text x position, so likely no Mech 2 effect either.
+
+Source: `pipeline_data/mech2_cell.json` (12 m, Round 28),
+`pipeline_data/mech2_cellmar.json` (12 m, Round 29).
+
 ###### Final 3-way universality (Round 14)
 
 | Invariant axis | Verified range | Confirmed values |
