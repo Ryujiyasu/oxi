@@ -1636,6 +1636,68 @@ when slack is not already a 0.5pt multiple.
 **Suite B (Yu Mincho 16pt)**: cap = 8.0pt ✓ (matches formula)
 **Suite C (Meiryo 16pt)**: cap = 8.0pt ✓
 
+###### Round 15 — Mixed CJK sizes: cap from last run + proportional distribution (NEW 2026-05-02)
+
+`measure_mixed_cjk_sizes.py`: 23 measurements with 24-char probe split
+into two CJK font-size runs (3 yak distributed across runs).
+
+**Suite A (baseline, pure 12pt)**: cap = 6.0pt ✓
+**Suite B (12pt first 12 + 14pt last 12)**: cap = **7.0pt** = 14/2
+**Suite C (14pt first 12 + 12pt last 12)**: cap = **6.0pt** = 12/2
+
+**Cap determined by last run's CJK fs** (or last yak's fs — these
+coincide in this experiment; need separate test to disambiguate).
+
+| Test | first run fs | last run fs | observed cap |
+|---|---|---|---|
+| A | 12pt | 12pt | 6.0pt |
+| B | 12pt | 14pt | 7.0pt (= last run/2) |
+| C | 14pt | 12pt | 6.0pt (= last run/2) |
+
+This refines Round 13's "cap = CJK fs/2" rule:
+- For uniform CJK + mixed yak fs: cap = CJK fs/2 (Round 13)
+- For mixed CJK fs: cap = LAST run's fs/2 (Round 15)
+
+**Per-yak compression is proportional to yak's own fs**:
+
+Suite B slack=7 (cap):
+- pos 6 (12pt yak): 12 → 10.0pt = 2.0pt comp
+- pos 12 (12pt yak): 12 → 10.0pt = 2.0pt comp
+- pos 18 (14pt yak): 14 → 11.0pt = 3.0pt comp
+
+```
+per_yak_comp ≈ round_to_0.5pt(slack × (yak_fs / sum_of_compressible_yak_fs))
+```
+
+Larger yak get proportionally larger compression (1.5× for 14pt vs
+12pt in the same line).
+
+This refines Round 9/14's "equal distribution" — with mixed yak fs,
+distribution is **weighted by yak fs**.
+
+###### Refined implementation guidance (Round 15)
+
+```rust
+fn mech2_cap_pt(last_run_cjk_sz_val: u32) -> f32 {
+    (last_run_cjk_sz_val / 2) as f32 * 0.5
+}
+
+fn mech2_distribute_proportional(
+    slack_pt: f32, cap: f32,
+    yaks: &[(usize, f32)],   // (position, font_size)
+) -> Vec<f32> {
+    let total = (slack_pt * 2.0).round() / 2.0;
+    let total = total.min(cap);
+    let sum_fs: f32 = yaks.iter().map(|(_, fs)| *fs).sum();
+    yaks.iter().map(|(_, fs)| {
+        let raw = total * fs / sum_fs;
+        (raw * 2.0).round() / 2.0   // round to 0.5pt
+    }).collect()
+}
+```
+
+Source: `pipeline_data/mixed_cjk_sizes.json` (23 measurements).
+
 ###### Final 3-way universality (Round 14)
 
 | Invariant axis | Verified range | Confirmed values |
