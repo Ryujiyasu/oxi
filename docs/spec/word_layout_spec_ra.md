@@ -786,24 +786,46 @@ C: ・U+30FB  ：U+FF1A  ；U+FF1B  ！U+FF01  ？U+FF1F
 - Source data: `tools/metrics/output/yakumono_sweep.json`,
   `pipeline_data/ra_manual_measurements.json`
 
-#### 4.7b Mech 2 — Justify-time Slack Distribution ("reactive absorb") — NEW 2026-05-02
+#### 4.7b Mech 2 — Justify-time Slack Distribution ("reactive absorb") — NEW 2026-05-02; CONSOLIDATED 2026-05-02 round 4
 
 **Mechanism**: independent of and orthogonal to Mech 1 (Type A/B/C above).
 Mech 2 fires at **paragraph layout time** (NOT line-break time) and is the
 "reactive absorb" referenced in commit 1f8b5f2.
 
-##### Trigger conditions (gate)
+> **CONSOLIDATION NOTE (2026-05-02 round 4)**: §4.7b and §4.7c (formerly
+> "Mech 3") describe the **SAME mechanism**. The earlier separation was
+> based on a measurement artifact: §4.7b's synthesized minimal repros
+> were created via `Word.Documents.Add()` which inherits
+> `cSC=compressPunctuation` from the Japanese Normal.dotm template,
+> while §4.7c's controlled docx had explicit cSC values. When tested
+> with explicit cSC=doNotCompress + jc=both, no compression fires —
+> proving the cSC gate is the SOLE trigger and alignment is irrelevant.
+> See §4.7c for the unified mechanism description; §4.7b retains the
+> per-position / charset / floor / wrap-budget findings which are all
+> alignment-agnostic and remain correct.
+
+##### Trigger conditions (CORRECTED)
 
 ALL must hold for Mech 2 to fire on a given line:
 
-1. **Alignment = `jc=both`** (justify). `jc=left/center/right` → no Mech 2.
-   Confirmed: identical probe with `jc=left` produced no compression
-   (line dropped chars instead).
+1. **`<w:characterSpacingControl w:val="V"/>`** in `word/settings.xml`
+   with **`V ∈ {"compressPunctuation", "compressPunctuationAndJapaneseKana"}`**.
+   See §4.7c for the trigger bisect.
 2. **Line natural width > content_w** (overflow / "slack" available).
    `slack = sum(natural_widths) - content_w > 0`.
 3. **At least one compressible yakumono is present at line position > 1**
    (i.e., not at line start). Single line-start yakumono → Word drops a
    char and re-fits, NOT Mech 2.
+
+**Alignment is NOT a Mech 2 gate.** Mech 2 fires under any alignment
+(jc=left, jc=both, jc=center, jc=right, jc=distribute) when the cSC
+trigger and overflow conditions are met. Tested via 5-alignment matrix
+on 7f272a clone, all alignments produce identical compression.
+
+The earlier "jc=both required" claim in §4.7b's first revision was
+based on Word.Documents.Add() inheriting cSC from Normal.dotm
+(making it indistinguishable from cSC explicit-yes), and only jc=both
+was tested in that round.
 
 When all 3 conditions hold, Mech 2 distributes `slack` across the
 compressible yakumono on the line.
@@ -1165,23 +1187,28 @@ So:
   `tools/metrics/measure_m2_position_sweep.py`
 - Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
 
-#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02, REFINED 2026-05-02 round 2)
+#### 4.7c Mechanism 3 — UNIFIED with Mech 2 (NEW 2026-05-02, FINAL 2026-05-02 round 4)
 
-**Status**: trigger fully characterized. Mech 3 = same algorithm as
-Mech 2 but fires under `jc=left` as well as `jc=both`. Confirmed by
-per-line per-char COM measurement + 25-variant trigger bisect.
+**Status**: trigger fully characterized and unified with §4.7b Mech 2.
+What was originally categorized as a distinct "Mech 3" (jc=left
+yakumono compression) is the SAME mechanism as Mech 2. The difference
+in observed behavior was a measurement artifact (Normal.dotm
+inheriting cSC).
 
-##### Trigger conditions (FINAL)
+##### Final unified trigger conditions
 
-ALL must hold:
+ALL must hold for Mech 2 (= what was Mech 3) to fire:
 1. **`<w:characterSpacingControl w:val="V"/>`** in `word/settings.xml`
    with **`V ∈ {"compressPunctuation", "compressPunctuationAndJapaneseKana"}`**.
-   `V = "doNotCompress"` (= ECMA-376 default) → Mech 3 disabled.
-   Element absent → Mech 3 disabled.
+   `V = "doNotCompress"` (= ECMA-376 default) → disabled.
+   Element absent → disabled.
 2. Line natural width > content_w (overflow > 0).
 3. ≥1 compressible yakumono at line position > 1.
 
-**`<w:kern>` is NOT required for Mech 3** (proven independent of Mech 1).
+**Alignment is NOT a gate.** Mech 2 fires under all 5 alignments
+{left, both, center, right, distribute} when cSC is on.
+
+**`<w:kern>` is NOT required for Mech 2** (independent of Mech 1).
 
 ##### Trigger bisect — definitive evidence
 
@@ -1217,6 +1244,38 @@ Round 2 (cSC value × kern matrix, 10 variants):
 | **doNotCompress** | yes | both | **✗** |
 | compressPunctuationAndJapaneseKana | yes | left | ✓ ← equivalent to compressPunctuation |
 | (element absent) | yes | left | ✗ ← default = doNotCompress |
+
+Round 3 (alignment full coverage, 10 variants — `bisect_mech3_alignment_full.py`):
+
+| jc | cSC=compressPunctuation | cSC=doNotCompress |
+|---|---|---|
+| left | **FIRES** | no |
+| both | **FIRES** | no |
+| **center** | **FIRES** | no |
+| **right** | **FIRES** | no |
+| **distribute** | **FIRES** | no |
+
+5/5 alignments fire under cSC=compress. **Alignment is NOT a gate.**
+
+Round 4 (Mech 2 vs Mech 3 unification, 8 variants —
+`verify_mech2_csc_dependence.py`): controlled `Word.Documents.Add()`-free
+docx with explicit cSC values. Result:
+
+| cSC state | jc=both | jc=left |
+|---|---|---|
+| compressPunctuation | FIRE | FIRE |
+| **doNotCompress** | **no** | **no** |
+| no settings.xml | no | no |
+| empty settings.xml (cSC default) | no | no |
+
+The original §4.7b "Mech 2 = jc=both required" claim was a measurement
+artifact. The synthesized minimal docs in §4.7b's round 1-3 used
+`Word.Documents.Add()` which inherits cSC=compressPunctuation from
+Japanese Normal.dotm. With that confounder removed (this round's
+direct-zip docx with explicit cSC=doNotCompress), no compression
+occurs even at jc=both. Mech 2 and Mech 3 are now confirmed identical;
+spec §4.7b retains its other findings (algorithm, position rule,
+charset, floor) which are alignment-agnostic.
 
 ##### Why Session 51 minimal repros never fired
 
@@ -1339,16 +1398,17 @@ fn doc_compresses_punctuation(settings: &Settings) -> bool {
     )
 }
 
-// At line layout time:
-fn should_apply_mech_2_or_3(
-    alignment: Alignment,
-    doc_compresses_punct: bool,
-) -> bool {
-    if !doc_compresses_punct { return false; }
-    matches!(alignment, Alignment::Justify | Alignment::Left)
-    // jc=center / jc=right: not yet tested here; assume false until verified
+// At line layout time — alignment-agnostic gate (round 4 finding):
+fn should_apply_mech_2(doc_compresses_punct: bool) -> bool {
+    doc_compresses_punct
 }
 ```
+
+**Round 4 verification** (`bisect_mech3_alignment_full.py` +
+`verify_mech2_csc_dependence.py`): Mech 2 fires under ALL 5 alignments
+{left, both, center, right, distribute} when cSC=compressPunctuation,
+and under NONE when cSC=doNotCompress. Alignment is irrelevant to the
+gate.
 
 The two gates of yakumono compression are **independent**:
 - **Mech 1** gate = `<w:kern>` in `docDefaults.rPrDefault.rPr`
