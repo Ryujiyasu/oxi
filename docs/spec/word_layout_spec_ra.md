@@ -1312,6 +1312,57 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.12 doNotExpandShiftReturn — soft-break line justification (Round 43, 2026-05-02)
+
+ECMA-376 §17.15.1.40 — settings.xml `<w:doNotExpandShiftReturn>`
+controls whether a line ending in Shift+Enter (`<w:br/>`, soft line
+break) is justified to full width when paragraph alignment is jc=both.
+
+**Test design**: paragraph with 漢×10 + `<w:br/>` + 漢×5 at fs=12 MSM,
+jc=both, cw=200pt (line 1 natural = 120pt, slack = 80pt).
+
+| variant | line 1 last_x | line 1 avg_adv | line 1 status |
+|---|---|---|---|
+| V1 default | 273.0 | 20.89pt | **JUSTIFIED** |
+| V2 val=1 (ON) | 193.0 | 12.0pt | natural (NOT expanded) |
+| V3 val=0 (OFF) | 273.0 | 20.89pt | JUSTIFIED |
+
+Source: `pipeline_data/donot_expand.json` (3 m).
+
+**Findings**:
+
+1. **Default behavior = OFF (= expand/justify)** — V1 ≡ V3.
+   This contradicts ECMA's stated "default ON" — modern Word
+   (compat=15) defaults the soft-break line to BE justified.
+
+2. **doNotExpandShiftReturn=ON (val=1)**: line ending in `<w:br/>`
+   is NOT expanded; remains at natural width.
+
+3. **doNotExpandShiftReturn=OFF (val=0)**: line IS justified to
+   full width (matches default behavior).
+
+4. **Tracking-space distribution** when justified:
+   - Slack = cw − natural = 200 − 120 = 80pt distributed across
+     9 inter-char gaps (10 chars on line)
+   - Per-gap extra = 80/9 ≈ 8.89pt
+   - Average char advance = base_advance(12) + tracking(~8.89) ≈ 20.89pt
+   - Last char keeps natural advance (line ends at right_edge − last_advance)
+
+**Implementation in Oxi**:
+- Parse `<w:doNotExpandShiftReturn>` from settings.xml.
+- Default: assume OFF (= expand) per modern Word behavior.
+- When line ends in `<w:br/>` AND paragraph jc=both AND flag is OFF/absent:
+  - Apply tracking-space distribution = (cw − natural_line_width) / (n_chars − 1)
+- When flag is ON: line remains at natural width (no tracking).
+
+**Caveats** (Round 44+ open):
+- Tested only with all-CJK content. Mixed Latin+CJK with soft break
+  may have different distribution rule (Latin spaces vs CJK gaps).
+- Interaction with Mech 1/2 yakumono compression untested when
+  soft-break line also has yakumono.
+- ECMA spec wording vs observed default discrepancy may indicate
+  Word's behavior differs by compat mode.
+
 ### 4.6.11 w:position baseline shift = NO width effect (Round 41, 2026-05-02)
 
 ECMA-376 §17.3.2.24 — `<w:position w:val="N"/>` shifts text by N
