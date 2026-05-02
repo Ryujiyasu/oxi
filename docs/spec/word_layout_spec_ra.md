@@ -1370,6 +1370,71 @@ let first_drop_threshold = total_cap + 0.5;   // simple universal rule
    to confirm.
 2. **Larger fonts (16+pt)**: untested.
 3. **Mixed-size lines** (different font sizes on same line): untested.
+
+###### Round 9 — Multi-line Mech 2 cascade (NEW 2026-05-02)
+
+`measure_multiline_mech2.py`: 50-char probe with 6 yakumono evenly
+distributed (positions 5/12/20/30/38/45), MS Mincho 12pt, jc=both.
+Sweep cw to force 2-line and 3-line wrap.
+
+**Per-line behavior**:
+
+| cw | n_lines | L1 (n/comp) | L2 (n/comp) | L3 (n/comp) |
+|---|---|---|---|---|
+| 310 | 2 | 26 / 2.0pt | 24 / 0pt | — |
+| 308 | 2 | 26 / 4.0pt | 24 / 0pt | — |
+| 306 | 2 | 26 / **6.0pt (cap)** | 24 / 0pt | — |
+| 300 | 2 | 25 / 0pt | 25 / 0pt | — |
+| 214 | 3 | 18 / 2.0pt | 18 / 2.0pt | 14 / 0pt |
+| 212 | 3 | 18 / 4.0pt | 18 / 4.0pt | 14 / 0pt |
+| 210 | 3 | 18 / **6.0pt (cap)** | 18 / **6.0pt (cap)** | 14 / 0pt |
+
+**Confirmed rules**:
+
+1. **Cap applied per-line independently** — each non-last line can
+   compress up to `floor(sz/2) × 0.5` regardless of other lines.
+   At cw=210 (3 lines), L1 and L2 EACH absorbed 6pt (cap), so the
+   paragraph total compression was 12pt.
+
+2. **Last line never compresses** — under jc=both, the last line of
+   a paragraph is rendered LEFT-aligned (standard Word/CSS behavior).
+   In all 3-line cases, L3 had 0 yak compression regardless of cw.
+
+3. **Wrap point decision uses Mech 2 cap as line-extension budget**:
+   - Greedy-pack chars until natural width ≤ content_w
+   - If next char would push slack > cap, break before it
+   - If next char keeps slack ≤ cap, include it and absorb via Mech 2
+   - Example: cw=310 packs 26 chars on L1 (natural 312pt, slack 2pt
+     absorbed), then 24 chars on L2 (line natural 288pt, but L2 is
+     not last → could absorb up to 6pt; here L2's natural fits).
+
+###### Implementation guidance for multi-line case
+
+```rust
+fn process_paragraph_lines(chars, content_w, fontSize, alignment) {
+    let cap = (sz_val_int / 2) as f32 * 0.5;
+    let lines = wrap_with_mech2_cap(chars, content_w, cap);
+    for (i, line) in lines.iter().enumerate() {
+        let is_last_line = i == lines.len() - 1;
+        if !is_last_line && alignment == jc_both {
+            // Apply Mech 2 distribution on this line
+            let slack = line.natural_width - content_w;
+            if slack > 0 {
+                distribute_mech2(line, slack);
+            }
+        }
+        // Last line: no compression (standard last-line rule)
+    }
+}
+```
+
+The "no compression on last line" rule is critical: applying cap to
+last line would over-compress (since last line typically doesn't
+fully fill content_w).
+
+###### Round 9 source data
+
+`pipeline_data/multiline_mech2.json` (12 cw values, 50-char probe).
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
