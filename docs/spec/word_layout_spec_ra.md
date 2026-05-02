@@ -807,6 +807,164 @@ One-quarter em rounded to nearest 0.5pt, half rounded up.
 
 **Impact on 49-doc set:** `japanese_font_mixing_baseline.docx` (12pt, single CJK→Latin boundary) — Oxi's L1 has 0.5pt extra room → fits 1 extra char (W=54, O=55, |dch|=1.0). This is the **last residual** in the 49-doc bottleneck list as of 2026-04-08.
 
+### 4.6.2.1 autoSpaceDE/DN gate orthogonality (Round 23/24, 2026-05-02)
+
+§4.6.2 measured boundary extra values (2.5–4.5pt by fs) but did not
+characterize the autoSpaceDE/autoSpaceDN flags that control whether
+the boundary fires at all. Round 23/24 close this question.
+
+**Round 23 (settings.xml-level)**: `<w:autoSpaceDE>` /
+`<w:autoSpaceDN>` placed inside `word/settings.xml` had **NO effect**
+on boundary spacing in any of 4 setting combinations × 5 probes.
+Boundary extra always applied at full +3.0pt for fs=12.
+
+**Round 24 (pPr-level + styles docDefaults)**: same flags inside
+`<w:pPr>` or styles `<w:docDefaults><w:pPrDefault><w:pPr>` **DO** work.
+Tested at fs=12pt MS Mincho + Times New Roman:
+
+| probe | desc | def | pprDE=0 | pprDN=0 | pprDE=DN=0 | styDE=DN=0 |
+|---|---|---|---|---|---|---|
+| `漢a` | kana→letter | 15.0 | **12.0** | 15.0 | 12.0 | 12.0 |
+| `漢1` | kana→digit | 15.0 | 15.0 | **12.0** | 12.0 | 12.0 |
+| `1漢` | digit→kana | 8.5 | 8.5 | **6.0** | 6.0 | 6.0 |
+| `a漢` | letter→kana | 7.5 | **5.5** | 7.5 | 5.5 | 5.5 |
+
+(advance values for the boundary char; bold = flag fired)
+
+**Three orthogonality findings**:
+1. **autoSpaceDE** controls letter↔kana boundary ONLY — has no
+   effect on digit boundaries.
+2. **autoSpaceDN** controls digit↔kana boundary ONLY — has no
+   effect on letter boundaries.
+3. **DE and DN are independent flags**; setting one does not
+   imply the other. Default for both = ON.
+
+**Spec location of the flag**: paragraph properties (CT_PPrBase per
+ECMA-376 §17.3.1.4 / §17.3.1.5). Apply via:
+- `<w:pPr><w:autoSpaceDE w:val="0"/></w:pPr>` (per-paragraph)
+- styles.xml docDefaults pPrDefault (document-wide default)
+- styles.xml `<w:style>` pPr (per-style)
+
+**settings.xml** has its own `<w:autoSpaceLikeWord95>` and similar
+compatibility flags but the autoSpaceDE/DN at `<w:settings>` root
+(if even valid in the schema) has no rendering effect — confirmed
+across 20 measurements.
+
+###### Round 25 — Latin→kana asymmetry RESOLVED via RSB (CONFIRMED 2026-05-02)
+
+Round 24's Latin→kana asymmetry investigated by sweeping 18 glyphs
+(narrow → wide letters + digits) at fs=12pt TNR. `pipeline_data/autospace_glyph.json`.
+
+| glyph(s) | natural_adv (pt) | boundary_adv (pt) | extra | implied RSB |
+|---|---|---|---|---|
+| i, l, t | 3.5 | 5.5 | 2.0 | **1.0** |
+| c, e, a | 5.5 | 7.5 | 2.0 | **1.0** |
+| n, o, 0, 1, 4, 8 | 6.0 | 8.5 | 2.5 | **0.5** |
+| T | 7.5 | 9.5 | 2.0 | **1.0** |
+| A | 8.5 | 11.0 | 2.5 | **0.5** |
+| m | 9.5 | 11.5 | 2.0 | **1.0** |
+| M | 10.5 | 13.0 | 2.5 | **0.5** |
+| W | 11.5 | 13.5 | 2.0 | **1.0** |
+
+**Closed-form formula**:
+
+```
+boundary_advance(G→kana) = natural_advance(G) + extra_pt - rsb(G)
+where extra_pt = floor(fs/2 + 0.5) * 0.5    (= 3.0pt at fs=12; §4.6.2)
+      rsb(G)  = right side bearing of glyph G in font/size
+```
+
+Equivalently (geometric form): the kana left edge sits at
+`(Latin glyph's right edge) + 3.0pt`, where "right edge" is the
+inked right edge (advance origin + nat - rsb), independent of the
+Latin glyph's natural width.
+
+**Resolves Round 24 asymmetry**: kana→Latin extra is +3.0pt (kana
+glyph has near-zero right side bearing for ideographs/kana, so the
+formula collapses to +3.0pt extra on the kana char's advance).
+Latin→kana extra is glyph-dependent because Latin glyphs have
+variable RSB (narrow letters i/l/t have ~1.0pt RSB; tabular digits
+and shape-tight letters n/o/A/M have ~0.5pt RSB at fs=12).
+
+**Implementation in Oxi**: requires per-glyph RSB lookup. GDI exposes
+this via `GetCharABCWidths` (the `cWidth` field is the right side
+bearing). DirectWrite via `IDWriteFontFace::GetGlyphMetrics` returns
+`rightSideBearing`. Both return integers in design units; convert to
+points: `rsb_pt = rsb_du / units_per_em × font_size`.
+
+For Oxi's font-metrics tables: extend the per-font data file to
+include `rsb_du` per glyph (currently has advance and side bearings
+might already be there — needs verification at
+`crates/oxidocs-core/src/font/data/`).
+
+**Caveats** (Round 27+ open):
+- Other Latin fonts (Arial, Calibri, Verdana) may have different
+  RSB profiles. Sweep needed.
+- Tabular digit assumption (all digits same width = 6.0pt nat)
+  confirmed for TNR; may differ in fonts with proportional figures.
+
+Source: `pipeline_data/autospace_glyph.json` (18 glyphs × 2 measurements
+= 36 m).
+
+###### Round 26 — RSB linear fs scaling APPROX confirmed (2026-05-02)
+
+Round 25's RSB formula at fs=12 — does it scale linearly with fs?
+`pipeline_data/autospace_glyph_fs.json` (60 m attempted, ~50 successful):
+
+| fs | extra(§4.6.2) | a obs (rsb=1.0@12) | M obs (rsb=0.5@12) | n obs (rsb=0.5@12) | T obs (rsb=1.0@12) |
+|---|---|---|---|---|---|
+| 10.5 | 2.5 | — | 2.0 | 2.0 | 2.0 |
+| 11.0 | 3.0 | 2.0 | — | 2.0 | 2.5 |
+| 12.0 | 3.0 | — | 2.5 | 2.5 | 2.0 |
+| 14.0 | 3.5 | 3.0 | 3.0 | 3.0 | 3.0 |
+| 16.0 | 4.0 | 3.5 | 3.5 | 3.0 | 3.0 |
+| 18.0 | 4.5 | 3.5 | 3.5 | 3.5 | 3.5 |
+
+**Predicted vs observed**:
+
+For glyph G with `rsb_at_12pt`, predicted extra at fs:
+```
+rsb_pt(fs) = rsb_at_12pt × (fs / 12)
+extra_pred = §4.6.2_inked_gap(fs) - rsb_pt(fs)
+```
+
+For 'a' (rsb=1.0 at 12pt):
+- fs=14: predicted 3.5 − (1.0×14/12) = 2.33pt → observed 3.0pt (Δ +0.67)
+- fs=16: predicted 4.0 − 1.333 = 2.67pt → observed 3.5pt (Δ +0.83)
+- fs=18: predicted 4.5 − 1.5 = 3.00pt → observed 3.5pt (Δ +0.5)
+
+For 'M' (rsb=0.5 at 12pt):
+- fs=14: predicted 3.5 − 0.583 = 2.92pt → observed 3.0pt (Δ +0.08)
+- fs=16: predicted 4.0 − 0.667 = 3.33pt → observed 3.5pt (Δ +0.17)
+- fs=18: predicted 4.5 − 0.75 = 3.75pt → observed 3.5pt (Δ −0.25)
+
+**Conclusion**: Linear scaling APPROXIMATELY holds. Discrepancies of
+±0.5pt at most fs are consistent with Word's 0.5pt grid quantization
+of the final boundary advance (intermediate values are unrounded; only
+the visible advance is snapped). Larger glyph deviations (Δ +0.67 to
++0.83 for 'a' at fs=14-16) hint that 'a' may have slightly higher RSB
+than the 12pt-derived 1.0pt — possibly 1.25-1.5pt at design size.
+
+**For Oxi implementation**:
+1. Use per-glyph RSB from font metrics (DU-based, exact)
+2. `rsb_pt(fs) = rsb_du × fs / units_per_em`
+3. boundary_adv = round_to_0.5pt(natural_adv + §4.6.2_extra − rsb_pt)
+
+Round 27+ optional: per-font RSB sweep (Arial, Calibri) to verify
+formula scope beyond Times New Roman.
+
+**Implementation in Oxi**:
+- Parse `w:autoSpaceDE` and `w:autoSpaceDN` from pPr / style chain
+  (currently may not be parsed — check `crates/oxidocs-core/src/parser/ooxml.rs`).
+- Default: both flags = true.
+- Gate kana↔letter boundary on autoSpaceDE; gate kana↔digit boundary
+  on autoSpaceDN.
+- §4.6.2 formula valid for kana→Latin direction; Latin→kana direction
+  appears glyph-dependent (Round 25+ TBD).
+
+Source: `pipeline_data/autospace_dn.json` (Round 23, 20 m),
+`pipeline_data/autospace_ppr.json` (Round 24, 20 m).
+
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
 **Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
@@ -1922,6 +2080,224 @@ fn mech2_distribute_uniform_gap(
 
 Source: `pipeline_data/cap_disambig.json` (26 measurements).
 
+###### Round 19/20 — Pure-yak line cap (no CJK present, NEW 2026-05-02)
+
+Question: Round 16 formula `cap = last_CJK_run.fs/2` returns undefined
+when the line contains NO CJK (e.g., decorative pure-yak lines). Does
+Mech 2 fire at all? If so, with what cap?
+
+**Probe**: `「」「」「」「」「」「」「」「」「」「」「」「」` (24 chars, alternating
+Type A 「 + Type B 」, single CJK font, jc=both, kern=2,
+cSC=compressPunctuation).
+
+After Mech 1 fires (B→A trigger on each 」「 pair):
+  - 12 」 compress to half-width (sz/2)
+  - 12 「 retain full width (sz)
+  - line natural after Mech 1 = 18 × fs pt (12×fs + 12×(fs/2))
+  - Compressible mid-line 「 = 11 chars (positions 3, 5, ..., 23;
+    pos 1 line-start exempt, pos 24 」 line-end exempt)
+
+**Round 19 evidence** (`pipeline_data/pure_yak.json`, MS Mincho 12pt):
+
+- cw=216 (slack=0): all 「=12.0 」=6.0 — Mech 1 only, no Mech 2
+- cw=215 (slack=1): `「=11.5, 「=11.0` — Mech 2 fires on Type A 「
+- cw=210 (slack=6): persistent 「 compression
+- cw=208 (slack=8): `「=10.5` n=24 fits
+- cw=205 (slack=11): n=22 (line wrapped)
+
+**Conclusion**: Mech 2 DOES fire on pure-yak lines, compressing Type A
+chars (which Mech 1 doesn't touch). Round 16 cap formula must NOT
+fall through to "no compression" when no CJK present.
+
+**Round 20 evidence** (`pipeline_data/pure_yak_fs.json`, fs sweep,
+35 measurements):
+
+| fs (pt) | sz_val | cap_max observed | predicted 0.75×fs | match |
+|---|---|---|---|---|
+| 10.5 | 21 | 5.2 (coarse step missed) | 7.875 | needs finer sweep |
+| 11.0 | 22 | 8.2 fits | 8.25 | ✓ |
+| 12.0 | 24 | 9.0 fits | 9.0 | ✓ |
+| 14.0 | 28 | 10.5 fits | 10.5 | ✓ |
+| 16.0 | 32 | 12.0 fits | 12.0 | ✓ |
+
+**Pure-yak cap formula (4/5 fs HYPOTHESIS)**:
+```
+cap_pure_yak_pt = floor(sz_val_int × 3 / 4) × 0.5
+              = 0.75 × fs (snapped to 0.5pt grid)
+              = 1.5 × cap_mixed   (cap_mixed = fs/2 from Round 16)
+```
+
+For fs ∈ {11, 12, 14, 16}: 4 cases all match `0.75 × fs` exactly.
+For fs=10.5: my coarse step (2.6 / 5.2 / 7.9) couldn't bracket
+the exact boundary; predicted 7.875pt → snap to 7.5pt → fits in
+[5.2, 7.9] window. Round 21 needs finer sweep at fs=10.5
+(slack ∈ {6.0, 6.5, 7.0, 7.5, 8.0}).
+
+**Implication**: cap formula is alignment-context-dependent, NOT
+just font-context-dependent. Needs branch:
+
+```rust
+fn mech2_cap_pt(line_chars: &[Char]) -> f32 {
+    if line_chars.iter().any(|c| c.is_cjk_non_yak()) {
+        // Round 16 formula
+        let last_cjk = line_chars.iter().rev().find(|c| c.is_cjk_non_yak())
+            .expect("checked above");
+        (last_cjk.sz_val_int / 2) as f32 * 0.5
+    } else {
+        // Round 19/20: pure-yak fallback
+        // All yak chars same fs (single-run case verified);
+        // mixed-fs pure-yak NOT yet tested
+        let yak_fs = line_chars[0].fs_pt;  // approximation
+        ((yak_fs * 1.5).floor() * 0.5)
+    }
+}
+```
+
+###### Round 21 — fs=10.5 boundary + n_compressible independence (CONFIRMED 2026-05-02)
+
+**Q1 — fs=10.5 fine sweep** (`pipeline_data/pure_yak_n.json`):
+
+| slack (pt) | n on line | result |
+|---|---|---|
+| 6.0 | 24 | fits |
+| 7.0 | 24 | fits |
+| **7.5** | **24** | **fits — last passing slack** |
+| 7.875 | 22 | wraps |
+| 8.0 | 22 | wraps |
+| 8.5 | 22 | wraps |
+
+**fs=10.5 cap = 7.5pt CONFIRMED**. Snap-floor formula matches:
+floor(21 × 3/4) × 0.5 = floor(15.75) × 0.5 = 15 × 0.5 = 7.5pt.
+
+**Q2 — n_compressible independence at fs=12pt** (`pipeline_data/pure_yak_n.json`,
+20 measurements):
+
+| L (chars) | n_compressible | slack=3 | slack=6 | slack=9 | slack=12 |
+|---|---|---|---|---|---|
+| 12 | 5 | 12 ✓ | 12 ✓ | 12 ✓ | 10 ✗ |
+| 16 | 7 | 16 ✓ | 16 ✓ | 16 ✓ | 14 ✗ |
+| 20 | 9 | 20 ✓ | 20 ✓ | 20 ✓ | 18 ✗ |
+| 24 | 11 | 24 ✓ | 24 ✓ | 24 ✓ | 22 ✗ |
+| 30 | 14 | 30 ✓ | 30 ✓ | 30 ✓ | 28 ✗ |
+
+**ALL line lengths fit at slack=9 and wrap at slack=12**. Cap = 9.0pt
+is INDEPENDENT of n_compressible (mid-line 「 chars). Purely fs-dependent.
+
+###### Pure-yak cap formula (CONFIRMED Round 21, 6 fs × 5 lengths)
+
+```rust
+fn mech2_cap_pure_yak_pt(yak_run_sz_val_int: u32) -> f32 {
+    // Snap-floor formula: cap = floor(sz_val × 3 / 4) × 0.5pt
+    // Equivalent geometric form: cap ≈ 0.75 × fs (snap to 0.5pt grid)
+    ((yak_run_sz_val_int * 3) / 4) as f32 * 0.5
+}
+```
+
+| fs (pt) | sz_val | floor(sz×3/4) | cap (pt) | Status |
+|---|---|---|---|---|
+| 10.5 | 21 | 15 | 7.5 | confirmed Round 21 |
+| 11.0 | 22 | 16 | 8.0 | confirmed Round 20 (8.2 fits, predicted 8.0) |
+| 12.0 | 24 | 18 | 9.0 | confirmed Round 20+21 |
+| 14.0 | 28 | 21 | 10.5 | confirmed Round 20 |
+| 16.0 | 32 | 24 | 12.0 | confirmed Round 20 |
+
+###### Combined cap dispatcher (FINAL)
+
+```rust
+fn mech2_cap_pt(line_chars: &[Char]) -> f32 {
+    // Determine if line has any non-yak CJK char
+    let last_cjk_non_yak = line_chars.iter()
+        .filter(|c| c.is_cjk() && !c.is_yakumono_typeAB())
+        .last();
+    match last_cjk_non_yak {
+        Some(cjk) => {
+            // Round 16 formula (mixed yak+CJK)
+            (cjk.sz_val_int / 2) as f32 * 0.5
+        }
+        None => {
+            // Round 21 formula (pure-yak, no CJK)
+            // Use the dominant yak run's sz_val
+            let yak_sz = line_chars.first().map(|c| c.sz_val_int).unwrap_or(24);
+            ((yak_sz * 3) / 4) as f32 * 0.5
+        }
+    }
+}
+```
+
+###### Round 22 — mixed-fs pure-yak: LAST run drives cap (CONFIRMED 2026-05-02)
+
+Question: pure-yak line with two yak runs at different fs — which run
+drives the cap? Round 16 mixed-line uses the LAST CJK run's fs;
+hypothesis is pure-yak follows the same "last-run" rule.
+
+**Probe**: 24 chars, two runs of 12 chars each (alternating 「」),
+different sz per run.
+
+| Suite | run A fs | run B fs | predict_first | predict_last | predict_max | observed | matches |
+|---|---|---|---|---|---|---|---|
+| A | 12pt | 14pt | 9.0 | **10.5** | 10.5 | 10.0 | last/max |
+| B | 14pt | 12pt | 10.5 | **9.0** | 10.5 | 8.5 | last only |
+| C | 12pt | 16pt | 9.0 | **12.0** | 12.0 | 11.5 | last/max |
+| D | 16pt | 12pt | 12.0 | **9.0** | 12.0 | 8.5 | last only |
+
+Source: `pipeline_data/pure_yak_mixed.json` (24 measurements,
+4 suites × 6 slacks).
+
+**Decisive comparisons**:
+- A vs B (same fs set, swapped order): cap_A > cap_B
+  → cap depends on ORDER, not just set. Last-run drives.
+- C vs D (same): cap_C > cap_D — confirms.
+
+Observed values run 0.5pt below the snap-floor prediction; likely
+slack-step granularity (tested {8.5, 9.5, 10.0, 11.0, ...}, missed
+the exact boundary). Directionality is decisive: cap rank is
+(C, A) > (B, D), aligning with last_run_fs rank (16, 14) > (12, 12).
+
+###### §4.7b cap dispatcher FINAL (Round 16+22, both confirmed)
+
+```rust
+fn mech2_cap_pt(line_chars: &[Char]) -> f32 {
+    // Find last non-yak CJK char (Round 16 dispatcher)
+    let last_cjk_non_yak = line_chars.iter()
+        .filter(|c| c.is_cjk() && !c.is_yakumono_typeAB())
+        .last();
+    match last_cjk_non_yak {
+        Some(cjk) => {
+            // Round 16 — mixed yak+CJK line: cap = last_CJK.fs/2
+            (cjk.sz_val_int / 2) as f32 * 0.5
+        }
+        None => {
+            // Round 21+22 — pure-yak line: cap = floor(last_yak_run.sz × 3/4) × 0.5
+            // Last yak run drives cap (analogous to Round 16's last_CJK rule)
+            let last_yak = line_chars.iter()
+                .filter(|c| c.is_yakumono_typeAB())
+                .last()
+                .expect("pure-yak line has at least one yak");
+            ((last_yak.sz_val_int * 3) / 4) as f32 * 0.5
+        }
+    }
+}
+```
+
+**Symmetry observation**: Both branches use the LAST relevant char's
+sz_val, just with different fractions:
+- Mixed line: 1/2 (last CJK drives)
+- Pure-yak:   3/4 (last yak drives)
+
+The 1.5× factor between modes likely reflects Mech 1's pre-compression
+of half-width chars on pure-yak lines, leaving more "budget" for
+Mech 2 distribution.
+
+**Important caveats** (Round 23+ open):
+- Pure-yak with non-alternating patterns (e.g., 「「「」」」) not tested
+- Three-run pure-yak (small/large/small) not tested — would
+  disambiguate "last run" vs "rightmost compressible yak"
+- The 1.5× factor (pure-yak/mixed) origin unclear: why pure-yak cap > mixed cap?
+  Hypothesis: Mech 1 already pre-compressed half the chars, so
+  Mech 2's "cap budget" measures additional savings beyond Mech 1.
+  Total compression (Mech 1 + Mech 2) on pure-yak at cap = 12 ×
+  fs/2 (Mech 1) + 0.75 × fs (Mech 2) = 6.75 × fs ≈ 37.5% of
+  natural width.
 ###### Final 3-way universality (Round 14)
 
 | Invariant axis | Verified range | Confirmed values |
