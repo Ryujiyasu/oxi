@@ -1193,6 +1193,85 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.8 w:caps / w:smallCaps width effect (Round 37, 2026-05-02)
+
+ECMA-376 §17.3.2.5 caps and §17.3.2.33 smallCaps run properties.
+
+**caps**: transforms lowercase chars to uppercase rendering.
+**smallCaps**: transforms lowercase to small uppercase (uppercase
+glyph at reduced size).
+
+**Test design**: 4-char Latin probes at fs=12 Times New Roman with
+various flags. Compare advance widths.
+
+| variant | input text | rendered | first 3 advances | total span |
+|---|---|---|---|---|
+| V1 lower | abcd | abcd | a=5.5, b=6.0, c=5.0 | 16.5pt |
+| V2 +caps | abcd | ABCD | A=8.5, B=8.0, C=8.0 | 24.5pt |
+| V3 +smallCaps | abcd | (small caps) | a=7.0, b=6.0, c=6.5 | 19.5pt |
+| V4 explicit upper | ABCD | ABCD | A=8.5, B=8.0, C=8.0 | 24.5pt |
+| V5 +smallCaps mixed | AbCd | (mixed sizes) | A=8.5, b=6.5, C=8.0 | 23.0pt |
+
+Source: `pipeline_data/caps_smallcaps.json` (5 m).
+
+**Findings**:
+
+1. **w:caps** — full uppercase transformation:
+   - V2 advances ≡ V4 advances exactly (8.5, 8.0, 8.0)
+   - Implementation: apply Unicode uppercase mapping to text, use
+     uppercase glyph widths from font metrics.
+
+2. **w:smallCaps** — selective transformation:
+   - **Uppercase chars unchanged** (V5: A=8.5, C=8.0 = full uppercase)
+   - **Lowercase chars rendered as smaller uppercase**:
+     - V3 lowercase advances are between V1 lowercase and V4 uppercase
+     - Empirical scaling factor ≈ 0.80 of uppercase advance:
+       - 'a' smallCaps = 7.0 ≈ 8.5 × 0.82 (A at 80%)
+       - 'c' smallCaps = 6.5 ≈ 8.0 × 0.81 (C at 80%)
+     - Times New Roman has NO true smallCaps glyphs; Word fakes it
+       by rendering uppercase glyphs at ~80% of the run's font size
+
+**Implementation in Oxi**:
+
+```rust
+fn effective_text_and_size(run: &Run) -> (String, f32) {
+    let base_size = run.font_size_pt;
+    let text = match (run.caps, run.small_caps) {
+        (true, _) => run.text.to_uppercase(),
+        (false, true) => run.text.clone(),  // see per-char rendering
+        _ => run.text.clone(),
+    };
+    (text, base_size)
+}
+
+fn render_char_advance(ch: char, run: &Run) -> f32 {
+    let base_size = run.font_size_pt;
+    if run.caps {
+        // ch already uppercased in text transform
+        glyph_advance(ch.to_uppercase(), base_size)
+    } else if run.small_caps {
+        if ch.is_lowercase() {
+            // uppercase glyph at ~80% font size
+            let small_size = base_size * 0.80;
+            glyph_advance(ch.to_ascii_uppercase(), small_size)
+        } else {
+            glyph_advance(ch, base_size)  // normal
+        }
+    } else {
+        glyph_advance(ch, base_size)
+    }
+}
+```
+
+**Caveats** (Round 38+ open):
+- 0.80 scaling factor measured for Times New Roman only; other
+  fonts (Arial, Calibri) may use different ratios — spec OOXML may
+  not define this precisely (it's font-feature dependent).
+- Fonts with TRUE OpenType smallCaps feature (sc1, sc2, c2sc)
+  would use designed glyphs, not scaling — untested.
+- Line height with smallCaps not measured (might use base size LH
+  or scaled LH).
+
 ### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
 
 ECMA-376 §17.3.1.7 — paragraph property `<w:contextualSpacing>`
