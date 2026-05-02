@@ -2172,6 +2172,58 @@ fn render_char_advance(ch: char, run: &Run) -> f32 {
 - Line height with smallCaps not measured (might use base size LH
   or scaled LH).
 
+### 5.Y Empty paragraph height = pPr.rPr.sz × line-height ratio (Round 56, 2026-05-02)
+
+Empty paragraph (no run content) takes vertical space equal to its
+line-height as derived from `pPr.rPr.sz` (or docDefault.rPr.sz when
+not set).
+
+**Test design**: 2 paragraphs, P1 empty with various `pPr.rPr.sz`,
+P2 = "あ" at docDefault 12pt. Measure gap = P1 vertical height.
+
+| variant | sz_val | fs (pt) | gap (P1 height) | LH ratio |
+|---|---|---|---|---|
+| V1 no rPr (= docDefault) | 24 | 12.0 | 16.0pt | 1.333 |
+| V2 pPr.rPr.sz=24 | 24 | 12.0 | **16.0pt** (≡ V1) | 1.333 |
+| V3 pPr.rPr.sz=48 | 48 | 24.0 | 31.5pt | 1.313 |
+| V4 pPr.rPr.sz=18 | 18 | 9.0 | 12.0pt | 1.333 |
+| V5 pPr.rPr.sz=72 | 72 | 36.0 | 47.0pt | 1.306 |
+
+Source: `pipeline_data/empty_para_pprrpr.json` (5 m).
+
+**Findings**:
+
+1. **Empty paragraph height = `font_line_height(pPr.rPr.sz)`**.
+   Linear scaling with font size; LH ratio ~1.33 for MS Mincho with
+   minor rounding variation at larger sizes (0.5pt steps).
+
+2. **V1 ≡ V2 confirmed**: when P1 has no `pPr.rPr`, the docDefault.
+   rPrDefault.sz is used. Setting pPr.rPr.sz to the same value
+   produces identical height.
+
+3. **No special empty-paragraph height logic needed**: Word treats
+   the empty paragraph identically to a paragraph with one CJK char
+   at the effective font size — line height computed via standard
+   font metrics.
+
+**Implementation in Oxi**:
+```rust
+fn empty_paragraph_height_pt(para: &Paragraph, doc_default: &RPr) -> f32 {
+    let effective_rpr = para.pPr.rPr.as_ref().unwrap_or(&doc_default);
+    let fs = effective_rpr.size_pt;
+    font_line_height(&effective_rpr.font, fs)  // standard LH calc
+}
+```
+
+This matches existing memo entry "empty para ppr_rpr (2026-04-14)"
+which observed ppr_rpr drives raw_spaced_tw computation.
+
+**Caveats** (Round 57+ open):
+- Inheritance via style chain (pStyle → pPr.rPr) not separately tested
+  but expected to follow standard 4-level chain (Round 30/35 pattern).
+- Line-spacing override (`<w:spacing w:line="...">`) untested for
+  empty paragraph.
+
 ### 5.X contextualSpacing — forward-acting paragraph spacing suppression (Round 36, 2026-05-02)
 
 ECMA-376 §17.3.1.7 — paragraph property `<w:contextualSpacing>`
