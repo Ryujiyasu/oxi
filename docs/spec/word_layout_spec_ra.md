@@ -1550,6 +1550,61 @@ needed in implementation.
 
 `pipeline_data/n1_cap_fillers.json` (26 measurements).
 
+###### Round 13 — Cap at 16/18pt + mixed-size lines (NEW 2026-05-02)
+
+`measure_cap_large_mixed.py`: 4 suites × ~11 cw values:
+- Suite A: pure 16pt × N=3
+- Suite B: pure 18pt × N=3
+- Suite C: mixed CJK=12pt + yak=10.5pt × N=3
+- Suite D: mixed CJK=12pt + yak=14pt × N=3
+
+**Larger fonts (16/18pt)**:
+
+| fs | cap_theory (formula) | observed cap | first_drop |
+|---|---|---|---|
+| 16pt | 8.0 | **8.0pt** | 8.5 |
+| 18pt | 9.0 | 8.5pt at slack=8.5; 9.0 untestable (slack=9 → 2-char anomaly) | 9.5 |
+
+fs=16pt confirms formula `floor(sz/2)*0.5`. fs=18pt shows measurement
+edge case at slack=9.0 (Word produced 2-char line) — formula prediction
+of 9.0pt is consistent but exact verification needs more careful
+sweep around slack=8.7..9.0.
+
+**MIXED-SIZE cap (KEY FINDING)**:
+
+| Suite | CJK fs | yak fs | observed cap | yak fs/2 | CJK fs/2 |
+|---|---|---|---|---|---|
+| C (smaller yak) | 12pt | 10.5pt | **6.0pt** | 5.25 | **6.0** ✓ |
+| D (larger yak) | 12pt | 14pt | **6.0pt** | 7.00 | **6.0** ✓ |
+
+**Mixed-size cap is determined by the CJK (non-yak) font size, NOT
+the yakumono's own font size.**
+
+Each yak still compresses within its own glyph metric:
+- Suite C (yak fs=10.5, cap=6pt total, 3 yak): per-yak comp = 2pt;
+  yak adv = 10.5 − 2 = 8.5pt
+- Suite D (yak fs=14, cap=6pt total, 3 yak): per-yak comp = 2pt;
+  yak adv = 14 − 2 = 12.0pt
+
+**Implication for Oxi**:
+
+```rust
+let cap_pt = (cjk_dominant_sz_val / 2) as f32 * 0.5;
+//          ^^^ NOT yak's own size!
+let per_yak_comp = cap_pt / n_compressible_yak;
+// each yak's actual advance = yak.font_size - per_yak_comp
+```
+
+The "cjk_dominant_sz_val" is the font size of the line's main CJK
+content. For typical Japanese docs (uniform CJK with mixed-size
+yakumono), this is unambiguous.
+
+Edge cases (TBD):
+- Mixed CJK sizes within one line (e.g., 10pt + 14pt CJK + yak)
+- Pure-yak line (no CJK) — undefined; defer
+
+Source data: `pipeline_data/cap_large_mixed.json` (46 measurements).
+
 ###### Round 11 — Smart quotes + em-dash + hbar Mech 2 verification (NEW 2026-05-02)
 
 `measure_smart_quotes_emdash_mech2.py`: 7 chars × 4 slacks (Suite A) +
