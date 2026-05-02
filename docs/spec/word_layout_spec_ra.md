@@ -1312,6 +1312,47 @@ candidate.
 - Untested: line break inside a long Latin word (different rule apply).
 - Untested: interaction with hyphenation / wordWrap.
 
+### 4.6.13 adjustRightInd — no observable effect in line-grid (Round 44, 2026-05-02)
+
+ECMA-376 §17.3.1.1 — `<w:adjustRightInd>` paragraph property,
+"specifies whether the right indent shall be automatically adjusted
+when text within the paragraph is followed by a [grid]".
+
+**Test design**: paragraph with explicit right indent (30pt) + line-
+based docGrid (linePitch=360, type=lines), fs=12 MSM, jc=left.
+Probe 漢×30 to force wrap.
+
+| variant | line 1 n / last_x | line 2 n / last_x |
+|---|---|---|
+| V1 default | 22 / 337 | 8 / 169 |
+| V2 val=1 (ON) | 22 / 337 | 8 / 169 |
+| V3 val=0 (OFF) | 22 / 337 | 8 / 169 |
+
+Source: `pipeline_data/adjust_right_ind.json` (3 m).
+
+**Findings**:
+
+1. **No observable effect** at the tested configuration. All 3
+   variants produce identical line breaks and char positions.
+
+2. The right indent (30pt) is correctly applied — 22 chars × 12pt =
+   264pt fits; 23rd would exceed 270pt effective width (cw 300 − 30 ind).
+
+3. Possible reasons for no effect:
+   - **Line-based grid** (linePitch=360, type=lines) doesn't engage
+     adjustRightInd's char-based adjustment logic. Char-based grid
+     (`type="linesAndChars"`) might trigger it.
+   - **Modern Word (compat=15) may have deprecated or disabled** the
+     adjustment for typical layouts.
+   - Adjustment might only fire when right indent value is **between**
+     two grid boundaries, requiring a specific cw / indent combination.
+
+**Implementation in Oxi**:
+- For now: parse `<w:adjustRightInd>` from pPr / style chain (default ON
+  per ECMA), but layout effect can be a no-op for line-based grid.
+- Round 45+ TODO: test with char-based grid (linesAndChars type) to
+  determine actual rule.
+
 ### 4.6.12 doNotExpandShiftReturn — soft-break line justification (Round 43, 2026-05-02)
 
 ECMA-376 §17.15.1.40 — settings.xml `<w:doNotExpandShiftReturn>`
