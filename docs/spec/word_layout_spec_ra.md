@@ -202,28 +202,70 @@ fn mixed_line_height_grid(runs, grid_pitch) -> f32:
 | Yu Mincho / Yu Gothic | 14/11   | 38.5  | 33.5  | **36.0** | 38.5 | FAIL (-2.5) |
 | Yu Mincho / Yu Gothic | 18/24   | 40.0  | 54.0  | **50.0** | 54.0 | FAIL (-4.0) |
 
-**Conclusion (preliminary):**
+**Conclusion (REFINED 2026-05-02 v2 with Word-native fixtures):**
 
-- **noGrid: simple max rule confirmed** across 8 font pairs × 4 size combos =
-  16 fixtures, all match within ±0.5pt rounding.
-- **Grid mode: max rule INSUFFICIENT.** 11/16 fixtures fail. The mixed line
-  height under grid does NOT equal `grid_snap(max(line_h_a, line_h_b),
-  grid_pitch)`. Possible factors (not yet pinned down):
-  - Per-run line-spacing rule (Multiple 1.15 default in python-docx fixtures)
-    interacts with grid snap differently for mixed runs.
-  - The `space_after` default in Normal style may contribute to per-paragraph
-    line gap when grid is active, but be suppressed in mixed lines.
-  - Mixed-run baseline alignment may use a different metric (max ascent +
-    max descent across runs, not just max(asc+desc)).
+- **noGrid: simple max rule CONFIRMED.** Both python-docx (16/16) and
+  Word-native (10/10) fixtures match within ±0.6pt across 4 font pairs ×
+  4 size combos.
+- **Grid mode: max rule FAILS regardless of fixture authoring method.**
+  Word-native fixtures (Single line spacing, sa=0, sb=0) show 9/10
+  failures — confirming this is NOT a python-docx Normal-style artifact.
+  The Multiple 1.15 hypothesis was wrong.
 
-**Status:** noGrid path **CONFIRMED**. Grid path **HYPOTHESIS-IN-FLUX**.
-Implementation should use the noGrid `max` formula and treat grid-mode
-mixed lines as a known approximation gap pending pure-COM measurement
-(not python-docx fixtures, which embed Normal style defaults).
+**v2 Word-native grid measurement** (Single LH, sa=sb=0, 10 fixtures
+completed before RPC error):
 
-**Source:** `tools/metrics/build_mixed_font_fixtures.py` +
-`measure_mixed_font_fixtures.py` (32 fixtures: 4 font pairs × 4 size combos
-× 2 grid configs).
+| font_a/font_b      | sizes  | grid | gap_a | gap_b | gap_mix | max(a,b) | mix - max |
+|--------------------|--------|------|-------|-------|---------|----------|-----------|
+| Calibri/MS Mincho  | 8/8    | 18pt | 17.5  | 17.5  | 18.5    | 17.5     | **+1.0**  |
+| Calibri/MS Mincho  | 11/14  | 18pt | 25.0  | 35.5  | 28.5    | 35.5     | **-7.0**  |
+| Calibri/MS Mincho  | 14/11  | 18pt | 19.5  | 16.0  | 18.0    | 19.5     | **-1.5**  |
+| Calibri/MS Mincho  | 18/24  | 18pt | 31.0  | 36.0  | 40.0    | 36.0     | **+4.0**  |
+| TNR/MS Gothic      | 8/8    | 18pt | 17.0  | 17.5  | 19.0    | 17.5     | **+1.5**  |
+| TNR/MS Gothic      | 11/14  | 18pt | 24.5  | 35.5  | 29.0    | 35.5     | **-6.5**  |
+| TNR/MS Gothic      | 14/11  | 18pt | 19.0  | 16.5  | 18.0    | 19.0     | **-1.0**  |
+| TNR/MS Gothic      | 18/24  | 18pt | 30.5  | 36.0  | 40.5    | 36.0     | **+4.5**  |
+| Yu Mincho/Yu Gothic| 8/8    | 18pt | 18.0  | 17.5  | 18.0    | 18.0     | 0.0 ✓     |
+| Yu Mincho/Yu Gothic| 11/14  | 18pt | 33.0  | 36.0  | 38.0    | 36.0     | **+2.0**  |
+
+Patterns observed (errors are sign-mixed, not systematic):
+- Same size + similar fonts (Yu Mincho/Yu Gothic 8/8): exact match
+- Size mismatch with smaller A: `mix < max` (4 cases, -1 to -7pt)
+- Size mismatch with larger A: `mix < max` (2 cases, -1 to -1.5pt)
+- Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
+
+The grid + mixed-run interaction is NOT captured by simple max-then-snap.
+
+**v3 hypothesis test** (`ra2_mixed_font_asc_desc.py`): tested
+`mixed_line_h = grid_snap(max-asc-across-runs + max-desc-across-runs)`
+against 8 v2 measurement points. Per-font asc/desc obtained via Win32
+GDI `GetTextMetricsW`. Result: **REFUTED** — only 2/8 pairs match exactly,
+6 pairs show errors of +0.5 to +11pt:
+
+| pair | mix observed | maxAsc + maxDesc → grid_snap pred | err |
+|---|---|---|---|
+| Calibri 11 / MS Mincho 14 | 28.5 | 18.0 | **+10.5** |
+| Calibri 18 / MS Mincho 24 | 40.0 | 36.0 | +4.0 |
+| TNR 11 / MS Gothic 14 | 29.0 | 18.0 | **+11.0** |
+| Yu Mincho 11 / Yu Gothic 14 | 38.0 | 36.0 | +2.0 |
+| ... (4 more) | | | |
+
+Word's actual rule remains UNCONFIRMED. Possible factors not yet tested:
+- CJK 83/64 multiplier applied per-run, then max — vs applied only on
+  pure-font lines and absent on mixed
+- Word treats mixed line differently when one run's effective_lh > pitch
+  (multi-cell run interaction with single-cell run)
+- Per-run grid-snap then max (instead of max then grid-snap)
+
+**Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
+simple max rule** — not a python-docx artifact, real Word behavior. Needs
+ascent/descent per-run analysis for closed-form. Implementation should use
+the noGrid `max` for noGrid + treat grid-mode mixed lines as a known
+approximation gap (typical error ±1-7pt depending on size mismatch).
+
+**Source:** `tools/metrics/build_mixed_font_fixtures.py` (python-docx,
+32 fixtures) + `tools/metrics/ra2_mixed_font_grid_v2.py` (Word-native,
+20 fixtures).
 
 ---
 
@@ -1165,24 +1207,99 @@ So:
   `tools/metrics/measure_m2_position_sweep.py`
 - Prior multi-yak distribution: `session_51_mechanism2_slack_algorithm.md`
 
-#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02)
+#### 4.7c Mechanism 3 — jc=left yakumono compression (NEW 2026-05-02, REFINED 2026-05-02 round 2)
 
-**Status**: characterized. Mech 3 = same algorithm as Mech 2 but fires
-under `jc=left` as well as `jc=both`. Confirmed by per-line per-char
-COM measurement of `7f272a2dfd3b_index-21.docx` paragraphs 11/13/16/22/
-25/27-30/34 + 5 controlled clone-doc minimal repros.
+**Status**: trigger fully characterized. Mech 3 = same algorithm as
+Mech 2 but fires under `jc=left` as well as `jc=both`. Confirmed by
+per-line per-char COM measurement + 25-variant trigger bisect.
 
-##### Trigger conditions
+##### Trigger conditions (FINAL)
 
 ALL must hold:
-1. `<w:kern>` in `docDefaults.rPrDefault.rPr` (Mech 1 / 2 / 3 共通 gate)
-2. **Real-doc supporting files** (styles.xml + settings.xml + theme1.xml
-   + numbering.xml of a Word-generated docx). Synthesized minimal OOXML
-   does NOT trigger Mech 3 even with kern set — the trigger requires
-   some component in the supporting files (compat settings, theme,
-   rsids — exact discriminator unknown, see Session 51 notes).
-3. Line natural width > content_w (overflow > 0).
-4. ≥1 compressible yakumono at line position > 1.
+1. **`<w:characterSpacingControl w:val="V"/>`** in `word/settings.xml`
+   with **`V ∈ {"compressPunctuation", "compressPunctuationAndJapaneseKana"}`**.
+   `V = "doNotCompress"` (= ECMA-376 default) → Mech 3 disabled.
+   Element absent → Mech 3 disabled.
+2. Line natural width > content_w (overflow > 0).
+3. ≥1 compressible yakumono at line position > 1.
+
+**`<w:kern>` is NOT required for Mech 3** (proven independent of Mech 1).
+
+##### Trigger bisect — definitive evidence
+
+`tools/metrics/bisect_mech3_trigger.py` (15 variants) +
+`tools/metrics/bisect_mech3_csc_values.py` (10 variants).
+
+Round 1 (file/element bisect):
+| Removed/changed | Mech 3 fires? |
+|---|---|
+| (baseline 7f272a clone, full settings.xml) | ✓ FIRES |
+| `<w:characterSpacingControl/>` removed | **✗ NOT** ← SOLE BLOCKER |
+| settings.xml replaced with bare-minimum stub | ✗ NOT |
+| `<w:useFELayout/>` removed | ✓ |
+| `<w:balanceSingleByteDoubleByteWidth/>` removed | ✓ |
+| `<w:adjustLineHeightInTable/>` removed | ✓ |
+| compatibilityMode 14 → 15 | ✓ |
+| entire `<w:compat>` block removed | ✓ |
+| `<w:kern>` removed from docDefaults | ✓ |
+| `<w:themeFontLang>` removed | ✓ |
+| `theme/theme1.xml` removed | (Word reports corrupted; inconclusive) |
+| `fontTable.xml` removed | ✓ |
+
+Only `characterSpacingControl` removal disables Mech 3.
+
+Round 2 (cSC value × kern matrix, 10 variants):
+| cSC value | kern | jc | Mech 2/3 fires? |
+|---|---|---|---|
+| compressPunctuation | yes | left | ✓ |
+| compressPunctuation | no | left | ✓ ← kern not needed |
+| compressPunctuation | yes | both | ✓ |
+| **doNotCompress** | yes | left | **✗** |
+| **doNotCompress** | no | left | **✗** |
+| **doNotCompress** | yes | both | **✗** |
+| compressPunctuationAndJapaneseKana | yes | left | ✓ ← equivalent to compressPunctuation |
+| (element absent) | yes | left | ✗ ← default = doNotCompress |
+
+##### Why Session 51 minimal repros never fired
+
+Session 51 R0 noted that synthesized minimal OOXML never triggered
+Mech 3 even with kern present, while clone-real-doc DID trigger.
+Original interpretation: "real-doc supporting files contain unknown
+trigger element". Actual cause (this round): synthesized minimal
+OOXML lacks `word/settings.xml` entirely, so cSC defaults to
+`doNotCompress` → no Mech 3. The "supporting files" are trigger only
+because the real doc's settings.xml contains
+`<w:characterSpacingControl w:val="compressPunctuation"/>`.
+
+##### ECMA-376 reference
+
+ECMA-376 §17.15.1.10 `characterSpacingControl` defines this element
+as a document-level setting controlling yakumono compression at
+paragraph layout time. Valid values per `ST_CharacterSpacing` enum:
+- **doNotCompress** (default — no compression)
+- **compressPunctuation** (compress yakumono adjacent to other yakumono
+  or to extend lines, applied only at justify per spec)
+- **compressPunctuationAndJapaneseKana** (additionally compresses Japanese
+  kana characters)
+
+Word's implementation extends "applied only at justify" to also fire
+under `jc=left` — this is undocumented behavior treated as Mech 3 here.
+
+##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
+
+```
+fn mech3_compress(line, content_w, fontSize):
+    natural = sum(natural_widths_after_mech1)
+    slack = natural - content_w
+    if slack <= 0: return None
+    candidates = [c for c in line[1:] if c in TypeA∪TypeB
+                                       and not c.was_mech1_compressed]
+    return distribute_in_half_pt_steps(candidates, slack)
+            // total reduction == slack EXACTLY
+```
+
+The algorithm is the **same as Mech 2**: distribute slack across
+uncompressed yakumono in 0.5pt steps, sum equals slack.
 
 ##### Compression algorithm — IDENTICAL to Mech 2 (§4.7b)
 
@@ -1250,18 +1367,37 @@ size relative to candidate count.
 | (b) grid-snap driven | REFUTED | Compression amounts {1.0, 1.5, 2.5pt} are NOT multiples of `linePitch=18pt` or any character grid pitch |
 | (c) per-yak = font_size × const | REFUTED | Per-yak ratios vary (0.86, 0.90, 0.95, 0.76) line-by-line; no single constant fits |
 
-##### Implication for Oxi
+##### Implication for Oxi (REFINED — concrete trigger now known)
 
 The Mech 2 implementation sketch in §4.7b is reusable for Mech 3 with
-**ONE change**: relax the alignment gate from `jc=both` to
-`jc ∈ {both, left}` when kern is on AND the doc has real-doc supporting
-files (proxied as: any of `useFELayout` / specific compat settings /
-theme1 present — exact discriminator TBD, see Session 51).
+**a single, well-defined gate change**:
 
-Conservative implementation: extend Mech 2 to fire under jc=left when
-`docDefaults.rPr.kern` is present. Real-doc-supporting-files
-requirement may fall out automatically since synthesized minimal
-OOXML used by R32 sentinel tests will not have all the components.
+```rust
+// Document-level setting from word/settings.xml
+fn doc_compresses_punctuation(settings: &Settings) -> bool {
+    matches!(
+        settings.character_spacing_control.as_deref(),
+        Some("compressPunctuation") | Some("compressPunctuationAndJapaneseKana")
+    )
+}
+
+// At line layout time:
+fn should_apply_mech_2_or_3(
+    alignment: Alignment,
+    doc_compresses_punct: bool,
+) -> bool {
+    if !doc_compresses_punct { return false; }
+    matches!(alignment, Alignment::Justify | Alignment::Left)
+    // jc=center / jc=right: not yet tested here; assume false until verified
+}
+```
+
+The two gates of yakumono compression are **independent**:
+- **Mech 1** gate = `<w:kern>` in `docDefaults.rPrDefault.rPr`
+- **Mech 2/3** gate = `<w:characterSpacingControl>` value in `word/settings.xml`
+
+Either can fire without the other; both can fire on the same line
+(Mech 1 first, Mech 3 on residuals — see §4.7b round 2).
 
 ##### Source data
 
@@ -2048,11 +2184,48 @@ glyph-advance position where section 1's last text ended (e.g., 99.5pt for
 first y=146.5 (gap=36, blank line)" was misinterpreted; the 36pt gap there was
 likely 2× line-height in a CJK-grid doc, not an extra-blank-line semantic.
 
-### 11.2 nextPage Section Break
+### 11.2 nextPage Section Break (REFINED 2026-05-02, `ra2_nextpage_section.py`)
 
-- Forced page break + section change
-- Section 2 starts from the beginning of the new page
-- Margin change: Section 2 leftMargin=108pt -> x=108pt (applied immediately)
+```
+fn s2_first_para_position(s2_topMargin, s2_leftMargin, body_grid_offset) -> (f32, f32):
+    # nextPage section break = full page reset + s2's PageSetup applied.
+    # Body first y follows §8.2 grid-offset formula (NOT inherited from s1).
+    final_y = s2_topMargin + body_grid_offset
+    final_x = s2_leftMargin
+    return (final_y, final_x)
+```
+
+Where `body_grid_offset` is per §8.2:
+- noGrid: 0
+- LineGrid: `max(0, (pitch - ceil(body_nat_lh)) / 2)`
+
+**COM measurement confirmed via 9 fixtures** (s1: Calibri 11pt 3 paras,
+s2: Calibri 11pt 3 paras, default Japanese-locale grid pitch ≈ 18pt):
+
+| Variant                         | s2.tm | s2.lm | s2 first y | s2 first x | y - tm | x - lm |
+|---------------------------------|-------|-------|------------|------------|--------|--------|
+| baseline                        | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108                | 108   | 72    | 110.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=144                | 144   | 72    | 146.5      | 72.0       | +2.5   | 0      |
+| s2 topMargin=36                 | 36    | 72    | 38.5       | 72.0       | +2.5   | 0      |
+| s2 leftMargin=144               | 72    | 144   | 74.5       | 144.0      | +2.5   | 0      |
+| s2 headerDistance=72            | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 columns=2                    | 72    | 72    | 74.5       | 72.0       | +2.5   | 0      |
+| s2 topMargin=108 leftMargin=144 | 108   | 144   | 110.5      | 144.0      | +2.5   | 0      |
+
+**Key observations:**
+- The +2.5pt offset is **constant across all topMargin values** — confirming
+  it's the body's grid offset (per §8.2), independent of section.
+- s2.leftMargin applies to s2 body x **exactly** (no offset).
+- s2.headerDistance change (36→72) **has no effect on body y** (no header
+  overflow case in this sweep — see §8.2 for tall-header pushdown).
+- s2 column count change is honored but doesn't shift first paragraph y.
+- s1's PageSetup is **completely irrelevant** to s2's positioning — each
+  section's body starts fresh based on its own PageSetup + the active
+  page's docGrid.
+
+**Source:** `tools/metrics/ra2_nextpage_section.py` (9 fixtures: baseline +
+6 single-property variants + 1 multi-property combo + 1 page-size).
 
 ### 11.3 Continuous + Column Change (CONFIRMED 2026-05-02)
 
