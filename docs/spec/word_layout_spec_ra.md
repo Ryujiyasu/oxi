@@ -6744,12 +6744,82 @@ fn cell_text_y(valign, row_top, row_height, content_height, top_padding) -> f32:
 - center 1 line: row_top(162.5) + (60-18)/2 = 183.5 -> measured 184.0 (+/-0.5pt)
 - center 3 lines: row_top(162.5) + (60-54)/2 = 165.5 -> measured 166.0 (+/-0.5pt)
 
-### 13.6 First Cell First-Character Y Position (NEW 2026-05-02)
+### 13.6 First Cell First-Character Y Position (RESOLVED 2026-05-03 round 2)
 
-**Universal rule (8 tables across 3 docs, dy=0 for all)**:
+**✅ RESOLVED 2026-05-03 round 2 — Information(6) is consistent (glyph top in
+grid mode); the universal "dy=0" rule is tautological**:
+
+The §13.6 sweep measured `Tables(i).Range.Information(6) − Cell(1,1).Range.Characters(1).Information(6)` and found dy=0 across 45 tables in
+14 docs. **This dy=0 is tautological** — `Tables(i).Range.Information(6)` returns
+the same point as `Cell(1,1).Range.Characters(1).Information(6)` (= first
+cell first character glyph top). The "universal Word rule" was an artifact
+of measuring two equivalent COM values, not a meaningful property of
+Word's behavior.
+
+**COM Information(6) reference frame** (verified via 48-case axis-isolation
+sweep, `ra2_info6_reference_frame.py`):
+
+| Mode | Information(6) returns |
+|------|------------------------|
+| **Grid (lines or linesAndChars)** | **glyph top** = topMargin + centering offset |
+| **noGrid** | line-box top = topMargin (centering offset = 0 because no grid) |
+
+Per-font/size centering offset for grid lp=18pt:
+
+| font/size | natural lh | centering offset (single-cell) |
+|-----------|------------|-------------------------------|
+| TNR 10.5  | 12.0  | (18-12)/2 = 3.0pt |
+| TNR 12    | 14.0  | (18-14)/2 = 2.0pt |
+| TNR 14    | 16.0  | (18-16)/2 = 1.0pt |
+| Calibri 10.5 | 13.0 | 2.5pt |
+| Calibri 12  | 15.0 | 1.5pt |
+| Calibri 14  | 17.0 | 0.5pt |
+| MS Gothic/Mincho 10.5 | 13.62 | 2.0pt |
+| MS Gothic/Mincho 12   | 15.56 | 1.0pt |
+| **MS Gothic/Mincho 14** | 18.16 (>pitch=18) | (36-18.16)/2 = **9.0pt** (2 cells) |
+
+For lp=350tw=17.5pt grid (b35):
+| font/size | centering |
+|-----------|-----------|
+| MS Gothic 11 | (17.5-14.27)/2 = 1.6pt |
+| MS Gothic 12 | (17.5-15.56)/2 = 1.0pt |
+
+**Empirical verification (b35 page 1)**:
+
+| measurement | reference frame | value |
+|-------------|----------------|-------|
+| Word para 1 (Information(6)) | line-box top | 72.0pt = top_margin |
+| Word table 1 top (Information(6)) | line-box top | 126.0pt |
+| Word first cell first char (Information(6)) | line-box top | 126.0pt (dy=0 ✓) |
+| Oxi first text element.y | glyph top | 74.5pt = top_margin + 2.5pt |
+| Oxi first cell first char.y (cached) | glyph top | 128.5pt (= 126.0 + 2.5pt) |
+
+The +2.5pt difference is the SAME at body-paragraph level (74.5 vs 72.0)
+and at first-cell level (128.5 vs 126.0). It's NOT a table-specific bug —
+it's a universal reference-frame difference between COM and Oxi internal.
+
+**Visual rendering verification**: GDI TextOutW(x, y) places glyph top-left
+at (x, y). Both Word and Oxi render the glyph at top_margin + ~2.5pt
+visually. Word's Information(6) reporting line-box top doesn't change
+visual placement.
+
+**Implication for Oxi**: NO FIX NEEDED. The 3 "cumulative additions" in
+`crates/oxidocs-core/src/layout/mod.rs` (cursor_y += top_bw, pad_t = bw,
+cell_text_y_off centering) correctly position glyph tops at Word's actual
+visual position. c245888's analysis identified the mechanical reality but
+mis-recommended their removal. All 3 fix attempts (2026-05-03) regressed
+bottom-5 floor by 0.03-0.04pt — confirming these additions are required.
+
+**§13.6 status**: Word-side universal rule (line-box top dy=0) STANDS as
+descriptive characterization of Word's COM behavior. Oxi-side "fix
+recommendation" is **fully RETRACTED** — Oxi's current implementation
+is correct for visual fidelity.
+
+**Universal Word rule (45 tables across 14 docs, dy=0 for all — Word side
+ONLY)**:
 
 ```
-first_cell_first_char_y = table_top_y
+first_cell_first_char_y = table_top_y    (Word's COM Information(6) measurement)
 ```
 
 **No offset from**:
@@ -6845,20 +6915,64 @@ post-refactor positions):
    Only vAlign=center should center; default vAlign=top should give
    offset 0 (text top = line box top). **Should be vAlign-conditional.**
 
-**Fix scope** (per c245888 commit research): removing the 3 additions
-predicts SSIM gain on 13/15 bottom-bucket docs that contain tables. High
-leverage single fix.
+**Fix scope** (per c245888 commit research): predicted SSIM gain on
+bottom-bucket docs containing tables. **Empirically REFUTED 2026-05-03**:
 
-**Cross-doc baseline impact** (2026-05-02 deep-dive analysis):
-- e3c545 (rank 5, SSIM 0.6649): **17/19 dpg-shifted paragraphs are
-  inside `<w:tbl>`** — direct fix beneficiary.
+| Verification round | bottom-5 sum | Δ | Status |
+|--------------------|--------------|---|--------|
+| Pre-fix            | 3.2646       | — | baseline |
+| Step 1: components 1+2 removed (3 retained) | 3.2221 | **−0.0425** | REVERTED |
+| Step 2: component 3 removed (1+2 retained)  | 3.2290 | **−0.0356** | REVERTED |
+| Step 3: component 1 only removed (2+3 retained) | 3.2338 | **−0.0308** | REVERTED |
+
+**Step 1**: 7 regressions (worst 1ec1 −0.0194, b35 −0.0117, d77a −0.0085,
+e3c545 −0.0082). 3 wins.
+
+**Step 2**: 4 regressions (worst d77a −0.0269, b35 −0.0084). 2 wins.
+
+**Step 3**: 4 regressions (worst d77a −0.0180, 1ec1 −0.0122, 04b88e −0.0046,
+e3c545 −0.0022). 3 wins (459f +0.0022, 2ea81a +0.0026, 1636d +0.0018).
+
+**All three attempts REVERTED**. The §13.6 fix path is EXHAUSTED — every
+combination of removing the 3 components regresses bottom-5 floor.
+
+**Final conclusion**: the +2.5pt aggregate offset in Oxi is REQUIRED for
+visual alignment with Word, even though it makes COM Information(6) values
+differ by +2.5pt between Word and Oxi. The §13.6 universal "Word dy=0"
+rule is real on the Word side but does NOT translate to an Oxi code fix.
+Likely root cause: COM Information(6) reports line-box top while Oxi's
+LayoutElement Y is glyph top — apples-to-oranges comparison.
+
+**§13.6 Oxi-side fix recommendation**: RETRACTED. The 3 cumulative additions
+in `crates/oxidocs-core/src/layout/mod.rs` (lines 5258-5260, 5283/5444-5447,
+5800-5810) **MUST BE PRESERVED** as-is. The c245888 analysis correctly
+identified them as the source of +2.5pt offset, but mis-recommended their
+removal — that offset is NEEDED for visual fidelity.
+
+**Why the fix failed**:
+
+The +2.5pt Oxi additions are **compensating for an upstream bug**, not pure
+error. Removing them caused glyph-top to move HIGHER than table_top → worse
+alignment. The §13.6 Word rule (dy=0) is real, but the COM measurement reports
+**line-box top** while Oxi's LayoutElement Y is **glyph top** — apples-to-oranges
+comparison invalidates the "remove 3 additions" interpretation.
+
+**Open hypothesis** (untested):
+- The real fix may be: keep components 1+2, but MAKE Oxi's Y output represent
+  line-box top (not glyph top), so Information(6) measurement matches.
+- Or: remove component 3 ONLY (per-line centering inside cells), keep 1+2.
+- Or: differentiate first-cell-first-line from subsequent lines.
+
+**Cross-doc baseline impact** (Word-side ONLY, structural):
+- e3c545 (rank 5, SSIM 0.6649): 17/19 dpg-shifted paragraphs are inside
+  `<w:tbl>` — direct fix beneficiary IF the right fix is found.
 - b35123 / 2ea81a / 1ec1091: known Class A heavy-table.
-- 6+ bottom-bucket docs combined.
 
-**Source data**: `pipeline_data/cluster_a_y_offset_measurements.json`
-(cross-doc Word vs Oxi first-cell Y comparison from c245888) +
-`tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json` (e3c545
-table-position confirmation).
+**Source data**:
+- `pipeline_data/cluster_a_y_offset_measurements.json` (c245888)
+- `tools/metrics/output/ra2_e3c545_preformatted_diagnosis.json`
+- `tools/metrics/output/ra2_first_cell_y_universality.json` (53-table sweep)
+- 2026-05-03 verify regression: memory `spec_section_13_6_fix_REVERTED_2026_05_03`.
 
 ---
 
