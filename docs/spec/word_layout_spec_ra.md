@@ -1105,6 +1105,72 @@ overflowPunct=OFF, cw=240:
 - Interaction with Mech 2 cap when both compression AND overflow
   could fire simultaneously — not tested.
 
+### 4.6.5 Line-start Kinsoku retreat depth = 1 char (Round 32, 2026-05-02)
+
+When a line's natural break would place a line-start-forbidden char
+(Type B yak: 」、。）, etc.) at the beginning of the next line, Word
+retreats the line break by **exactly 1 char** to avoid the violation.
+The retreat depth is INDEPENDENT of how many consecutive forbidden
+chars follow.
+
+**Test design**: 漢×20 + tail variants. cw chosen to force the tail's
+first char to be at line2 start. overflowPunct=0 to disable hanging.
+
+| probe | tail | line1 (chars) | line2 (chars) | retreat |
+|---|---|---|---|---|
+| P1 | 」 | 漢×19 (19) | 漢」 (2) | **1** |
+| P2 | 」」 | 漢×19 (19) | 漢」」 (3) | **1** |
+| P3 | 」、 | 漢×19 (19) | 漢」、 (3) | **1** |
+| P4 | 」、） | 漢×19 (19) | 漢」、） (4) | **1** |
+| P5 | 、漢 | 漢×20 + 、 (21) | 漢 (1) | **0** |
+
+Source: `pipeline_data/kinsoku_retreat.json` (5 m).
+
+**Findings**:
+
+1. **Retreat depth = exactly 1 char** for all forbidden-yak-prefixed
+   line breaks. Even with 3 consecutive forbidden chars (P4: 」、）),
+   1 retreat is enough — line2 then starts with 漢 (CJK, legal),
+   and the forbidden chars become mid-line / line-end (which are OK).
+
+2. **No retreat fires** when natural break already lands on a legal
+   line-start (P5: 、 at line end is allowed; line2 starts with 漢
+   = legal CJK, no violation, no retreat).
+
+3. Word's rule: *minimum disturbance to avoid line-start violation*.
+   Don't try to "balance" or "evenly retreat".
+
+**Implementation in Oxi**:
+```rust
+fn apply_line_start_kinsoku_retreat(line_break_idx: usize, chars: &[Char]) -> usize {
+    let candidate_first_char = chars[line_break_idx];
+    if is_line_start_forbidden(candidate_first_char) {
+        line_break_idx - 1  // retreat exactly 1 char
+    } else {
+        line_break_idx  // no retreat
+    }
+}
+
+fn is_line_start_forbidden(ch: char) -> bool {
+    // Type B yak (closing brackets, terminating punctuation)
+    matches!(ch, '」' | '』' | '）' | '］' | '｝'
+                | '、' | '。' | '，' | '．'
+                | '？' | '！' | '；' | '：'
+                | /* etc. per JIS X 4051 */)
+}
+```
+
+The 1-char retreat invariant simplifies the algorithm: no need for
+recursive retreat, no need to look beyond the immediate line-start
+candidate.
+
+**Caveats** (Round 33+ open):
+- Tested at fs=12 MS Mincho only. Multi-character forbidden compounds
+  (e.g., line2 starts with `」「` — type B then type A) might trigger
+  different retreat behavior.
+- Untested: line break inside a long Latin word (different rule apply).
+- Untested: interaction with hyphenation / wordWrap.
+
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
 **Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
