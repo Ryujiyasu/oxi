@@ -3174,19 +3174,29 @@ Justify (jc=both) is also **disabled** inside TextBoxes. Text is left-aligned.
   - For single-cell lines (fontSize ≤ pitch): n=1, so formula reduces to `(pitch - natural)/2`
   - **Multi-cell lines (fontSize > pitch)**: n≥2, using `line_height` (not `pitch`) is essential
 
-**COM-confirmed (2026-04-16, verify_lm2_multicell_firstline.py, pitch=18pt, 35 samples):**
+**COM-confirmed (2026-04-16, verify_lm2_multicell_firstline.py, pitch=18pt, 35 samples;
+natural_lh column corrected 2026-05-02):**
 
-| font | size | cells | line_height | natural | measured offset | (lh - nat)/2 |
-|---|---|---|---|---|---|---|
-| MS Mincho | 10.5 | 1 | 18 | 13.62 | 1.80 | 2.19 |
-| MS Mincho | 12 | 1 | 18 | 15.56 | 0.80 | 1.22 |
-| MS Mincho | 14 | 2 | 36 | 18.16 | 8.80 | 8.92 |
-| MS Mincho | 18 | 2 | 36 | 23.34 | 6.30 | 6.33 |
-| MS Mincho | 24 | 2 | 36 | 31.12 | 2.30 | 2.44 |
-| Meiryo | 10.5 | 2 | 36 | ≈20.4 | 7.80 | 7.80 |
-| Meiryo | 20 | 3 | 54 | ≈25.9 | 7.30 | 14.05 (±) |
-| Yu Gothic Light | 12 | 2 | 36 | ≈20.4 | 7.80 | 7.80 |
-| Yu Gothic Light | 20 | 2 | 36 | ≈33.4 | 1.30 | 1.30 |
+| font | size | cells | line_height | natural | measured offset | (lh − nat)/2 | err |
+|---|---|---|---|---|---|---|---|
+| MS Mincho | 10.5 | 1 | 18 | 13.62 | 1.80 | 2.19 | −0.39 |
+| MS Mincho | 12 | 1 | 18 | 15.56 | 0.80 | 1.22 | −0.42 |
+| MS Mincho | 14 | 2 | 36 | 18.16 | 8.80 | 8.92 | −0.12 |
+| MS Mincho | 18 | 2 | 36 | 23.34 | 6.30 | 6.33 | −0.03 |
+| MS Mincho | 24 | 2 | 36 | 31.12 | 2.30 | 2.44 | −0.14 |
+| Meiryo | 10.5 | 2 | 36 | 20.55 | 7.80 | 7.73 | +0.07 |
+| Meiryo | 20 | 3 | 54 | **39.14** | 7.30 | **7.43** | **−0.13** |
+| Yu Gothic Light | 12 | 2 | 36 | 20.22 | 7.80 | 7.89 | −0.09 |
+| Yu Gothic Light | 20 | 2 | 36 | 33.70 | 1.30 | 1.15 | +0.15 |
+
+(natural lh ratios used: MS Mincho 83/64=1.297, Meiryo 1.957, Yu Gothic 1.685.
+Earlier table showed Meiryo 20 natural as ≈25.9 with `14.05 (±)` formula
+prediction — that was incorrect; the natural 39.14 gives a clean match.)
+
+The MS Mincho 10.5 / 12 entries show consistent ~−0.4pt error suggesting
+Word internally adjusts small-size centering by ~0.2pt (possibly rounding
+natural to 0.5pt grid before centering, or sub-pt floor). Above 14pt the
+formula matches within ±0.15pt rounding.
 
 **Previous bug**: Oxi's `text_y_offset_for_line` used `pitch` instead of `line_height`, clipping
 offset to 0 for all multi-cell cases. Affected any grid-snapped doc with fontSize > pitch (common
