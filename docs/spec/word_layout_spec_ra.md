@@ -2820,8 +2820,42 @@ When gutterAtTop is set, gutter applies ONLY to top; left/right are
 unaffected (no mirror swap of gutter side either, since binding is
 on top edge).
 
-**Caveats** (Round 81+ open):
-- evenPage/oddPage section break blank-page insertion not verified.
+###### Round 81 — evenPage/oddPage blank page insertion not detectable via COM
+
+Round 69 found section break types indistinguishable via COM.
+Round 81 verifies oddPage's expected blank page insertion is also
+not detectable.
+
+| variant | n_pages | P2 page | finding |
+|---|---|---|---|
+| V1 nextPage | 2 | 2 | as expected |
+| V2 evenPage | 2 | 2 | P2 on page 2 (even) ✓ |
+| V3 oddPage | 2 | 2 | **NOT 3** — blank page not detected |
+
+Source: `pipeline_data/section_break_evenodd.json` (3 m).
+
+**Findings**:
+1. V3 oddPage SHOULD insert blank page 2 to put P2 on page 3 (next
+   odd) per ECMA spec.
+2. Word's COM `Information(3)` returns the visible page number;
+   blank pages from oddPage break don't increment the count.
+3. **Visible rendering (PDF/PNG)** would show blank page; COM
+   character-position queries cannot detect this.
+4. Round 69 pattern confirmed: section break types are equivalent
+   via COM measurement.
+
+**Implementation guidance for Oxi**:
+- Parse `<w:type>` for section breaks: continuous / nextPage / nextColumn / evenPage / oddPage.
+- Apply pagination logic:
+  - `evenPage`: ensure section starts on even page (insert blank if currently odd would follow).
+  - `oddPage`: ensure section starts on odd page.
+  - `continuous`: same page (no break).
+  - `nextPage` (default): next page.
+  - `nextColumn`: next column in multi-col layout.
+- For PNG/PDF rendering, blank page insertion needed for evenPage/oddPage.
+
+**Caveats** (Round 82+ open):
+- Visible rendering verification needs PNG/PDF comparison.
 - Header/footer mirror behavior (different odd/even headers) untested.
 - gutterAtTop combined with mirror — likely no swap effect since
   binding is top-only.
