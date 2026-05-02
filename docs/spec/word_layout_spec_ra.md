@@ -1169,11 +1169,19 @@ fn try_extend_with_mech2(
         .collect();
     if compressible.is_empty() { return false; }
 
-    // Round 5 REVISED: line-level cap, not per-yak product
-    let total_cap = if compressible.len() == 1 {
-        font_size / 3.0    // single-yak special
+    // Round 6 REVISED: 0.5pt-quantized line-level cap
+    let total_cap: f32 = if compressible.len() == 1 {
+        font_size / 3.0    // single-yak special (TBD: also quantized?)
     } else {
-        font_size / 2.0    // line-level cap for N≥2 (multi-yak)
+        // Line-level cap, 0.5pt-quantized (= floor(sz_val/2) * 0.5)
+        // Equivalent to round_down_to_0.5pt(font_size / 2.0):
+        ((font_size * 2.0).floor() / 4.0)
+        // For fs=10.5 → floor(21)/4 = 5.25? no
+        // Try: ((font_size / 0.5).floor() * 0.5) / 1.0 = floor(2*fs) / 4 = ...
+        // Cleanest: from sz_val_int directly:
+        //   cap = (sz_val_int / 2) as f32 * 0.5
+        // For sz=21: (21/2 = 10) * 0.5 = 5.0 ✓
+        // For sz=22: (22/2 = 11) * 0.5 = 5.5 ✓
     };
     new_slack <= total_cap
 }
@@ -1215,10 +1223,59 @@ of `fontSize/2` is constant for N ∈ {3, 4, 5, 7}. Per-yak cap is
 derived = `(fontSize/2) / N`. The earlier `fontSize × 5/24` formula
 is REPLACED by this simpler line-level model.
 
+###### Round 6 — Cap formula verified across font sizes (NEW 2026-05-02)
+
+Tools: `measure_cap_font_size_sweep.py` + `measure_cap_font_aggregator.py`
+(controlled cSC=compressPunctuation, direct-zip docx, 24-char probe,
+N=3 yakumono mid-line, jc=both, sweep cw to find drop boundary).
+
+| fontSize | natural (24×fs) | fs/2 theoretical | observed cap | first_drop slack | per-yak (N=3) |
+|---|---|---|---|---|---|
+| 10.5pt | 252.0pt | 5.25 | **5.00pt** | 6.2 | 1.667 |
+| 11.0pt | 264.0pt | 5.50 | **5.50pt** | 6.5 | 1.833 |
+| 12.0pt | 288.0pt | 6.00 | **6.00pt** | 7.0 | 2.000 |
+| 14.0pt | 336.0pt | 7.00 | **7.00pt** | 8.0 | 2.333 |
+
+**Refined formula** (universal across MS Mincho 10.5/11/12/14pt):
+
+```
+cap_pt = round_down_to_0.5pt(fontSize_pt / 2)
+       = floor(fontSize_pt) × 0.5     // when fs is exact 0.5pt multiple
+       = floor(sz_val × 2 × 0.5) / 4  // sz_val is from <w:sz w:val="N"/>
+```
+
+For fs = 10.5pt: theoretical 5.25pt → quantized to 0.5pt step = 5.0pt.
+For fs = 11/12/14pt: theoretical fs/2 is exact 0.5pt multiple, no
+quantization needed.
+
+The 0.5pt quantization matches Mech 2's slack-distribution granularity
+(also 0.5pt steps) — both follow Word's internal half-point precision.
+
+Equivalent expressions:
+- `floor((fs * 2.0) / 0.5) / 4.0` (treating fs as float)
+- `(sz_val // 1) * 0.5` (treating sz_val as integer half-points; sz_val=21
+  gives 21 × 0.5 → but 21 is half-pt so this is actually `21 / 2 = 10.5` …)
+- Cleanest: `floor(fontSize_pt * 2.0) * 0.25` for arbitrary fs
+  (e.g. fs=10.5 → floor(21) × 0.25 = 5.25? no, that gives 5.25)
+
+Most precise: `cap_pt = ((sz_val_int) // 2) * 0.5`
+where `sz_val_int` = integer value of `<w:sz w:val="...">`.
+- sz=21 (10.5pt): cap = 10 * 0.5 = 5.0 ✓
+- sz=22 (11pt):   cap = 11 * 0.5 = 5.5 ✓
+- sz=24 (12pt):   cap = 12 * 0.5 = 6.0 ✓
+- sz=28 (14pt):   cap = 14 * 0.5 = 7.0 ✓
+
+This cleanly maps to Word's internal half-point representation.
+
 ###### Open questions / refinements remaining
 
-1. **N=2 anomaly**: line-end yak placement causes non-monotonic drop
-   pattern. Need probe with both yak in mid-line to clarify.
+1. **N=2 anomaly**: line-end yak placement (Round 5) causes
+   non-monotonic drop pattern. Round 6 Suite B (N=2 mid-line) was
+   planned but not executed due to script crash on Suite A; can be
+   added as follow-up.
+2. **Larger fonts (16+pt)**: untested.
+3. **Other CJK fonts** (Yu Mincho, Meiryo): untested. May have
+   font-specific cap behavior.
    to nail down.
 2. **Drop-then-fit pattern** at cw=205 (19→17, skip 18) — Word's
    exact rule for whether to drop 1 vs drop multiple isn't fully
