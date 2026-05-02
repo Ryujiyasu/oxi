@@ -1698,6 +1698,81 @@ fn mech2_distribute_proportional(
 
 Source: `pipeline_data/mixed_cjk_sizes.json` (23 measurements).
 
+###### Round 16 — Cap source disambiguation + uniform-gap distribution (NEW 2026-05-02)
+
+`measure_cap_disambiguation.py`: 26 measurements with yak fs deliberately
+≠ surrounding CJK fs to discriminate "last run CJK fs" vs "last yak fs".
+
+| Suite | Setup | last CJK fs | last yak fs | observed cap | Verdict |
+|---|---|---|---|---|---|
+| **E1** | CJK all 12pt + pos 18 yak forced 14pt | 12 | 14 | **6.0pt** | cap = **CJK** (not yak) |
+| **E2** | CJK 12→14 + all yak 12pt | 14 | 12 | **7.0pt** | cap = **last CJK run** (not yak) |
+| E3 | CJK 12pt + yak 10/12/14pt | 12 | varies | 6.0pt | (cap = CJK as expected) |
+
+**Definitive rule**: `cap = (last CJK run's font size) / 2 quantized to 0.5pt`.
+The yak's own fs does NOT drive cap.
+
+###### Distribution refinement: uniform-gap-above-half-width
+
+Round 15 inferred "proportional to yak fs". Round 16's E3 reveals the
+precise formula.
+
+Suite E3 at slack=6 (cap):
+- 10pt yak: adv=9.0pt → comp = **1.0pt**
+- 12pt yak: adv=10.0pt → comp = **2.0pt**
+- 14pt yak: adv=11.0pt → comp = **3.0pt**
+
+Each yak's final advance pattern:
+- 10pt yak final adv = 9.0 = 10/2 + 4
+- 12pt yak final adv = 10.0 = 12/2 + 4
+- 14pt yak final adv = 11.0 = 14/2 + 4
+
+**All yak end at (yak_fs/2 + C) where C is line-uniform constant.**
+
+Equivalent formulation:
+
+```
+C = (sum(yak_fs/2) - cap) / N
+per_yak_comp_i = yak_fs_i/2 - C
+```
+
+Suite E3 verification: C = (5+6+7−6)/3 = 4
+- 10pt: 5-4 = 1pt ✓
+- 12pt: 6-4 = 2pt ✓
+- 14pt: 7-4 = 3pt ✓
+
+Round 15 Suite B verification: yaks 12, 12, 14, cap=7pt
+- C = (6+6+7−7)/3 = 4
+- Compressions: 6-4, 6-4, 7-4 = 2, 2, 3 → total 7 ✓
+
+This is more precise than the "proportional" approximation. The
+exact formula is **uniform-gap-above-half-width**: Word distributes
+slack such that all yak end exactly C points above their half-width.
+
+###### Final implementation guidance (Round 16)
+
+```rust
+fn mech2_cap_pt(last_cjk_run_sz_val: u32) -> f32 {
+    (last_cjk_run_sz_val / 2) as f32 * 0.5
+}
+
+fn mech2_distribute_uniform_gap(
+    slack_pt: f32, cap: f32,
+    yak_fonts: &[f32],   // each yak's font size
+) -> Vec<f32> {
+    let total = ((slack_pt * 2.0).round() / 2.0).min(cap);
+    let sum_half_fs: f32 = yak_fonts.iter().map(|fs| fs / 2.0).sum();
+    let n = yak_fonts.len() as f32;
+    let c = (sum_half_fs - total) / n;
+    yak_fonts.iter().map(|fs| {
+        let raw_comp = fs / 2.0 - c;
+        (raw_comp * 2.0).round() / 2.0   // round to 0.5pt
+    }).collect()
+}
+```
+
+Source: `pipeline_data/cap_disambig.json` (26 measurements).
+
 ###### Final 3-way universality (Round 14)
 
 | Invariant axis | Verified range | Confirmed values |
