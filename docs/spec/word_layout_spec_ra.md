@@ -1037,6 +1037,74 @@ empirically confirmed for autoSpaceDE.
 The same logic applies to autoSpaceDN (untested but assumed identical
 per ECMA-376).
 
+### 4.6.4 overflowPunct (ぶら下がり) — line-end Type B yak overflow (Round 31, 2026-05-02)
+
+ECMA-376 §17.3.1.32 paragraph property `<w:overflowPunct>` controls
+whether line-ending punctuation (Type B yak: 」、。, etc.) may extend
+past the right margin. Japanese typography convention "ぶら下がり".
+
+**Test design**: 21-char probe (`漢×20 + 」`), fs=12 MS Mincho, jc=left.
+Vary content width (cw) to bracket overflow behavior.
+
+| cw (pt) | right_edge x | def (no setting) | val=1 (ON) | val=0 (OFF) |
+|---|---|---|---|---|
+| 252 (natural fit) | 337 | n=21 (fits) | n=21 (fits) | n=21 (fits) |
+| 246 (slack 6pt) | 331 | n=21, 」 at x=331 | n=21, 」 at x=331 | **n=19, wraps** |
+| 240 (slack 12pt) | 325 | n=21, 」 at x=325 | n=21, 」 at x=325 | **n=19, wraps** |
+| 235 (slack 17pt) | 320 | n=19, wraps | n=19, wraps | n=19, wraps |
+
+Source: `pipeline_data/overflow_punct.json` (12 m).
+
+**Findings**:
+
+1. **Default = ON**: `def` ≡ `val=1` across all slacks. Japanese-
+   localized Word's effective default.
+
+2. **overflowPunct=ON**: line-end Type B yak positioned with its
+   **left edge at right margin**. Yak's full advance (12pt at fs=12)
+   extends past right_edge into margin. Maximum overflow =
+   `yak_natural_advance` (= fs for full-width yak).
+
+3. **overflowPunct=OFF**: yak must fit within content width. When 」
+   doesn't fit, line wraps with **line-start kinsoku retreat** (」
+   cannot start a line per gyo-tou-kinsoku, so preceding 漢 also
+   moves to line 2 → line 1 ends with 19 chars, line 2 = 漢」).
+
+4. **Limit**: overflow only saves wrap up to ONE yak's full width.
+   When cw is so tight that even ignoring the trailing yak can't
+   fit preceding chars (cw=235 → only 19 chars fit at 12pt natural),
+   the flag is irrelevant — line wraps regardless.
+
+**Visual geometry**:
+```
+overflowPunct=ON, cw=240, last char = 」:
+  page_margin=85    content_width=240    right_edge=325
+  ├─────────┤├──────── content area ─────────┤
+              漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢」
+                                                325→337 (12pt overflow)
+                                                ↑
+                                          left edge of 」 at right_edge
+
+overflowPunct=OFF, cw=240:
+  漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢          (19 chars on line 1)
+  漢」                                          (kinsoku retreat → line 2)
+```
+
+**Implementation in Oxi**:
+- Parse `<w:overflowPunct>` from pPr / style chain (Round 30 inheritance).
+- Default: ON for Japanese localization.
+- When applying line break, if last char would be a Type B yak
+  exceeding right_edge by ≤ yak_advance, allow it to overflow.
+  Otherwise (or when flag=OFF), invoke standard line break with
+  line-start kinsoku retreat.
+
+**Caveats** (Round 32+ open):
+- Only Type B yak (」) tested. Type A 「 unlikely at line end (it
+  opens, not closes). Other line-end punctuation behavior unknown.
+- Cell-internal overflowPunct not tested; assumed identical.
+- Interaction with Mech 2 cap when both compression AND overflow
+  could fire simultaneously — not tested.
+
 ### 4.6.3 CJK-Adjacent Space Width (REFUTED 2026-05-02, `measure_easia_hint_attribute.py`)
 
 **Status: the entire CJK-adjacent space widening rule is REFUTED.** Word
