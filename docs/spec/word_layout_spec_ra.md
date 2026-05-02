@@ -2270,6 +2270,53 @@ font's natural_lh is the input.
 - Multi-character paragraph with mixed font sizes + each lineRule
   (interaction with Mixed Font §1.7) not specifically tested.
 
+### 5.FF Paragraph shading — purely visual, no layout effect (Round 71, 2026-05-03)
+
+ECMA-376 §17.3.5.31 — `<w:shd w:val="..." w:fill="..." w:color="..."/>`
+in pPr applies background fill behind the paragraph.
+
+| variant | shd config | first_y | last_y | finding |
+|---|---|---|---|---|
+| V1 no shd | — | 56.5 | 72.5 | reference |
+| V2 yellow fill | clear, fill=FFFF00 | 56.5 | 72.5 | **NO layout effect** |
+| V3 gray pattern | pct50 | 56.5 | 72.5 | NO layout effect |
+| V4 shd + border | combined | 62.0 | 83.5 | matches Round 70 V3 (border-only effect) |
+
+Source: `pipeline_data/para_shading.json` (4 m).
+
+**Findings**:
+1. **w:shd is purely visual**: V1 ≡ V2 ≡ V3 produce identical
+   character positions. Shading paints background fill behind the
+   paragraph but does NOT shift text position.
+2. **Combined with borders (V4)**: shading + borders produce same
+   y positions as borders alone (Round 70). Shading doesn't compound
+   with border's y shift.
+
+**Implementation in Oxi**:
+- Parse `<w:shd>` from pPr for visual rendering only.
+- Background fill rectangle covers paragraph's bounding box (x: from
+  left margin to right margin, y: paragraph top to bottom).
+- Layout positions (cursor x/y) unchanged.
+
+```rust
+fn apply_paragraph_shading(para: &Paragraph, layout: &mut Layout) {
+    if let Some(shd) = &para.shading {
+        // Queue background fill rectangle for rendering
+        layout.add_visual_element(VisualElement::ParagraphBackground {
+            fill: shd.fill_color,
+            // bounds computed from paragraph's content rectangle
+        });
+    }
+    // No cursor adjustment — layout proceeds normally
+}
+```
+
+**Caveats** (Round 72+ open):
+- Shading interaction with cell-level shading not specifically tested
+  (cell shading covered in §13).
+- Run-level shading (`<w:rPr><w:shd>`) — character-level highlight,
+  may behave differently. Untested.
+
 ### 5.EE Paragraph borders — y shift formula (Round 70, 2026-05-03)
 
 ECMA-376 §17.3.1.24 — `<w:pBdr>` paragraph border element with
