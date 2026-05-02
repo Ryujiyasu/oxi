@@ -235,10 +235,27 @@ Patterns observed (errors are sign-mixed, not systematic):
 - Same medium+ sizes: `mix > max` (4 cases, +1 to +4.5pt)
 
 The grid + mixed-run interaction is NOT captured by simple max-then-snap.
-Word likely computes mixed_line_natural_h via per-run ascender + descender
-(max ascent across runs + max descent across runs), then applies grid snap
-with a different rule for mixed than pure-font lines. Exact formula needs
-per-run ascent/descent measurement.
+
+**v3 hypothesis test** (`ra2_mixed_font_asc_desc.py`): tested
+`mixed_line_h = grid_snap(max-asc-across-runs + max-desc-across-runs)`
+against 8 v2 measurement points. Per-font asc/desc obtained via Win32
+GDI `GetTextMetricsW`. Result: **REFUTED** — only 2/8 pairs match exactly,
+6 pairs show errors of +0.5 to +11pt:
+
+| pair | mix observed | maxAsc + maxDesc → grid_snap pred | err |
+|---|---|---|---|
+| Calibri 11 / MS Mincho 14 | 28.5 | 18.0 | **+10.5** |
+| Calibri 18 / MS Mincho 24 | 40.0 | 36.0 | +4.0 |
+| TNR 11 / MS Gothic 14 | 29.0 | 18.0 | **+11.0** |
+| Yu Mincho 11 / Yu Gothic 14 | 38.0 | 36.0 | +2.0 |
+| ... (4 more) | | | |
+
+Word's actual rule remains UNCONFIRMED. Possible factors not yet tested:
+- CJK 83/64 multiplier applied per-run, then max — vs applied only on
+  pure-font lines and absent on mixed
+- Word treats mixed line differently when one run's effective_lh > pitch
+  (multi-cell run interaction with single-cell run)
+- Per-run grid-snap then max (instead of max then grid-snap)
 
 **Status:** noGrid path **CONFIRMED**. Grid path **CONFIRMED FAILURE of
 simple max rule** — not a python-docx artifact, real Word behavior. Needs
