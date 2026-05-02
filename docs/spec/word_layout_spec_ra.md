@@ -2663,6 +2663,8 @@ padding only shifts row1_y, not the inner-table offset within the cell.
 | 1 (margin) | 1 (margin) | Margin top-left |
 | 2 (column) | 2 (paragraph) | Column / anchor paragraph |
 
+(Detailed integer-to-XML enum mapping: §17.3 for V, §17.5 for H.)
+
 ### 17.2 Text Flow Effect of Wrap Types (REFINED 2026-05-02, `ra2_shape_wrap.py`)
 
 ```
@@ -2796,6 +2798,53 @@ Raw data: `pipeline_data/sp_position_v_measurements.json`,
 `tools/metrics/build_sp_position_v.py` + `measure_sp_position_v.py`,
 `tools/metrics/build_sp_relative_from.py` + `measure_sp_relative_from.py`,
 `tools/metrics/scan_baseline_shape_positioning.py`.
+
+### 17.5 positionH / posOffset Formula — NEW 2026-05-02 (counterpart of §17.3)
+
+For a shape with `<wp:positionH relativeFrom="X"><wp:posOffset>N</wp:posOffset>`:
+
+```
+Shape.Left (pt, COM) = N / 12700           (EMU → pt, exact linear)
+absolute_X_pt        = ref_origin_X(relativeFrom) + Shape.Left
+```
+
+Where `ref_origin_X` depends on `relativeFrom`:
+
+| relativeFrom (XML) | wdRelativeHorizontalPosition (COM int) | ref_origin_X |
+|---|---|---|
+| **`margin`** | **0** | **left page margin** |
+| `page` | 1 | page left edge (= 0pt) |
+| `column` | 2 | current column left edge |
+| `character` | 3 | anchor character x position |
+| `leftMargin` | 4 | left margin region |
+| `rightMargin` | 5 | right margin region |
+| `insideMargin` | 6 | (mirror page binding-side margin) |
+| `outsideMargin` | 7 | (mirror page non-binding-side margin) |
+
+The integer mapping (COM `Shape.RelativeHorizontalPosition` ↔ XML
+`relativeFrom`) was confirmed by 30 fixtures
+(`tools/metrics/ra2_position_h_formula.py`):
+
+| relativeFrom | COM int | posOffset 0pt | 5pt | 100pt | 200pt | 300pt |
+|---|---|---|---|---|---|---|
+| page         | 1 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| margin       | 0 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| column       | 2 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| character    | 3 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| leftMargin   | 4 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+| rightMargin  | 5 | Left=0.0 | 5.0 | 100.0 | 200.0 | 300.0 |
+
+`Shape.Left` = `posOffset / 12700` exactly across all 6 relativeFrom values
+× 5 posOffset values = 30/30 records. Linearity confirmed; absolute X
+requires adding the per-frame ref_origin_X (varies per section/page/column).
+
+**Symmetric to §17.3 positionV**: COM normalizes both Shape.Top and
+Shape.Left to "offset from reference" (NOT page-absolute). Real layout
+needs the implementer to compute the reference origin from section margins,
+column geometry, or anchor character x as appropriate.
+
+Raw data: `tools/metrics/output/ra2_position_h_formula.json`. Source:
+`tools/metrics/ra2_position_h_formula.py`.
 
 ---
 
