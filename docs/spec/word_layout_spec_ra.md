@@ -2132,12 +2132,38 @@ Calibri 14pt headers, body Calibri 11pt at python-docx default (Multiple
 | 27pt  | 75.5     | 104.0                   | +7.0       | +5.5                                     | +1.5    |
 | 30pt  | 75.5     | 105.5                   | +8.5       | +7.0                                     | +1.5    |
 
-The §8.2 closed form `grid_offset = max(0, (pitch - ceil(body_nat_lh)) / 2)`
-captures the bulk pattern, but a small **pitch-dependent residual ε grows
-0 → 1.5pt** as pitch grows from 15pt to 30pt. Likely an additional
-half-cell rounding on the body's first-line top under tall-header overflow.
-Below SSIM threshold for typical doc widths but flagged for future
-refinement.
+**REFINED closed-form (2026-05-02 round 6, fits 6/6 cases EXACTLY):**
+
+```
+grid_offset(pitch) = max(0, (pitch − 15) / 2
+                          + ceil((pitch − 18) / 6) × 0.5)
+                  (where ceil(x) = 0 for x ≤ 0)
+```
+
+Verified all 6 datapoints (`_analyze_8_2_residual.py`):
+- pitch 15 → 0.00 (matches obs 0.0)
+- pitch 18 → 1.50 (matches obs 1.5)
+- pitch 21 → 3.50 (matches obs 3.5)
+- pitch 24 → 5.00 (matches obs 5.0)
+- pitch 27 → 7.00 (matches obs 7.0)
+- pitch 30 → 8.50 (matches obs 8.5)
+
+Geometric interpretation tentative: the `(pitch − 15)/2` base term
+treats body's effective lh as ~15pt (close to Calibri 11 × Multiple 1.15
+≈ 15.525pt rounded to 15). The `ceil((pitch − 18) / 6) × 0.5`
+correction adds 0.5pt every 6pt of pitch growth past 18pt (=body's
+1-cell pitch lower bound). May represent a cumulative rounding effect
+from Word's grid alignment for the body's first-line top under
+tall-header pushdown. The correction starts firing at pitch 21
+(+0.5pt), again at pitch 27 (+1.0pt), suggesting a 6pt-step
+quantization. The earlier "ε grows 0 → 1.5pt" claim was correct as
+a range; this formula gives the exact value at each pitch.
+
+Validation needed: this 6-case fit is from a single configuration
+(3-line Calibri 14 header / Calibri 11 body / Multiple 1.15). Other
+configurations (different body fonts, different header heights, atLeast
+or exact spacing) might require additional terms. Single-configuration
+fit is **hypothesis-strong** until tested across more variants.
 
 The 4-line header sweep produces the same pattern shifted by exactly one
 header line height (39.5pt → 59pt block), confirming the grid offset is
