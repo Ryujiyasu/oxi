@@ -2324,10 +2324,51 @@ fn render_run(run: &Run, layout: &mut Layout) {
 `<w:br>` without `w:type` (or `w:type="textWrapping"`) is a soft
 line break (not page break) — handled separately.
 
-**Caveats** (Round 66+ open):
+###### Round 66 — w:pageBreakBefore paragraph property
+
+ECMA-376 §17.3.1.27 — `<w:pageBreakBefore/>` in pPr causes the
+paragraph to start on a new page (cleaner than inline `<w:br
+w:type="page"/>` from Round 65).
+
+| variant | configuration | result |
+|---|---|---|
+| V1 plain | 2 plain paragraphs | P1 page 1, P2 page 1 |
+| V2 P2 break | P2 has pageBreakBefore | P1 page 1, **P2 page 2 y=56.5** ✓ |
+| V3 P1 break | First paragraph has pageBreakBefore | P1 page 1 (IGNORED), P2 page 1 |
+| V4 3 paras P2 break | middle paragraph has break | P1 page 1, P2 page 2, P3 page 2 |
+
+Source: `pipeline_data/page_break_before.json` (4 m).
+
+**Findings**:
+1. pageBreakBefore on non-first paragraph: paragraph forced to new page.
+2. **pageBreakBefore on FIRST paragraph IGNORED** — already at page top,
+   no break needed (Word's optimization).
+3. Subsequent paragraphs after the break stay on the new page (no
+   cascade).
+
+**Differences from `<w:br w:type="page"/>`**:
+- pageBreakBefore: paragraph-level cleanly; no form-feed char in text
+- br type=page: run-level; inserts `\x0c` form-feed char in text stream
+- Both produce equivalent visual output (paragraph starts new page).
+
+**Implementation in Oxi**:
+```rust
+fn render_paragraph(para: &Paragraph, layout: &mut Layout) {
+    if para.pPr.page_break_before && layout.cursor_y > layout.section.margin_t {
+        // Skip break if already at page top (V3 case)
+        layout.advance_to_next_page();
+    }
+    // ... render runs
+}
+```
+
+The `> layout.section.margin_t` guard implements V3's optimization:
+don't advance when already at top of page.
+
+**Caveats** (Round 67+ open):
 - `<w:br w:type="column"/>` (column break) untested in single-col context.
 - `<w:br w:type="textWrapping"/>` (soft line break) — should NOT trigger
-  page change; behavior already implicit from Round 43 (doNotExpandShiftReturn).
+  page change; behavior implicit from Round 43.
 - `<w:br w:clear="..."/>` (text wrap clearance for floating shapes) untested.
 
 ### 5.BB Multi-column layout — w:cols column width formula (Round 63, 2026-05-02)
