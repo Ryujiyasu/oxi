@@ -2370,12 +2370,45 @@ Both fldSimple (Round 59) and complex fldChar (Round 60) handled
 uniformly — render only the cached/inner runs; skip wrappers and
 instruction text.
 
-**Caveats** (Round 61+ open):
+###### Round 61 — proofErr / bookmark / smartTag all layout-transparent
+
+Common XML wrappers verified layout-transparent like fields:
+
+| wrapper | XML element | layout effect |
+|---|---|---|
+| Spell/grammar error | `<w:proofErr>` | NONE |
+| Bookmark | `<w:bookmarkStart>` / `<w:bookmarkEnd>` | NONE |
+| Smart tag | `<w:smartTag>` | NONE |
+
+Test: probe "Hello World" with each wrapper variant.
+
+| variant | n_chars | char positions |
+|---|---|---|
+| V1 plain | 11 | reference |
+| V2 with proofErr | 11 | identical to V1 |
+| V3 with bookmark | 11 | identical to V1 |
+| V4 with smartTag | 11 | identical to V1 |
+
+Source: `pipeline_data/xml_wrappers.json` (4 m).
+
+**Implementation summary**: All 5 wrapper types tested across
+Rounds 33, 59-61 are metadata-only:
+- `<w:vanish>` (run prop, hides from layout): Round 33
+- `<w:fldSimple>`: Round 59
+- `<w:fldChar>` / `<w:instrText>`: Round 60
+- `<w:proofErr>`: Round 61
+- `<w:bookmarkStart>` / `<w:bookmarkEnd>`: Round 61
+- `<w:smartTag>`: Round 61
+
+Oxi parser should treat all as transparent wrappers — render only
+the inner content runs.
+
+**Caveats** (Round 62+ open):
 - Field types other than PAGE (DATE, TIME, TOC, REF, NUMPAGES, etc.)
   may have different cached-text conventions.
 - Nested fields (field within field) untested.
-- Header/footer field rendering with auto-update at print time not
-  separately measured.
+- Other XML structures: `<w:moveFromRangeStart>`, `<w:commentRangeStart>`,
+  `<w:rangeMarkupElement>` — assumed transparent but untested.
 
 ### 5.Z wordWrap — Latin no-op in modern Word, CJK always breaks (Round 58, 2026-05-02)
 
