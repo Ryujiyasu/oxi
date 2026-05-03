@@ -1,7 +1,7 @@
 {
   "generated": "2026-04-25",
   "word_version": "16.0",
-  "fixtures_dir": "C:\\Users\\ryuji\\oxi-2\\tools\\fixtures\\comments_samples",
+  "fixtures_dir": "C:\\Users\\ryuji\\oxi-main\\tools\\fixtures\\comments_samples",
   "dpi": 150,
   "px_per_pt": 2.0833,
   "note": "Tick 2-3 pixel-sampling pass. For each Revision and Comment, we capture COM-reported page coordinates, render the page to PNG via Word→PDF→PyMuPDF at 150 DPI, then sample RGB at the ink centre / inside the right-margin balloon band. Author RGB, strikethrough Y offset, and balloon left-edge offsets are surfaced for R-01..R-05.",
@@ -13,7 +13,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_01_single_comment_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_01_single_comment_p1.png"
       ],
       "revisions": [],
       "comments": [
@@ -51,7 +51,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_02_comment_with_reply_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_02_comment_with_reply_p1.png"
       ],
       "revisions": [],
       "comments": [
@@ -114,7 +114,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_03_resolved_comment_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_03_resolved_comment_p1.png"
       ],
       "revisions": [],
       "comments": [
@@ -152,7 +152,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_04_multi_para_range_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_04_multi_para_range_p1.png"
       ],
       "revisions": [],
       "comments": [
@@ -190,7 +190,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_05_single_ins_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_05_single_ins_p1.png"
       ],
       "revisions": [
         {
@@ -224,7 +224,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_06_single_del_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_06_single_del_p1.png"
       ],
       "revisions": [
         {
@@ -258,7 +258,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_07_mixed_ins_del_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_07_mixed_ins_del_p1.png"
       ],
       "revisions": [
         {
@@ -334,7 +334,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_08_move_from_to_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_08_move_from_to_p1.png"
       ],
       "revisions": [
         {
@@ -389,7 +389,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_09_rPrChange_bold_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_09_rPrChange_bold_p1.png"
       ],
       "revisions": [
         {
@@ -422,7 +422,7 @@
       "balloon_width_pt": 266.4,
       "balloon_side": 1,
       "page_png_paths": [
-        "C:\\Users\\ryuji\\oxi-2\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_10_multiple_reviewers_p1.png"
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_10_multiple_reviewers_p1.png"
       ],
       "revisions": [
         {
@@ -466,6 +466,137 @@
           "ink_y_px": 164,
           "ink_dy_pt": 6.72,
           "ink_dx_pt": 3.84
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_11_cjk_revisions.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_11_cjk_revisions_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "挿入された文字",
+          "page": 1,
+          "x_pt": 168.0,
+          "y_pt": 72.0,
+          "x_px": 350,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 367,
+          "ink_y_px": 171,
+          "ink_dy_pt": 10.08,
+          "ink_dx_pt": 8.16
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Alice Reviewer",
+          "range_text": "削除された文字",
+          "page": 1,
+          "x_pt": 360.0,
+          "y_pt": 72.0,
+          "x_px": 750,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 773,
+          "ink_y_px": 166,
+          "ink_dy_pt": 7.68,
+          "ink_dx_pt": 11.04
+        }
+      ],
+      "comments": []
+    },
+    {
+      "file": "fixture_12_three_reviewers.docx",
+      "page_width_pt": 595.3,
+      "page_height_pt": 841.9,
+      "balloon_width_pt": 266.4,
+      "balloon_side": 1,
+      "page_png_paths": [
+        "C:\\Users\\ryuji\\oxi-main\\tools\\metrics\\output\\comments_tracked_changes_png\\fixture_12_three_reviewers_p1.png"
+      ],
+      "revisions": [
+        {
+          "index": 1,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Alice Reviewer",
+          "range_text": "ALICE INS ",
+          "page": 1,
+          "x_pt": 99.0,
+          "y_pt": 72.0,
+          "x_px": 206,
+          "y_px": 150,
+          "ink_rgb": [
+            208,
+            51,
+            55
+          ],
+          "ink_x_px": 208,
+          "ink_y_px": 169,
+          "ink_dy_pt": 9.12,
+          "ink_dx_pt": 0.96
+        },
+        {
+          "index": 2,
+          "type_raw": 2,
+          "type_name": "wdRevisionDelete",
+          "author": "Bob Reviewer",
+          "range_text": "BOB DEL ",
+          "page": 1,
+          "x_pt": 182.5,
+          "y_pt": 72.0,
+          "x_px": 380,
+          "y_px": 150,
+          "ink_rgb": [
+            91,
+            44,
+            144
+          ],
+          "ink_x_px": 396,
+          "ink_y_px": 159,
+          "ink_dy_pt": 4.32,
+          "ink_dx_pt": 7.68
+        },
+        {
+          "index": 3,
+          "type_raw": 1,
+          "type_name": "wdRevisionInsert",
+          "author": "Carol Reviewer",
+          "range_text": "CAROL INS",
+          "page": 1,
+          "x_pt": 262.5,
+          "y_pt": 72.0,
+          "x_px": 547,
+          "y_px": 150,
+          "ink_rgb": [
+            71,
+            129,
+            3
+          ],
+          "ink_x_px": 564,
+          "ink_y_px": 160,
+          "ink_dy_pt": 4.8,
+          "ink_dx_pt": 8.16
         }
       ],
       "comments": []
