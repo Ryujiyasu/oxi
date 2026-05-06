@@ -50,16 +50,23 @@ cd crates/oxi-wasm && wasm-pack build --target web  # Wasm build (browser editor
 cd tools/oxi-gdi-renderer && cargo build --release  # GDI renderer (verify pipeline)
 ```
 
-**Two render paths exist** — both must be rebuilt when source changes:
+**Three render paths exist** — all must be rebuilt when source changes:
 - **WASM** (`crates/oxi-wasm/pkg/`) — used by browser editor at `web/`
 - **Native GDI renderer** (`tools/oxi-gdi-renderer/target/release/`) — used by
-  `pipeline.oxi_renderer` for SSIM verification (TextOutW pixel-accurate)
+  `measure_pagination_oxi.py` and as fallback when `OXI_USE_GDI=1`
+- **Native DWrite renderer** (`tools/oxi-dwrite-renderer/target/release/`) —
+  **DEFAULT for `pipeline.verify`** since Session 50 (commit 04cc22d).
+  DirectWrite matches Word's text engine glyph metrics
 
-`wasm-pack build` does NOT rebuild the GDI renderer. Skipping the GDI rebuild
+`wasm-pack build` does NOT rebuild either native renderer. Skipping a rebuild
 causes verify to run with a stale pre-patch binary — pre-patch output is
 compared to pre-patch baseline, producing false-positive ~0 net Δ even when
 the patch has large impact. **2026-04-26 incident**: e4b8734 shipped with
 claimed +0.0006 net Δ; rebuild revealed -0.0911 actual; reverted via 2e0e1f0.
+**2026-05-07 incident**: Session 56 first Finding 3 verify run reported "0
+improved 0 regressed" because DWrite was stale (cargo build in oxi-gdi-renderer
+dir does NOT trigger oxi-dwrite-renderer rebuild). Always rebuild **BOTH**
+GDI and DWrite before pipeline.verify.
 
 ## Ra: Autonomous Word Specification Analysis Loop
 
@@ -90,15 +97,22 @@ SSIM=1.0 remains the long-term goal as Phase 3 gate; not abandoned.
    Only then promote to **"confirmed"**. Single-doc observations are NEVER confirmed
 6. Implement confirmed specifications in Rust
 7. **Rebuild EVERYTHING that pipeline.verify uses**:
-   - `cd tools/oxi-gdi-renderer && cargo build --release` — **REQUIRED** (verify pipeline binary)
+   - `cd tools/oxi-dwrite-renderer && cargo build --release` — **REQUIRED**
+     (DEFAULT renderer for pipeline.verify since Session 50)
+   - `cd tools/oxi-gdi-renderer && cargo build --release` — **REQUIRED**
+     (used by measure_pagination_oxi.py for Phase 1 gate; also OXI_USE_GDI=1 fallback)
    - `cd crates/oxi-wasm && wasm-pack build --target web --release` + copy
      `pkg/{oxi_wasm.js,oxi_wasm_bg.wasm,*.d.ts}` to `web/` — only if also testing
      browser editor; verify pipeline does NOT use WASM
    - `rm -rf pipeline_data/oxi_png/<doc_id>/` for each affected doc (stale PNGs)
+   - `rm pipeline_data/pagination_oxi/<doc_id>.json` for each affected doc
    - DML cache regen if structure changed
-   Skipping the GDI rebuild → verify uses stale binary → pre-patch output
-   compared to pre-patch baseline → false ~0 net Δ. See e4b8734 / 2e0e1f0
-   2026-04-26 incident. Stale caches = fake SSIM (see baseline-drift)
+   Skipping a rebuild → verify uses stale binary → pre-patch output compared
+   to pre-patch baseline → false ~0 net Δ. See e4b8734 / 2e0e1f0 2026-04-26
+   incident (GDI). 2026-05-07 incident (DWrite): Session 56 first Finding 3
+   verify reported false "0 changes" because DWrite binary was stale (cargo
+   in gdi-renderer dir does NOT rebuild dwrite-renderer). Always rebuild
+   BOTH. Stale caches = fake SSIM (see baseline-drift)
 8. **Primary verification depends on current phase** (see Merge gate below):
    - Phase 1: pagination diff via `tools/metrics/pagination_diff.py` on baseline
    - Phase 2: element IoU diff via `tools/metrics/dml_diff.py` (extended)
@@ -233,9 +247,12 @@ only at Phase 3. SSIM is always tracked as a regression sentinel.
 2. Author a **minimal repro** that isolates the suspected spec
 3. COM-measure the repro on ≥3 variants → spec hypothesis
 4. Implement
-5. Rebuild `tools/oxi-gdi-renderer/` (REQUIRED) + clear
-   `pipeline_data/oxi_png/<doc_id>/` AND `pipeline_data/pagination_oxi/<doc_id>.json`
-   for affected docs
+5. Rebuild **BOTH** `tools/oxi-dwrite-renderer/` (default for pipeline.verify
+   since Session 50) AND `tools/oxi-gdi-renderer/` (used by measure_pagination_oxi.py)
+   + clear `pipeline_data/oxi_png/<doc_id>/` AND
+   `pipeline_data/pagination_oxi/<doc_id>.json` for affected docs.
+   Cargo build in one renderer's dir does NOT rebuild the other (2026-05-07
+   incident: Session 56 first Finding 3 verify reported false "0 changes")
 6. Verify on the repro: must match Word for the suspected spec. If not,
    spec is wrong — re-derive from richer input space
 7. Run the current phase's gate tool on the full baseline
@@ -264,14 +281,21 @@ only at Phase 3. SSIM is always tracked as a regression sentinel.
   from a richer input space (R33 41-page regression incident showed
   single-context derivation is insufficient — measure across all
   relevant contexts before claiming a rule)
-- **Verify hygiene** (2026-04-26 expanded after e4b8734 false-positive):
-  rebuild **`tools/oxi-gdi-renderer/`** (the binary `pipeline.verify` and
-  `measure_pagination_oxi.py` both use) AND delete
+- **Verify hygiene** (2026-04-26 expanded after e4b8734; 2026-05-07 expanded
+  again after Session 56 Finding 3 stale-DWrite incident):
+  rebuild **BOTH** `tools/oxi-dwrite-renderer/` (DEFAULT renderer for
+  `pipeline.verify` since Session 50, commit 04cc22d) AND
+  `tools/oxi-gdi-renderer/` (used by `measure_pagination_oxi.py` for Phase 1
+  gate; also `OXI_USE_GDI=1` fallback) AND delete
   `pipeline_data/oxi_png/<doc_id>/` AND
   `pipeline_data/pagination_oxi/<doc_id>.json` for affected docs before
   every verify run. WASM rebuild alone is INSUFFICIENT — it only updates
-  the browser editor, not the verify pipeline. Stale GDI binary or stale
-  caches = fake metrics. DML cache must also regen when shapes change
+  the browser editor, not the verify pipeline. **Cargo build in one renderer
+  directory does NOT rebuild the other crate** (this caused Session 56's
+  first Finding 3 verify run to report false "0 changes" — DWrite binary
+  was May 5, predating Track A + Finding 2). Stale GDI binary or stale
+  DWrite binary or stale caches = fake metrics. DML cache must also regen
+  when shapes change
 - **Information(3/5/6) needs collapsed start range** (R30 fix): for
   per-paragraph page/X/Y measurements, use
   `doc.Range(rng.Start, rng.Start).Information(N)`, not `rng.Information(N)`
