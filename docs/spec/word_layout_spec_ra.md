@@ -17492,3 +17492,47 @@ Tools: `tools/metrics/{build,measure}_fe_intervening.py`,
 `tools/metrics/{build,measure}_fe_2ea81a_match.py` /
 `tools/metrics/measure_fe_match.py`.
 Refinement analysis: `tools/metrics/_analyze_y0_intercept.py`.
+
+---
+
+## 20. FAIL-doc taxonomy (2026-05-08, Day 30 part 2)
+
+After Day 30's instrumentation-driven investigation of 1636 confirmed
+the post-table cursor over-advance is the cell line-height drift
+cascade family (NOT Bug B per-char width), the 17 Phase 1 FAIL docs
+classify as follows:
+
+| Family | Docs | Pattern | Prognosis |
+|---|---|---|---|
+| **bibou drift cascade** | a47e6c6b, cb8be715, 191cb5, 6514f, a1d6e4, de6e32, 1636, d4d126, bd90b00 | Last paragraph(s) like 備考 push to next page in Oxi vs Word. Oxi cell content_h overestimates by +25-40pt cumulatively across nested table rows. | Multi-week refactor: text_y_offset round precision + lh formula + cell content height estimate alignment. Same family across all 9. |
+| **multi-paragraph drift (記載上の注意 trigger)** | e3c545, ed025cbe, 34140b, 04b88e | Multiple body paragraphs (often `<w:spacing w:line="320/340" w:lineRule="exact"/>` "(記載上の注意)" type) drift to later pages. Same root cause family — drift accumulates above these markers. | Same multi-week refactor as bibou family. |
+| **mega-doc cumulative** | 3a4f9f (94pp, 202 late, 5 early) | Both directions. Mostly drift cascade with some over-shoot. | Same family + 459f05-style overshoot mixed in. |
+| **Day 26 row-shrink overshoot (negative delta)** | 459f05 | 5 trailing 備考-extension paragraphs Oxi places EARLIER than Word (p.3 → p.2). Day 26 row grid-snap removal made Oxi more compact than Word for this doc. | OPPOSITE direction from drift cascade. Conditional fix would need per-doc/per-context discriminator (no single COM-confirmable rule across 3 docs + minimal repro). |
+| **LRPB cascade** | d77a | Day 4 LRPB investigation territory. | Sibling of soft-LRPB rule shipped in f5a30d2 (+1 doc PASS), but residual interaction with drift cascade. |
+| **test fixture** | test | Empty fixture. | Skip. |
+
+Notes:
+- 15/17 (88%) of FAIL docs belong to the drift cascade family
+  (cell line-height + cell content_h estimate + nested-table row over-pump).
+- The drift cascade is NOT addressable by single-day fixes; Day 13/19/26/29
+  series each attempted partial fixes and either regressed or had marginal
+  effect. The cascade requires bundled refactor of cell line-height
+  computation including text_y_offset round precision, lh formula
+  inflate, and estimate-vs-render alignment.
+- Until that refactor lands, Phase 1 FAIL count likely stalls at ~17/55
+  (current = 17/55 = 31% FAIL, 38/55 = 69% PASS). Phase 1 → 2 transition
+  requires ≥95% PASS sustained 5+ commits — not achievable without the
+  drift cascade refactor.
+
+**Side-finding (2026-05-08)**: `crates/oxidocs-core/src/layout/mod.rs:6391-6404`
+row-bump fix updates inner `LayoutContent::TableBorder` y1/y2 but NOT
+outer `LayoutElement.y/h`. Visual border position desyncs from cursor
+advance position when row_height inflates post-render. Visual rendering
+issue only — cursor advance is correct. Future fix candidate, low
+risk if isolated to border element y/h sync.
+
+Raw data: `pipeline_data/ra_manual_measurements.json` tags
+`bug_b_finding_3_residual_CLOSED` and
+`bug_b_finding_3_post_table_cursor_drift_root_cause_LOCALIZED`.
+Tools: `tools/metrics/{gen,measure}_post_table_cursor_repro.py`,
+`tools/golden-test/repros/post_tbl_cursor/PT_V1-V8.docx`.
