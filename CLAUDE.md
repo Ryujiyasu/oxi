@@ -76,15 +76,20 @@ At the start of each session, check the current state and continue autonomous sp
 - Specification: `docs/spec/word_layout_spec_ra.md`
 - Measurement data: `pipeline_data/ra_manual_measurements.json`
 - SSIM baseline: `pipeline_data/ssim_baseline.json` (always tracked, gated only at Phase 3)
-- Pagination baseline: `pipeline_data/pagination_diff/_summary.json` (Phase 1 gate, TBD on first run)
+- Pagination baseline: `pipeline_data/pagination_diff/_summary.json` (Phase 1 sentinel, not gated in Phase 2)
+- Element-IoU baseline: `pipeline_data/element_iou_diff/_summary.json` (Phase 2 gate)
 - Methodology: `memory/methodology_phase_based.md` (2026-04-28 redesign rationale)
 
 ### Current Phase
-**Phase 1 (started 2026-04-28)** — primary gate is pagination correctness.
-First baseline measurement pending (Step 1: run
-`python tools/metrics/measure_pagination_word.py` then
-`measure_pagination_oxi.py` then `pagination_diff.py`).
-SSIM=1.0 remains the long-term goal as Phase 3 gate; not abandoned.
+**Phase 2 (started 2026-05-20, S134)** — primary gate is element IoU
+mean ≥ 0.99 (transition to Phase 3). Entry conditions met:
+Phase 1 pass_rate 53/55 = 96.4% sustained S121-S133 (8+ commits since
+2026-05-19 f97de42). Initial Phase 2 baseline: **mean_iou = 0.8939
+(pass≥0.99 = 12/51 = 23.5%)** as of 2026-05-20.
+Phase 1 (pagination) becomes a tracked sentinel — must not regress
+below the entry threshold (53/55 PASS), but the merge gate is IoU.
+SSIM=1.0 remains the long-term Phase 3 goal; tracked every commit but
+not gated until Phase 3.
 
 ### Autonomous Loop Procedure (Tightened 2026-04-09)
 1. Read `docs/spec/word_layout_spec_ra.md`, identify unresolved questions
