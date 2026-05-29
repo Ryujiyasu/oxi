@@ -166,3 +166,45 @@ and remaining the lone Phase 1 fail + largest Phase 2 debt. Scope:
 3. Lay out the expanded result so paragraph counts/positions match Word.
 
 Until then, 3a4f's IoU/pagination gap is expected and not a regression.
+
+---
+
+# S424 CORRECTION — RETRACT the S423 field/TOC conclusion
+
+Before implementing field expansion, an instrText inventory of 3a4f's XML
+falsified the premise:
+
+- **3a4f has NO TOC field.** instrText kinds: `eq` (×2), `REF` (×1),
+  `\*` formatting, 2 index/custom (mojibake) — no "TOC". fldChar
+  begin/separate/end = 3/1/3; fldSimple = 0.
+- The 2515 (Word `doc.Paragraphs.Count`) vs 2407 (XML `<w:p>`) gap is NOT
+  field expansion. It is confounded by **128 txbxContent + 182
+  AlternateContent** and COM Paragraphs.Count semantics: w:p excluding
+  mc:Fallback = 2375, still ≠ Word 2515 (Word +140). The COM count and the
+  XML count are not directly comparable; the count is NOT a reliable signal.
+
+So S423's "field/TOC result-rendering feature gap" root is **RETRACTED**.
+No field/TOC implementation was done (correctly — it would have been
+implementing from a falsified premise; cf. CLAUDE.md "never implement from
+speculation"). The instrText inventory caught it.
+
+## What still stands (directly measured)
+
+The element_iou MATCHED-paragraph signal is real: on matched empty paras,
+Word's consecutive-empty spans run longer (wh 90-144 = 5-8 lines) than
+Oxi's (oh caps ~72 = 4 lines); 65 large-span unders across pages 2-94.
+Per-empty-para height is 18pt for both. The ROOT of why Oxi's spans are
+shorter is **RE-OPENED** — it is NOT TOC. Candidates now:
+- textbox/shape (AlternateContent, VML) anchored content adding body
+  height in Word that Oxi places differently;
+- a genuine consecutive-empty-paragraph count/spacing difference in
+  non-field content;
+- space_before/after on specific empty paras that Oxi zeroes.
+
+## S425 (next) — inspect a SPECIFIC span, not counts
+
+Take one matched Word wh≥90 empty span (e.g. its word_i range from
+element_iou_diff), map it to the literal XML region, and read exactly what
+is there: how many `<w:p>`, their pPr spacing, any drawing/textbox anchors,
+any `<w:br>`. Compare to Oxi's dump for the same region. Only then decide
+the fix. Do NOT infer from `doc.Paragraphs.Count`.
