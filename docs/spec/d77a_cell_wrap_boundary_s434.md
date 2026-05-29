@@ -97,6 +97,45 @@ over-correction re-wrapping other MS PGothic cells — S430 blast-radius rule).
 This is a metrics correction, lower-risk than a wrap-algorithm change and
 verifiable on the repro.
 
+## S436 CORRECTION — the S435 char-width root cause is FALSIFIED
+
+Direct Word COM GetPoint measurement of MS PGothic 10.5pt advance widths
+(consecutive-char x-delta over 15 repeats) shows the override values are
+**correct, not narrow**:
+
+| char | Word advance | override | diff |
+|------|-------------|----------|------|
+| 本 U+672C | 10.500 | 10.500 | 0.000 |
+| 利 U+5229 | 10.500 | 10.500 | 0.000 |
+| ル U+30EB | 10.500 | 10.500 | 0.000 |
+| ー U+30FC | 10.100 | 10.000 | +0.100 |
+| ウ U+30A6 | 9.900 | 10.000 | −0.100 |
+| ェ U+30A7 | 7.800 | 8.000 | −0.200 |
+
+Errors are ±0.1–0.2pt on a few katakana and roughly cancel — NOT a
+systematic ~0.2pt/char undershoot. **S435's "re-measure the widths"
+conclusion is wrong; the widths match Word.** (Caught before doing the
+wasted metrics re-measurement — S424-style premise check.)
+
+**Real cause is wrap GEOMETRY, not char width.** Per-char x measurement in
+`JW_8600_nomar` (cell.Width=430pt, cell-left≈70.9pt, so cell-right≈500.9pt):
+Word fits 40 body chars on line 1, last char "ま" ends ≈468pt, and wraps
+"す。" to line 2 — i.e. Word's effective line-1 right boundary is ≈468pt,
+about **33pt short of the cell-right edge**, while Oxi fits all 42 body chars
+on one line. The 33pt right-side reserve (candidates: a cell right inset Word
+applies that the margin-zero override didn't remove, the hanging-indent /
+tab-stop interaction when the marker カ (8.5pt) overflows the 7pt hanging,
+or kinsoku oikomi on the trailing "す。") is the open mechanism.
+
+So: char widths are correct; Oxi's cell line-fit uses ~33pt more right-edge
+room than Word. Status downgraded from "root cause known" to "mechanism is
+wrap-geometry, exact factor still open." The minimal repro (`JW_8600_nomar`,
+Word 2 / Oxi 1) remains valid and is the gate for whatever the real fix is.
+
+**Do NOT re-measure MS PGothic widths** (they are correct). Next: instrument
+Oxi's cell wrap right-boundary for this repro and compare to Word's ≈468pt
+line-1 limit; bisect inset vs tab vs kinsoku.
+
 ## Baseline (unchanged)
 
 Phase 1 54/55 (0.9996); Phase 2 element_iou 0.9687; lib 142/0/6.
