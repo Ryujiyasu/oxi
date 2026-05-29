@@ -250,3 +250,50 @@ Options:
 
 No layout change. Baseline preserved (Phase 1 54/55, Phase 2 0.9651,
 lib 142/0/6).
+
+---
+
+# S426 — alignment tool built; 3a4f is genuinely multi-cause (hypotheses falsified)
+
+Built `tools/metrics/para_align.py` (the alignment infrastructure): aligns
+Word (pagination_word cache) ↔ XML main-story (body order, recurse tbl/sdt,
+skip txbxContent/Fallback) by non-empty-paragraph text, brackets the empty
+paras between anchors, and flags each gap's XML structure. This is reusable
+for any per-doc drift hunt.
+
+Findings with the tool + COM (StoryType / inTable / x):
+- **169 gaps where Word enumerates +1 paragraph vs the XML main story**,
+  dominantly w_gap=2 / x_gap=1, with NO br/drawing/pict/anchor/table flags
+  in the gap.
+- The "90pt empty span" (pi=400) is a TABLE boundary: pi=397-400 are
+  inTable=True; pi=399 x=102.8 (left cell), pi=400 x=510.8 (right cell,
+  y=102.8 = cell top). The y-backward (156→102.8) is Word enumerating
+  doc.Paragraphs cell-row-major, not a real body gap.
+- ALL 2515 paras are StoryType=1 (main text) — NOT textbox stories.
+- `<w:framePr>` count = 0 — NOT text frames.
+- Floating shapes: 89 behindDoc + wrapNone (no flow effect), 14 inline.
+
+Hypotheses FALSIFIED across S422-S426:
+- S422 empty-para height model — per-empty height is 18pt for both.
+- S423 field/TOC expansion — RETRACTED (no TOC; S424).
+- S426 textbox-story / framePr / table-cell-artifact-as-dominant — table
+  paras actually align BETTER (mean iou_pos 0.80) than body paras (0.77);
+  the debt is split across both, body slightly worse.
+
+## Conclusion
+
+3a4f is a genuinely MULTI-CAUSE hard document: the IoU debt (~50% of corpus)
+is distributed across body AND table paragraphs, with a systematic
++1-paragraph-per-gap enumeration difference (169 gaps) that does not reduce
+to a single fixable mechanism (not height, field, textbox, frame, or a
+pure table artifact). This is consistent with the S186-S192 7-session arc
+and S422-S426 both failing to find a single root.
+
+The alignment tool now exists for future precise work (map word_i ↔ XML ↔
+Oxi IR per paragraph). Recommend treating 3a4f as a known-hard outlier:
+Phase 1 is 54/55 (3a4f the lone fail; the gate is Phase 2), and per-session
+yield is higher on smaller low-IoU docs (29dc6e, 31420af) than on 3a4f's
+distributed multi-cause debt.
+
+No layout change S422-S426. Baseline preserved throughout (Phase 1 54/55
+0.9996, Phase 2 0.9651, lib 142/0/6).
