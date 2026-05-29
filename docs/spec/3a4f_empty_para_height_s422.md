@@ -208,3 +208,45 @@ element_iou_diff), map it to the literal XML region, and read exactly what
 is there: how many `<w:p>`, their pPr spacing, any drawing/textbox anchors,
 any `<w:br>`. Compare to Oxi's dump for the same region. Only then decide
 the fix. Do NOT infer from `doc.Paragraphs.Count`.
+
+---
+
+# S425 — the diagnosis blocker is word_i↔XML↔IR MAPPING, not a single mechanism
+
+Direct inspection of one Word wh≈90 span (COM pi=400→401, page 19):
+- pi=400 (empty) y=102.8 → pi=401 (empty) y=192.8 = a 90pt gap for ONE
+  empty paragraph. Properties: spBef=0, spAft=0, lineRule=single, ln=12,
+  fs=10.5, InlineShapes=0. A normal empty para should be 18pt.
+- The XML region around the following content para ("個人情報保護", byte
+  79763) shows NO `<w:br>`, NO `<w:drawing>`, NO txbxContent, NO `<w:tbl>`,
+  NO AlternateContent — just plain paragraphs.
+- Corpus-wide, only 6 empty paras have any `<w:br>` (648 have none), so
+  line-breaks are NOT the span source.
+
+So the 90pt single-empty-para height has no visible cause in the apparent
+XML region — which means the **COM `doc.Paragraphs(pi)` index does not map
+cleanly to the literal XML `<w:p>` order** (tables, textbox stories,
+AlternateContent, and floating anchors all perturb the order). Every
+S422-S425 probe ultimately hit this mapping ambiguity:
+- S422 height-model framing (metric-level, no mapping) — incomplete.
+- S423 field/TOC (count-inferred) — RETRACTED (S424, no TOC).
+- S425 span inspection — blocked: can't locate pi=400 in the XML.
+
+## Conclusion / recommendation
+
+3a4f cannot be diagnosed further by piecemeal COM probing. The prerequisite
+is **alignment tooling** that maps, for every paragraph: COM index (pi) ↔
+XML `<w:p>` (document order, table/textbox-aware) ↔ Oxi IR/dump index. With
+that, a Word wh≥90 span can be pinned to exact XML and exact Oxi output to
+see why Oxi's height differs. Without it, each probe mis-locates.
+
+Options:
+1. Build the pi↔XML↔IR alignment tool (a real prerequisite; reusable for
+   any per-doc drift hunt), THEN resume 3a4f.
+2. Treat 3a4f as a known-hard outlier and redirect: Phase 1 is already
+   54/55 (3a4f is the lone fail; the gate is Phase 2), and 3a4f is one of
+   several low-IoU docs — smaller docs (29dc6e, 31420af) may yield more
+   per-session.
+
+No layout change. Baseline preserved (Phase 1 54/55, Phase 2 0.9651,
+lib 142/0/6).
