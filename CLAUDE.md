@@ -215,6 +215,7 @@ not gated until Phase 3.
 - **10tw char width (2026-04-14)**: Character widths rounded to 10tw (0.5pt) matching Word. COM-confirmed 13 font/size, 181 chars
 - **cumul raw model (2026-04-14)**: Multiple spacing cumulative raw position model. COM-confirmed 8/9 positions
 - **baseline_adjust disabled (2026-04-14)**: No per-fragment baseline shift. CJK and Latin digits share same Y
+- **cell para spacing collapse S427 (2026-05-29)**: adjacent paragraphs INSIDE a table cell collapse sa(prev)+sb(cur) to max(sa,sb), mirroring the body path. COM-confirmed: 29dc6e tbl1 r2c2 (two empty paras sa=sb=4.35pt exact-12) para gap=16.5pt=line+max NOT 20.7=line+sum; minimal repro R1/R2/R3 (asymmetric sb/sa) all = line+max. Default ON, opt-out OXI_S427_DISABLE. Applied consistently in 3 places (row-height pre-pass, content placement, estimate_table_row_natural_h). Phase 2 mean_iou 0.9651→0.9688; 5 docs up (29dc6e +0.097, a1d6e4 +0.042, 6514f2 +0.035, d4d126 +0.030, de6e32 +0.005), 0 regress; Phase 1 54/55 unchanged; lib 142/0/6
 - **Remaining improvements**: table Y start position, charGrid文字詰め, table cell floating shapes, textbox charGrid, 1ec overflow
 
 ### Measurement Template
