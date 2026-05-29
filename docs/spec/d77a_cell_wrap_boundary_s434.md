@@ -58,6 +58,45 @@ ground truth on the repro, bisect the ~1-char wrap-width delta (char rounding
 vs tab advance vs trailing-`。`), fix under the repro's protection, then
 verify the full baseline (Phase 1 must hold 54/55; Phase 2 J→L gap → 36).
 
+## S435 update — root cause pinned to MS PGothic 10.5pt advance widths
+
+Built the minimal repro (`tools/golden-test/repros/d77a_cellwrap/`,
+generator `build_jw_repro.py`): a single 1×1 table holding item J verbatim,
+swept by cell width. Oxi vs Word line counts:
+
+| cell tw | Word | Oxi |
+|---------|------|-----|
+| 9072 | 1 | 1 |
+| 8800 | 1 | 1 |
+| 8600 | **2** | **1** |
+| 8400 | 2 | 2 |
+
+`JW_8600_nomar.docx` (cell margins forced to 0) is the canonical repro:
+**Word 2 lines, Oxi 1 line.**
+
+**Margin hypothesis RULED OUT.** The Word↔Oxi flip-point gap is ~200tw,
+suspiciously close to the 216tw default cell L/R margins — but the
+margin-zero repro *still* disagrees (Word wraps, Oxi doesn't), so it is not
+a cell-margin subtraction issue.
+
+**Root cause: Oxi's `com_twips_widths["MS PGothic"]["10.5"]` advance widths
+are ~0.2pt/char too narrow vs Word.** J's 42-char body sums to **396.5pt**
+in Oxi (9.44pt/char) but Word wraps it at a budget of ~402–412pt
+(≈9.6–9.8pt/char) — so Oxi fits one extra char per line. All J chars ARE in
+the override (no fallback); `format_size_key(10.5)="10.5"` matches; the
+values themselves (from `measure_mspgothic_widths4.py`, 2026-04-24) simply
+undershoot Word's true advance by ~0.2pt/char. The existing override comment
+even claims it makes this exact カ paragraph wrap to 2 lines — it no longer
+does, because the measured widths are marginally short.
+
+**Fix (focused metrics session):** re-measure MS PGothic 10.5pt CJK advance
+widths against Word's true rendered advance (the v4 method undershot), update
+`com_tw_overrides.json`, verify on `JW_8600_nomar` (must become 2 lines) and
+on the full baseline (Phase 1 hold 54/55; d77a pg9 J→L gap → 36; watch for
+over-correction re-wrapping other MS PGothic cells — S430 blast-radius rule).
+This is a metrics correction, lower-risk than a wrap-algorithm change and
+verifiable on the repro.
+
 ## Baseline (unchanged)
 
 Phase 1 54/55 (0.9996); Phase 2 element_iou 0.9687; lib 142/0/6.
