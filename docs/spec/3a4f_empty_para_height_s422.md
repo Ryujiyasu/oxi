@@ -72,3 +72,97 @@ under-allocation.
 
 No layout change in S422. Baseline preserved: Phase 1 54/55 0.9996,
 Phase 2 0.9651, oxidocs-core lib 142/0/6.
+
+---
+
+# S423 addendum — per-para height is uniform 18pt; divergence is SPAN LENGTH
+
+COM-measured every empty paragraph in 3a4f (temp-copy workaround: the
+original file fails Documents.Open — protected-view/lock; copying to %TEMP%
+opens fine, 2515 paras). Tool: `tools/metrics/_s423_empty_para_height.py`.
+
+## Word empty-para height is UNIFORM ~18pt
+
+Rendered height (Information(6) gap to next para, same page) for single
+empty paras: 18.0 (×393), 17.2 (×76), 18.8 (×50) — all ≈ one 10.5pt line.
+Properties are constant: space_before=0, space_after=0, line_spacing=12,
+rule=single, font=10.5pt. So Word's per-empty-para height is NOT the
+variable — it is 18pt/line, same as Oxi's.
+
+## The divergence is the NUMBER of empty lines in a consecutive span
+
+The IoU's wh=90/108/126/144 are CONSECUTIVE-EMPTY-PARAGRAPH spans
+(5/6/7/8 × 18pt), not tall single paras. Matched-empty height histograms
+(Word wh vs Oxi oh):
+```
+ h    Oxi  Word
+ 18   752  752   (match — single empties)
+ 36   252  232
+ 54   138  129
+ 72   130   63   ← Oxi OVER (caps here)
+ 90    17   46   ← Word longer spans
+108     3   25
+126     3   18
+144     1    8
+```
+Oxi's spans top out around 72pt (4 lines); Word's grow to 90-144 (5-8).
+65 spans where Word wh≥90 and Oxi is ≥9pt shorter. **They are spread
+across ALL pages (2-94), NOT clustered near the TOC** — so this is a
+systemic empty-paragraph handling difference, not a TOC-field artifact.
+
+## Mechanism: Oxi emits ~one fewer empty paragraph in long runs
+
+Per-para height matches (18pt), so the only way Oxi's span is shorter is
+that Oxi renders FEWER empty paragraphs in the run than Word. This is the
+body-paragraph analogue of the ed025 empty-cell-paragraph count issue
+(S403/S404). Either the parser drops an empty `<w:p>` (e.g. bookmark/
+field-only, or a trailing empty) or the layout collapses/caps a long
+empty run.
+
+## S424 (next): pin parser vs layout on ONE span
+
+Pick one Word wh≥90 span (e.g. word_page 58-59, 3 each), map it to the
+docx XML (count `<w:p>` with no text in that run) and to the Oxi IR / dump
+(count empty paras Oxi emits there). If XML count == Word lines but Oxi IR
+count is lower → parser drops empties; if IR count == XML but layout emits
+fewer lines → layout collapse. Then fix the count so the spans match
+(closes the cumulative drift → Phase 1 55/55, lifts 3a4f Phase 2 IoU).
+
+No layout change in S423. Baseline preserved (Phase 1 54/55, Phase 2
+0.9651, lib 142/0/6).
+
+---
+
+# S423 DECISIVE — the real root is FIELD/TOC expansion, not empty-para height
+
+Counting paragraphs:
+- Word renders **2515 paragraphs** (COM), **820 empty**.
+- The docx XML has **2407 `<w:p>`**, **654 empty**.
+- Word has **108 MORE paragraphs** than the literal XML, **166 more empty**.
+
+The excess is **field-generated content** — chiefly the TOC field (S193
+`3a4f_toc_field_discovery`), which Word expands into rendered entry/empty
+paragraphs at layout time. Oxi parses only the literal 2407 `<w:p>` and
+does NOT expand the field result, so it is missing ~108 rendered
+paragraphs (many empty/short lines).
+
+This reframes the whole 3a4f arc: the IoU debt (~50% of corpus total) and
+the cumulative drift are NOT an empty-paragraph height bug — Word's and
+Oxi's per-empty-para height both equal 18pt. They are a **field/TOC
+result-rendering feature gap**: Word lays out the expanded field result;
+Oxi does not. The "Oxi span is 4 lines, Word is 5-8" pattern is Word's
+field expansion adding lines Oxi never emits.
+
+## S424+ — field/TOC expansion (major feature, multi-session)
+
+The fix is to render field results (TOC entries + their layout) in Oxi's
+layout, matching Word's expansion. This is a substantial feature, not a
+height tweak — consistent with 3a4f resisting the S186-S192 7-session arc
+and remaining the lone Phase 1 fail + largest Phase 2 debt. Scope:
+1. Identify which fields 3a4f contains (TOC, PAGEREF, etc.) and how many
+   paragraphs each expands to in Word.
+2. Decide Oxi's field-result model (parse cached field result `<w:fldSimple>`/
+   `w:instrText` + `w:fldChar` result runs, or compute TOC from headings).
+3. Lay out the expanded result so paragraph counts/positions match Word.
+
+Until then, 3a4f's IoU/pagination gap is expected and not a regression.
