@@ -81,15 +81,38 @@ At the start of each session, check the current state and continue autonomous sp
 - Methodology: `memory/methodology_phase_based.md` (2026-04-28 redesign rationale)
 
 ### Current Phase
-**Phase 2 (started 2026-05-20, S134)** — primary gate is element IoU
-mean ≥ 0.99 (transition to Phase 3). Entry conditions met:
-Phase 1 pass_rate 53/55 = 96.4% sustained S121-S133 (8+ commits since
-2026-05-19 f97de42). Initial Phase 2 baseline: **mean_iou = 0.8939
-(pass≥0.99 = 12/51 = 23.5%)** as of 2026-05-20.
-Phase 1 (pagination) becomes a tracked sentinel — must not regress
-below the entry threshold (53/55 PASS), but the merge gate is IoU.
-SSIM=1.0 remains the long-term Phase 3 goal; tracked every commit but
-not gated until Phase 3.
+**Phase 3 (started 2026-05-30, S453, by user decision)** — primary gate
+is **SSIM mean ≥ 0.99 + bottom-N floor** (see Merge gate Phase 3 below).
+
+**Why Phase 3 now (not waiting for IoU ≥ 0.99):** Phase 2 plateaued at
+mean_iou ≈ 0.9692 and the formal IoU ≥ 0.99 entry criterion was NEVER
+met. Session S446-S452 demonstrated WHY it is structurally unreachable:
+the Phase-2 gate (`element_iou_diff.py`) (a) subtracts a per-cohort
+MEDIAN dy, so any uniform per-doc/per-table offset is ABSORBED = costs
+zero IoU (S387/S447), and (b) derives table-cell heights as
+gap-to-next-paragraph, inflating them, so a real 2-3pt vertical error on
+a 17pt cell is MASKED (S448). I.e. element_iou cannot reward the real
+remaining visual fixes (the uniform table-top offset is REAL — SSIM
+0.78-0.85 on table pages, S385/S450/S451 — yet Phase-2-invisible). SSIM
+is the pixel ground truth that DOES see them. So the gate is switched to
+SSIM. The genuinely-new `tools/metrics/cell_iou_v2.py` (median-free,
+structural, raw+robust) is the auxiliary diagnostic that localizes the
+real per-doc/per-page offsets the old gate hid.
+
+**Phase 3 entry baseline (2026-05-30, pre-fix):** SSIM per-PAGE mean
+**0.8829**, per-DOC mean **0.9235** (`pipeline_data/ssim_baseline.json`;
+VERIFY freshness/refresh before first gated merge — this session made no
+Oxi change so it reflects the post-S443 binary). Bottom docs: 1ec1
+0.627 (1pg, smallest pin-fix target), b35 0.675, b837 0.698, 683f 0.714,
+d77a 0.718, 15076 0.728, 0e7a 0.730. Worst pages: 0e7a p2 0.535 / p7
+0.567 / p6 0.575, 683f p2 0.581, d77a p9 0.622.
+
+**Sentinels (must not regress):** Phase 1 pagination 54/55, Phase 2
+element-IoU mean 0.9692. Phase 3 stop condition: SSIM mean ≥ 0.99, OR
+explicit user judgment that the remaining gap is not worth the cost.
+Phase-3 caveat: pagination is 54/55 (not 100%) and IoU is 0.9692 (not
+≥0.99), so SSIM bottom-N may carry some residual position noise — prefer
+docs whose pagination PASSES when picking bottom-N targets.
 
 ### Autonomous Loop Procedure (Tightened 2026-04-09)
 1. Read `docs/spec/word_layout_spec_ra.md`, identify unresolved questions
