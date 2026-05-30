@@ -100,9 +100,10 @@ structural, raw+robust) is the auxiliary diagnostic that localizes the
 real per-doc/per-page offsets the old gate hid.
 
 **Phase 3 entry baseline (2026-05-30, pre-fix):** SSIM per-PAGE mean
-**0.8829**, per-DOC mean **0.9235** (`pipeline_data/ssim_baseline.json`;
-VERIFY freshness/refresh before first gated merge — this session made no
-Oxi change so it reflects the post-S443 binary). Bottom docs: 1ec1
+**0.8829**, per-DOC mean **0.9235**. **After the first Phase-3 ship (S453
+cell-glyph +1.5, a8e5981e): per-PAGE 0.8862** (`ssim_baseline.json`
+refreshed clean, committed e6050ef9 — this is the current Phase-3 gate
+reference). Bottom docs: 1ec1
 0.627 (1pg, smallest pin-fix target), b35 0.675, b837 0.698, 683f 0.714,
 d77a 0.718, 15076 0.728, 0e7a 0.730. Worst pages: 0e7a p2 0.535 / p7
 0.567 / p6 0.575, 683f p2 0.581, d77a p9 0.622.
