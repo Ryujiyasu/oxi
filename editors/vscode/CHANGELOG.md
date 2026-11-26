@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.12
+
+Zoom in Word documents works when the editor pane is narrow (split beside an
+agent, for instance): the page opens fitted to the pane and then follows the
+zoom slider and buttons. Ctrl / ⌘ + wheel and a trackpad pinch zoom the pages,
+and the view re-renders once the zoom comes to rest, keeping your place. The
+Marketplace page now calls the extension Oxidocs.
+
 ## 0.9.11
 
 Japanese text in a font the machine does not have (drawn in Oxi's stand-in
