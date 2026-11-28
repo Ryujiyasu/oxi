@@ -129,6 +129,11 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .bar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
+/* The inspector (what was read, column-width arithmetic, the selected cell,
+   what is not drawn yet) is a development aid Excel has no counterpart for:
+   hidden unless the page is opened with ?inspect or localStorage
+   oxiInspect = 1. */
+body:not(.inspect) aside { display: none; }
 aside {
   width: 340px;
   border-left: 1px solid var(--rule);
@@ -5670,6 +5675,11 @@ macroCompile.onclick = async () => {
   finally { macroCompile.disabled = macroRun.disabled = !book; macroWorkbookPicker?.refresh(); endVbaOperation(); }
 };
 
+try {
+  if (new URLSearchParams(location.search).has('inspect') || localStorage.getItem('oxiInspect') === '1') {
+    document.body.classList.add('inspect');
+  }
+} catch { /* a webview without storage keeps it hidden */ }
 applyLang();
 await init();
 await openSample();
