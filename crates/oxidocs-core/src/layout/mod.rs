@@ -3830,6 +3830,8 @@ pub struct LayoutEngine {
     /// for CJK fullwidth chars (Word "balance single/double byte widths" mode).
     /// Derived from V19 minimal repro vs real 1636 (Session 56 Finding 3).
     balance_single_byte_double_byte_width: bool,
+    /// ir::Document::do_not_vert_align_cell_with_sp (OXI_DNVA_CELL_SP).
+    do_not_vert_align_cell_with_sp: bool,
     keep_floating_tables_together: bool,
     preserve_same_style_cell_spacing: bool,
     additive_paragraph_spacing: bool,
@@ -4538,6 +4540,7 @@ impl LayoutEngine {
             cellpair_neg_charspace: false,
             do_not_expand_shift_return: false,
             balance_single_byte_double_byte_width: false,
+            do_not_vert_align_cell_with_sp: false,
             keep_floating_tables_together: false,
             preserve_same_style_cell_spacing: false,
             additive_paragraph_spacing: false,
@@ -4790,6 +4793,7 @@ impl LayoutEngine {
             }),
             do_not_expand_shift_return: doc.do_not_expand_shift_return,
             balance_single_byte_double_byte_width: doc.balance_single_byte_double_byte_width,
+            do_not_vert_align_cell_with_sp: doc.do_not_vert_align_cell_with_sp,
             keep_floating_tables_together: doc.keep_floating_tables_together,
             preserve_same_style_cell_spacing: doc.preserve_same_style_cell_spacing,
             additive_paragraph_spacing: doc.additive_paragraph_spacing,
@@ -9613,7 +9617,17 @@ cells={} pitch={:.2} text={:?}",
                             // column-top （ keeps its advance. Oxi squeezed the closers only and ran
                             // 3.9pt past the band end.
                             let sq_open = !crate::env_flag!("OXI_VERT_SQUEEZE_OPEN_DISABLE");
+                            // OXI_VERT_SQUEEZE_LAST (2026-11-28, default ON, opt-out _DISABLE): the
+                            // column's last glyph keeps its whole em -- the overflow is shared by the
+                            // marks before it. ja/educational__047ff775 p12 «京に入り立ちてうれし。家に
+                            // …見ゆ①。» (メイリオ Bold 10.5, 425pt band): Word's three mid-column 、。
+                            // advance 6.63 / 6.62 / 6.72 and the final 。 ends on the band end (510.29
+                            // vs 510.25); Oxi shared the 12.3pt overflow over four marks (7.43 each)
+                            // and the column ran 3.1pt past the band.
+                            let sq_last = !crate::env_flag!("OXI_VERT_SQUEEZE_LAST_DISABLE");
+                            let n_chars = line.fragments.iter().map(|f| f.text.chars().count()).sum::<usize>();
                             let marks = line.fragments.iter().flat_map(|f| f.text.chars()).enumerate()
+                                .filter(|&(i, _)| !(sq_last && i + 1 == n_chars))
                                 .filter(|&(i, c)| matches!(c, '、' | '。' | '，' | '．') || kinsoku::is_yakumono_closing(c)
                                     || (sq_open && i > 0 && kinsoku::is_yakumono_opening(c)))
                                 .count();

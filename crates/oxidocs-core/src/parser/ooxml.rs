@@ -1097,6 +1097,7 @@ impl OoxmlParser {
         let do_not_expand_shift_return = self.parse_compat_bool_flag("doNotExpandShiftReturn");
         let balance_single_byte_double_byte_width =
             self.parse_compat_bool_flag("balanceSingleByteDoubleByteWidth");
+        let do_not_vert_align_cell_with_sp = self.parse_compat_bool_flag("doNotVertAlignCellWithSp");
         let people = self.parse_people();
 
         let mut pages = Vec::new();
@@ -1869,6 +1870,7 @@ impl OoxmlParser {
             hyphenation_zone,
             do_not_expand_shift_return,
             balance_single_byte_double_byte_width,
+            do_not_vert_align_cell_with_sp,
             keep_floating_tables_together: self.parse_compat_bool_flag("doNotBreakWrappedTables"),
             preserve_same_style_cell_spacing: self.parse_compat_bool_flag("allowSpaceOfSameStyleInTable"),
             additive_paragraph_spacing: self.parse_compat_bool_flag("doNotUseHTMLParagraphAutoSpacing"),
@@ -9015,6 +9017,8 @@ fn parse_drawing_inner(
     // (its spPr's) as (colour, w pt, noFill, compound).
     let mut pic_open = false;
     let mut pic_ln: Option<(Option<String>, Option<f32>, bool, bool)> = None;
+    // OXI_GROUP_PICTURE_OUTLINE: the same capture for a group member picture.
+    let mut grp_pic_ln: Option<(Option<String>, Option<f32>, bool, bool)> = None;
     let mut outer_shadow: Option<(f32, f32, String, f32)> = None;
     let mut shape_text_blocks: Vec<Block> = Vec::new();
     let mut rotation: Option<f32> = None;
@@ -9223,6 +9227,7 @@ fn parse_drawing_inner(
                     }
                     "pic" if s839_in_wgp && wpg_children_on && wpg_pics_on => {
                         s839_pic = Some(((0.0, 0.0), (0.0, 0.0), None));
+                        grp_pic_ln = None;
                     }
                     "pic" if !s839_in_wgp && !is_canvas => {
                         pic_open = true;
@@ -9478,10 +9483,12 @@ fn parse_drawing_inner(
                         // OXI_PICTURE_OUTLINE: this a:ln's own colour/width (the globals stay last-win).
                         let ln_prev_color = stroke_color.take();
                         let mut ln_this_w: Option<f32> = None;
+                        let mut ln_this_cmpd = false;
                         for attr in e.attributes().flatten() {
                             let key = local_name(attr.key.as_ref());
                             if key == "cmpd" {
                                 let v = String::from_utf8_lossy(&attr.value).to_string();
+                                ln_this_cmpd = v != "sng";
                                 stroke_cmpd = (v != "sng").then_some(v);
                             }
                             if key == "cap" {
@@ -9645,7 +9652,10 @@ fn parse_drawing_inner(
                             }
                         }
                         if pic_open {
-                            pic_ln = Some((stroke_color.clone(), ln_this_w, s839_ln_nofill, stroke_cmpd.is_some()));
+                            pic_ln = Some((stroke_color.clone(), ln_this_w, s839_ln_nofill, ln_this_cmpd));
+                        }
+                        if s839_pic.is_some() {
+                            grp_pic_ln = Some((stroke_color.clone(), ln_this_w, s839_ln_nofill, ln_this_cmpd));
                         }
                         if stroke_color.is_none() {
                             stroke_color = ln_prev_color;
@@ -11369,8 +11379,21 @@ fn parse_drawing_inner(
                                 ch *= sy;
                             }
                             let (cx, cy, cw, ch) = (x * e2p, y * e2p, cw * e2p, ch * e2p);
+                            // OXI_GROUP_PICTURE_OUTLINE (2026-11-28, default ON, opt-out _DISABLE): a
+                            // group member picture strokes its own solid single a:ln like a
+                            // stand-alone one (ja/creative__13152ea1: two w=6350 tx1/windowText
+                            // photos in a wpg, Word PDF 0.5pt rings; Oxi drew none).
+                            let grp_outline = match grp_pic_ln.take() {
+                                Some((Some(c), w, false, false))
+                                    if !crate::env_flag!("OXI_PICTURE_OUTLINE_DISABLE")
+                                        && !crate::env_flag!("OXI_GROUP_PICTURE_OUTLINE_DISABLE") =>
+                                {
+                                    Some((c, w.unwrap_or(0.75).max(0.0)))
+                                }
+                                _ => None,
+                            };
                             if cw > 0.0 && ch > 0.0 {
-                                let img = Image { outline: None, soft_edge: 0.0, ellipse_clip: false,
+                                let img = Image { outline: grp_outline, soft_edge: 0.0, ellipse_clip: false,
                                     rotation: 0.0,
                                     paragraph_space_before: 0.0,
                                     paragraph_space_after: 0.0,

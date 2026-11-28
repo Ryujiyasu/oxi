@@ -128,6 +128,11 @@ pub struct Document {
     /// Derived from V19 minimal repro vs real 1636 (Session 56 Finding 3).
     #[serde(default)]
     pub balance_single_byte_double_byte_width: bool,
+    /// settings `w:compat/w:doNotVertAlignCellWithSp`: below compatibilityMode 15 a
+    /// vAlign=center/bottom cell holding a shape (floating object or inline shape) is
+    /// laid out top-aligned (OXI_DNVA_CELL_SP).
+    #[serde(default)]
+    pub do_not_vert_align_cell_with_sp: bool,
     /// Keep a floating table together when it fits on a fresh page.
     #[serde(default)]
     pub keep_floating_tables_together: bool,

@@ -2619,11 +2619,35 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                             && elem.baseline_offset.is_none()
                         { text_y + 1.0 } else { text_y };
                         let cx = x + ((ew - fs) * 0.5).max(0.0);
+                        // OXI_VERT_EM_BASELINE (2026-11-28, default ON, opt-out _DISABLE): Word seats an
+                        // upright vertical glyph in its face's ideographic em box -- the baseline at
+                        // the em top + typoAscender x fs (typoAscender + typoDescender = 1 em in the
+                        // CJK faces) -- not at the horizontal line's baseline ascent.
+                        // `_pb_vglyph_top_gen.py` (tbRl, «京京京。京», 9 / 10.5pt, Word PDF ink): the
+                        // first 京's ink top sits 0.4-0.75 below the column top in every face; this
+                        // PDF put メイリオ (+bold) 0.60-0.84 lower (its 1.06 hhea ascent), ＭＳ 明朝 /
+                        // ＭＳ ゴシック 0.96 higher (the 1pt lift), 游明朝 / 游ゴシック 0..0.24.
+                        // ja/educational__047ff775 / 01535587: 234 / 183 columns, メイリオ 10.5 +0.72.
+                        // The typo box comes from the metrics table: the embedded subset carries
+                        // no OS/2 table.
+                        let vem_a = if elem.baseline_offset.is_none()
+                            && std::env::var_os("OXI_VERT_EM_BASELINE_DISABLE").is_none()
+                        {
+                            let m = font_family.as_deref()
+                                .map(|ff| registry.get(ff))
+                                .unwrap_or_else(|| registry.default_metrics());
+                            let (a, d) = (m.typo_ascent as f64, m.typo_descent as f64);
+                            ((a + d - 1.0).abs() < 0.02 && a > 0.5).then_some(a)
+                        } else { None };
                         for (k, ch) in chars.iter().enumerate() {
                             if ch.is_whitespace() {
                                 continue;
                             }
                             let key = pdf_face_for(*ch, &font_name, *bold, &embedded_fonts);
+                            let glyph_y = match vem_a {
+                                Some(a) => y + elem.text_y_off as f64 + a * fs,
+                                None => text_y,
+                            };
                             // OXI_VERT_LATIN_SIDEWAYS: Latin lies on its side, its line box
                             // (ascent + descent) centred on the column -- `_pb_vert_latin_gen.py`
                             // baseline 1.44 / 1.68 / 2.04 right of the column's left edge for
@@ -2655,7 +2679,7 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                             let vg = embedded_fonts.get(&key)
                                 .and_then(|f| f.unicode_to_gid.get(&(VERT_GLYPH_KEY | *ch as u32)).copied());
                             let span = TextSpan {
-                                x: cx, y: text_y + k as f64 * adv,
+                                x: cx, y: glyph_y + k as f64 * adv,
                                 text: ch.to_string(), font_name: key,
                                 font_size: fs, fill_color,
                                 character_spacing: 0.0, stroke_width: if fake_bold { fs / 35.0 } else { 0.0 }, skew: 0.0, horizontal_scale: 100.0, stroke_color: None,

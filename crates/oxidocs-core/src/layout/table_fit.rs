@@ -12280,7 +12280,29 @@ impl<'a> TableFitLayouter<'a> {
                 } else {
                     content_h
                 };
+                // OXI_DNVA_CELL_SP (2026-11-28, default ON, opt-out _DISABLE): with
+                // w:doNotVertAlignCellWithSp below compatibilityMode 15 (absent mode included)
+                // Word lays out a vAlign=center/bottom cell top-aligned when the cell holds a
+                // shape: a floating VML / DrawingML object (textbox, line, shape or picture,
+                // in any of its paragraphs) or an inline DrawingML shape; an inline picture
+                // does not count and cells without objects keep their alignment.
+                // `_pb_dnva_gen.py` / `_pb_dnva2_gen.py` (Word PDF, 100pt row): every such
+                // arm top (TXT -38.18 = the no-object cell's -11.88 - 26.3), mode 15 or no
+                // flag = centred / bottom. ja/forms__003298e3 (VML textbox, mode 11) lines
+                // 1.56pt higher than centred; removing the setting restores the centre.
+                let dnva_top = self.do_not_vert_align_cell_with_sp
+                    && (self.compat_mode <= 14 || !self.compat_mode_explicit)
+                    && matches!(cell.v_align.as_deref(), Some("center") | Some("bottom"))
+                    && !crate::env_flag!("OXI_DNVA_CELL_SP_DISABLE")
+                    && (!cell.cell_shapes.is_empty()
+                        || !cell.cell_text_boxes.is_empty()
+                        || cell.blocks.iter().any(|b| match b {
+                            Block::Image(img) => img.position.is_some(),
+                            Block::Paragraph(p) => !p.shapes.is_empty(),
+                            _ => false,
+                        }));
                 let v_offset = match cell.v_align.as_deref() {
+                    _ if dnva_top => 0.0,
                     Some("center") => {
                         ((effective_row_h - pad_t - pad_b - center_content_h) / 2.0).max(0.0)
                     }
