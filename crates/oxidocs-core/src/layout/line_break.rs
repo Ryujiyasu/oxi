@@ -4857,6 +4857,18 @@ impl<'a> LineBreaker<'a> {
                                 tab_align
                             };
                             let mut s883_nowrap = false;
+                            // OXI_RTAB_ORIG_STOP_SLACK (2026-11-29, default ON, opt-out _DISABLE):
+                            // in compatibility mode 15 a right-aligned segment behind a clamped
+                            // out-of-bounds stop may reach the ORIGINAL stop and no further -- its
+                            // words past that wrap like text (S883 exempted them for good, which is
+                            // the mode 11 behaviour). `_pb_rtabsweep_gen.py` (Arial 12, right stop
+                            // 10206 on a 10204 measure, «(Matthew 22:37–40, NIV)» after a growing
+                            // prefix): Word keeps the segment right-aligned while it fits, then
+                            // breaks it between words (the rest starts the next line at the left),
+                            // and moves the whole segment down once its first word cannot fit.
+                            // legal__0001482d's TOC8 (stop 42pt past the boundary): the page
+                            // number still never wraps by itself. Latin branch only.
+                            let mut s883_orig_slack_pt: Option<f32> = None;
                             if tab_align == TabStopAlignment::Right
                                 && !crate::env_flag!("OXI_S883_DISABLE")
                                 && (!self.doc_body_has_real_cjk || cjk_aligned_tab_boundary)
@@ -4870,6 +4882,11 @@ impl<'a> LineBreaker<'a> {
                                     next_relative = next_relative.min(avail_rel);
                                     s883_nowrap = true;
                                 } else if next_relative > avail_rel + 0.01 {
+                                    if self.compat_mode_explicit && self.compat_mode >= 15
+                                        && !crate::env_flag!("OXI_RTAB_ORIG_STOP_SLACK_DISABLE")
+                                    {
+                                        s883_orig_slack_pt = Some(next_relative - avail_rel);
+                                    }
                                     next_relative = avail_rel;
                                     s883_nowrap = true;
                                 }
@@ -5085,7 +5102,9 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                                 } else {
                                     None
                                 };
-                                right_tab_slack_tw = if s883_nowrap {
+                                right_tab_slack_tw = if let (true, Some(extra)) = (s883_nowrap, s883_orig_slack_pt) {
+                                    pt_to_tw(w + extra)
+                                } else if s883_nowrap {
                                     // S883: a clamped out-of-bounds right tab's content
                                     // never wraps the line (right-aligned content pulls
                                     // left from the boundary).
@@ -8025,6 +8044,41 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                     fragment.auto_space_shrink -= reduction;
                 }
                 line.natural_total_width = line.fragments.iter().map(|f| f.natural_width).sum();
+            }
+        }
+
+        // OXI_RTAB_CARRY (2026-11-29, default ON, opt-out _DISABLE): in compatibility mode 15
+        // a right tab whose segment wrapped WHOLE to the next line goes down with it and
+        // right-aligns it there at the same stop. `_pb_rtabsweep_gen.py` (Arial 12, stops
+        // 10206 / 9000, «(Matthew 22:37–40, NIV)» / «12» after a growing prefix): once the
+        // segment's first word cannot fit, Word draws it on the next line ending at the stop
+        // (419.5..552.9 / 359.2..492.7); Oxi left the tab at the end of the line and started
+        // the segment at the left margin (42.5..176.0). Latin documents (the S883 scope).
+        if self.compat_mode_explicit && self.compat_mode >= 15 && !self.doc_body_has_real_cjk
+            && !crate::env_flag!("OXI_RTAB_CARRY_DISABLE") && lines.len() > 1
+        {
+            for li in 0..lines.len() - 1 {
+                let carry = {
+                    let (a, b) = (&lines[li], &lines[li + 1]);
+                    a.break_type == LineBreakType::Normal
+                        && a.seg2_at.is_none() && b.seg2_at.is_none()
+                        && a.fragments.len() > 1
+                        && a.fragments.last().is_some_and(|f| f.tab_alignment == Some(TabStopAlignment::Right))
+                        && b.fragments.first().is_some_and(|f| f.tab_alignment.is_none() && !f.text.trim().is_empty())
+                };
+                if !carry {
+                    continue;
+                }
+                let mut tab = lines[li].fragments.pop().unwrap();
+                // the stop relative to line li's start, then to line li+1's (the first line
+                // starts first_line_indent further right)
+                let rel = lines[li].fragments.iter().map(|f| f.width).sum::<f32>() + tab.width;
+                let rel_next = rel + if li == 0 { first_line_indent } else { 0.0 };
+                tab.width = rel_next.max(0.0);
+                tab.natural_width = tab.width;
+                lines[li].natural_total_width = lines[li].fragments.iter().map(|f| f.natural_width).sum();
+                lines[li + 1].fragments.insert(0, tab);
+                lines[li + 1].natural_total_width = lines[li + 1].fragments.iter().map(|f| f.natural_width).sum();
             }
         }
 
