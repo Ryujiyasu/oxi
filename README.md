@@ -33,18 +33,18 @@
 
 <table>
 <tr>
-<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/docx-light.svg" width="36" alt=""><br><b>Word</b> <code>.docx</code><br><sub>Laid out as Word does · edit · PDF</sub></td>
-<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/xlsx-light.svg" width="36" alt=""><br><b>Excel</b> <code>.xlsx</code> <code>.xlsm</code><br><sub>Formulas recalculated · VBA in the browser</sub></td>
-<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/pptx-light.svg" width="36" alt=""><br><b>PowerPoint</b> <code>.pptx</code><br><sub>Drawn, edited and presented</sub></td>
+<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/docx-light.svg" width="36" alt=""><br><b>Word</b> <code>.docx</code><br><sub>Laid out as Word does · edit · PDF</sub><br><a href="https://ryujiyasu.gitlab.io/oxi/docs.html"><b>▶ Try the Word demo</b></a></td>
+<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/xlsx-light.svg" width="36" alt=""><br><b>Excel</b> <code>.xlsx</code> <code>.xlsm</code><br><sub>Formulas recalculated · VBA in the browser</sub><br><a href="https://ryujiyasu.gitlab.io/oxi/sheets.html"><b>▶ Try the Excel demo</b></a></td>
+<td width="33%" align="center" valign="top"><img src="editors/vscode/icons/pptx-light.svg" width="36" alt=""><br><b>PowerPoint</b> <code>.pptx</code><br><sub>Drawn, edited and presented</sub><br><a href="https://ryujiyasu.gitlab.io/oxi/slides.html"><b>▶ Try the PowerPoint demo</b></a></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/img/oxi-docs.gif" alt="A .docx opening in Oxidocs and scrolling"></td>
-<td valign="top"><img src="docs/img/oxi-cells.gif" alt="A workbook opening; a formula typed into a cell reproduces the sheet's total"></td>
-<td valign="top"><img src="docs/img/oxi-slides.gif" alt="A deck opening, moving slide to slide, a title edited in place"></td>
+<td valign="top"><a href="https://ryujiyasu.gitlab.io/oxi/docs.html"><img src="docs/img/oxi-docs.gif" alt="A .docx opening in Oxidocs and scrolling"></a></td>
+<td valign="top"><a href="https://ryujiyasu.gitlab.io/oxi/sheets.html"><img src="docs/img/oxi-cells.gif" alt="A workbook opening; a formula typed into a cell reproduces the sheet's total"></a></td>
+<td valign="top"><a href="https://ryujiyasu.gitlab.io/oxi/slides.html"><img src="docs/img/oxi-slides.gif" alt="A deck opening, moving slide to slide, a title edited in place"></a></td>
 </tr>
 </table>
 
-Recorded from the desktop build — the same files the installer ships, nothing staged.
+Recorded from the desktop build — the same files the installer ships, nothing staged. Click a recording to open that demo in your browser; files you drop in stay on your machine.
 
 ## Why Oxidocs
 
