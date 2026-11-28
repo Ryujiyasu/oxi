@@ -670,6 +670,23 @@ pub(crate) fn merge_run_style(child: &mut RunStyle, parent: &RunStyle) {
     } else if !child.strikethrough && parent.strikethrough {
         child.strikethrough = true;
     }
+    // OXI_CAPS_INHERIT (2026-11-29, default ON, opt-out _DISABLE): caps / smallCaps are
+    // inherited down the basedOn chain like strike (three-state: an explicit child value,
+    // val="0" included, wins). `_pb_capsinherit_gen.py` (Appendix basedOn Heading 1
+    // <w:caps/>, with / without linked character styles and a run rPr): Word draws
+    // «PURPOSE AND SCOPE» in all five arms, Oxi only for Heading 1 itself. blind-B
+    // en/technical__0061c884's appendix headings («A.0 PURPOSE AND SCOPE OF THE
+    // INVESTIGATION») were drawn in mixed case.
+    if !crate::env_flag!("OXI_CAPS_INHERIT_DISABLE") {
+        if !child.has_explicit_all_caps && (parent.all_caps || parent.has_explicit_all_caps) {
+            child.all_caps = parent.all_caps;
+            child.has_explicit_all_caps = true;
+        }
+        if !child.has_explicit_small_caps && (parent.small_caps || parent.has_explicit_small_caps) {
+            child.small_caps = parent.small_caps;
+            child.has_explicit_small_caps = true;
+        }
+    }
     // Round 29: vertical_align inheritance (footnote reference style "aa"
     // sets vertAlign=superscript via the character style chain)
     if child.vertical_align.is_none() && parent.vertical_align.is_some() {

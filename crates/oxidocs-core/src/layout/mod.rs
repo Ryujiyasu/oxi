@@ -19259,7 +19259,20 @@ cells={} pitch={:.2} text={:?}",
                             if s1322_win_natural > 0.0
                                 && !crate::env_flag!("OXI_S1322_DISABLE")
                             {
-                                if crate::env_flag!("OXI_CJK_FACE_NATURAL") {
+                                // OXI_ATL0_FACE_NATURAL (2026-11-29, default ON, opt-out _DISABLE):
+                                // a mixed `line=0 atLeast` line is its tallest face's OWN natural
+                                // line -- the 83/64 win box of a CJK face, the hhea line of a Latin
+                                // one -- not the win box of the face with the largest hhea line
+                                // inflated by 83/64 because a CJK face won the ascent fold.
+                                // `_pb_century_gen.py` (compat 15, ＭＳ 明朝 «あいう» + Century /
+                                // Times New Roman «Abg», 10.5 / 18pt, no grid and lines 400): Word's
+                                // pitch = the Mincho-only line (13.62 / 23.34) in all 8 mixed arms;
+                                // Oxi 16.36 / 28.05 with Century (21.63 x 83/64), 15.08 / 25.85 with
+                                // Times. blind-B ja/forms__005802a4's title «認定施設概要説明書1»
+                                // (Century «1») pushed the page down 4.7pt.
+                                if crate::env_flag!("OXI_CJK_FACE_NATURAL")
+                                    || !crate::env_flag!("OXI_ATL0_FACE_NATURAL_DISABLE")
+                                {
                                     face_natural_max
                                 } else {
                                     s1322_win_natural * (83.0 / 64.0)

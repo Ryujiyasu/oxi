@@ -2322,6 +2322,16 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
     } else {
         engine.with_show_revisions(oxidocs_core::ir::ShowRevisions::Final)
     };
+    // S980 in the CLI (2026-11-29, opt-out OXI_S980_DISABLE): comment balloons hidden, as
+    // the GDI and DWrite renderers already do and as Word's PDF export draws the page.
+    // The CLI kept show_comments on, so one comment took a 317.8pt balloon column off
+    // every body page: blind-B ja/policies__05aafd8b 5 -> 10 pages (text 190pt wide),
+    // en/technical__0061c884 14 -> 21.
+    let engine = if std::env::var_os("OXI_S980_DISABLE").is_some() {
+        engine
+    } else {
+        engine.with_show_comments(false)
+    };
     let layout_result = engine.layout(doc);
 
     // Font metrics for accurate baseline calculation

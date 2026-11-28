@@ -12312,6 +12312,44 @@ impl<'a> TableFitLayouter<'a> {
 
                 // Emit cell elements with absolute Y positions
                 let dy = cursor.visual_y + pad_t + v_offset;
+                // OXI_CELL_PARA_SHADING (2026-11-29, default ON, opt-out _DISABLE): a cell
+                // paragraph's own w:pPr/w:shd is painted like a body paragraph's (S705) --
+                // over its line boxes, across the text column plus 1.5pt each side, under
+                // the text and over the cell fill. The cell path never drew it:
+                // `_pb_cellpshd_gen.py` (one-cell table, fill F2F2F2 / none, paragraph
+                // 17365D with and without theme attributes): no rect in any arm, the body
+                // copy of the same paragraph drawn. blind-B en/reference__00476cb8's cover
+                // (a one-cell page table): the dark bars under the photo strip and behind
+                // the white «American Society of Exercise Physiologists» were missing; Word's
+                // bar 71.4..541.6 = this rect. OPEN: in `_pb_cellpshd_gen.py` Word starts at the
+                // drawn border's inner edge (none 72.0, 0.5pt 72.3, 3pt 73.6, threeD 75.0).
+                if !crate::env_flag!("OXI_CELL_PARA_SHADING_DISABLE") {
+                    let mut shd_elems: Vec<LayoutElement> = Vec::new();
+                    for (bi, block) in cell.blocks.iter().enumerate() {
+                        let Block::Paragraph(cp) = block else { continue };
+                        let Some(shd) = cp.style.shading.as_deref() else { continue };
+                        if shd.is_empty() || shd == "auto" {
+                            continue;
+                        }
+                        let Some(&top) = cell_block_tops.get(bi) else { continue };
+                        let bottom = cell_block_tops.get(bi + 1).copied().unwrap_or(content_h);
+                        let top = top + cp.style.space_before.unwrap_or(0.0).max(0.0);
+                        let bottom = bottom - cp.style.space_after.unwrap_or(0.0).max(0.0);
+                        let bleed = 1.5_f32;
+                        let x0 = cell_x + pad_l + cp.style.indent_left.unwrap_or(0.0) - bleed;
+                        let x1 = cell_x + cell_w - pad_r - cp.style.indent_right.unwrap_or(0.0) + bleed;
+                        if bottom > top && x1 > x0 {
+                            let color = if shd.starts_with('#') { shd.to_string() } else { format!("#{}", shd) };
+                            shd_elems.push(LayoutElement::new(
+                                x0, top, x1 - x0, bottom - top,
+                                LayoutContent::CellShading { color },
+                            ));
+                        }
+                    }
+                    if !shd_elems.is_empty() {
+                        cell_elements.splice(0..0, shd_elems);
+                    }
+                }
                 if dump_table {
                     let valign = cell.v_align.as_deref().unwrap_or("(top)");
                     eprintln!(
