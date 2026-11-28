@@ -1676,23 +1676,11 @@ function paintShapes(ink, sheet, band) {
     if (box.left < band.x0 || box.left >= band.x1) continue;
     if (box.top < band.y0 || box.top >= band.y1) continue;
     const shape = drawn.kind && drawn.kind.Shape;
-    if (!shape) {
-      // A picture's bytes are left out of the IR the page is handed, and a
-      // chart is drawn from a part of its own: both are shown as the room
-      // they take, rather than as nothing at all.
-      ink.save();
-      ink.strokeStyle = '#C9D1D9';
-      ink.setLineDash([4, 3]);
-      ink.strokeRect(box.left + .5, box.top + .5,
-        box.right - box.left, box.bottom - box.top);
-      ink.setLineDash([]);
-      ink.fillStyle = '#8C959F';
-      ink.font = '11px "Segoe UI", sans-serif';
-      ink.fillText(drawn.kind && drawn.kind.Chart ? 'chart'
-        : drawn.kind === 'Other' ? 'group' : 'picture', box.left + 6, box.top + 16);
-      ink.restore();
-      continue;
-    }
+    // A picture's bytes are left out of the IR the page is handed, and a
+    // chart is drawn from a part of its own. Excel shows no frame or label
+    // for either, so nothing is drawn in their place: a dashed box marked
+    // "picture" over an estimate's header is not on the sheet.
+    if (!shape) continue;
     const geometry = (shape.geometry || '').toLowerCase();
     const line = /^(line|straightconnector|bentconnector)/.test(geometry);
     const oval = /ellipse|oval|flowchartconnector/.test(geometry);
@@ -2019,6 +2007,31 @@ function paintCells(ink, sheet, band, view) {
     if (!measuredText.has(key)) measuredText.set(key, cellTextMetrics(style, text, font));
     return measuredText.get(key);
   };
+  // Plain text runs on over empty neighbours and stops at the first cell
+  // that holds anything or belongs to a merge, as in Excel: left-aligned text
+  // to the right, right-aligned to the left, centred both ways.
+  const rowsByIndex = new Map(sheet.rows.map(r => [r.index, r]));
+  const runOn = (row, col, placed, box) => {
+    const filled = new Set();
+    for (const other of rowsByIndex.get(row)?.cells || []) {
+      if (other.col !== col && shownText(other) !== '') filled.add(other.col);
+    }
+    const stops = c => filled.has(c) || !!geom.covered.get(`${row},${c}`);
+    let left = box.left, right = box.right;
+    if (placed !== 'right') {
+      for (let c = col + 1; c <= geom.lastCol && right < band.x1; c += 1) {
+        if (stops(c)) break;
+        right = boxOf(row, c).right;
+      }
+    }
+    if (placed === 'right' || placed === 'center' || placed === 'centre' || placed === 'centerContinuous') {
+      for (let c = col - 1; c >= 0 && left > band.x0; c -= 1) {
+        if (stops(c)) break;
+        left = boxOf(row, c).left;
+      }
+    }
+    return { left, right };
+  };
   for (const held of drawn) {
     const covered = geom.covered.get(`${held.row},${held.cell.col}`);
     if (covered && !covered.anchor) continue;
@@ -2063,9 +2076,9 @@ function paintCells(ink, sheet, band, view) {
     // A cell's text is clipped to what it may cover: a wrapped or merged one
     // keeps to itself, a plain one runs on over an empty neighbour.
     const runsOn = !style.wrap_text && !covered && !numeric;
+    const span = runsOn ? runOn(held.row, cell.col, placed, box) : box;
     ink.beginPath();
-    ink.rect(runsOn ? band.x0 : box.left, box.top,
-      runsOn ? band.x1 - band.x0 : box.right - box.left, box.bottom - box.top);
+    ink.rect(span.left, box.top, span.right - span.left, box.bottom - box.top);
     ink.clip();
     if (style.stacked_text) {
       let at = down + size;
