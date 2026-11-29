@@ -12788,7 +12788,22 @@ impl<'a> TableFitLayouter<'a> {
                             .unwrap_or((0.0, 0.0));
                         let h_rel = tb.position.as_ref().and_then(|p| p.h_relative.as_deref());
                         let v_rel = tb.position.as_ref().and_then(|p| p.v_relative.as_deref());
+                        // OXI_CELL_TXBX_CELL_ORIGIN (2026-11-29, default ON, opt-out _DISABLE): in
+                        // compatibility mode 15 a box anchored in a cell is placed from the CELL's
+                        // CONTENT left edge whatever relativeFrom says (margin / column / page) and whatever
+                        // layoutInCell says. `_pb_cellmargin_gen.py` (3 x 150pt fixed table, box in
+                        // col 1 / 2, posX 0 / 20pt, layoutInCell 0 / 1, compat 14 / 15, 48 arms):
+                        // compat 15 puts every arm at the cell's content left + posX (210.5..210.8:
+                        // the probe has no styles.xml, so its cells carry no margin and content left
+                        // = 210; 380.6 for col 2 + 20); compat 14 does the same with layoutInCell=1
+                        // and reads margin / page / column off the page with layoutInCell=0. blind-B
+                        // ja/correspondence__04a3e3e1 (compat 15): the «◆面接相談は…» box
+                        // (relativeFrom margin, -3.45pt) in the calendar's last-row merged cell sat
+                        // at the page margin, 170pt left of Word's.
+                        let cell_origin = self.compat_mode >= 15 && self.compat_mode_explicit
+                            && !crate::env_flag!("OXI_CELL_TXBX_CELL_ORIGIN_DISABLE");
                         let abs_x = match h_rel {
+                            _ if cell_origin => cell_content_left + px,
                             Some("page") => px,
                             Some("margin") => page.margin.left + px,
                             // column / character / default → cell content-left
