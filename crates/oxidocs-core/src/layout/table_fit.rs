@@ -6623,11 +6623,25 @@ impl<'a> TableFitLayouter<'a> {
                                                         .collect();
                                                     // collapse a 約物 immediately before an opening bracket
                                                     // to ~3.0pt (full 、「 inter-space vanish), natural − 3.0.
-                                                    let collapse: f32 = seq.iter().enumerate()
+                                                    // OXI_S586_PROP (2026-11-29, default ON, opt-out _DISABLE): S1207's
+                                                    // proportional face (、。 narrower than the em) has no aki
+                                                    // left to collapse -- its 、 is 0.6em, so the 7.5pt
+                                                    // collapse read off ＭＳ 明朝 cannot come out of it.
+                                                    // tests/fixtures/cell_pair_boundaries proportional_11
+                                                    // (BIZ UDPGothic 10.5pt, 91pt cell): Word wraps «辛»
+                                                    // after «甲乙、「丙丁戊己庚» at 4.55pt over; with
+                                                    // hmtx widths (OXI_PROP_PUNCT_EXACT) this collapse
+                                                    // packed it.
+                                                    let s586_prop = !crate::env_flag!("OXI_S586_PROP_DISABLE")
+                                                        && ['\u{3001}', '\u{3002}'].iter().all(|&mark| {
+                                                            let width = cm.char_width_em(mark);
+                                                            width > 0.0 && width < 0.99
+                                                        });
+                                                    let collapse: f32 = if s586_prop { 0.0 } else { seq.iter().enumerate()
                                             .filter(|(i, &c)| matches!(c, '、' | '。' | '，' | '．')
                                                 && seq.get(i + 1).map_or(false, |&n| kinsoku::is_yakumono_opening(n)))
                                             .map(|_| (font_size - 3.0).max(0.0))
-                                            .sum();
+                                            .sum() };
                                                     if s586_fit_mode {
                                                         // FULL-CLUSTER capacity: Word fits the orphan char by
                                                         // compressing the whole line's 約物 cluster (page-44:

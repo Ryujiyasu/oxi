@@ -2261,8 +2261,9 @@ impl FontMetricsRegistry {
             // 11pt «甲乙、「丙丁戊己庚辛» in a 91pt cell: exact 、「 let 辛 fit where
             // Word wraps -- tests/fixtures/cell_pair_boundaries).
             if !crate::env_flag!("OXI_PROP_CJK_EXACT_DISABLE")
-                && matches!(c, '\u{3041}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}'
+                && (matches!(c, '\u{3041}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}'
                     | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}')
+                    || prop_cjk_punct_exact(c))
                 && metrics.units_per_em != 256
                 && metrics.is_cjk_83_64_font()
                 && metrics.has_proportional_kana()
@@ -2505,8 +2506,9 @@ impl FontMetricsRegistry {
             // し 15.293 -- `_pb_advance_round_gen.py`).
             if !crate::env_flag!("OXI_PROP_CJK_EXACT_DISABLE")
                 && !crate::env_flag!("OXI_PROP_CJK_EXACT_GDI_DISABLE")
-                && matches!(c, '\u{3041}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}'
+                && (matches!(c, '\u{3041}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}'
                     | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}')
+                    || prop_cjk_punct_exact(c))
                 && ((metrics.units_per_em != 256
                     && metrics.is_cjk_83_64_font()
                     && metrics.has_proportional_kana())
@@ -2596,6 +2598,18 @@ impl FontMetricsRegistry {
         // Default: use the font's own heuristic
         metrics.char_width_pt(c, font_size)
     }
+}
+
+/// OXI_PROP_PUNCT_EXACT (2026-11-29, default ON, opt-out _DISABLE): the CJK punctuation and
+/// fullwidth forms of a PROPORTIONAL outline CJK face step by hmtx too, like its kana.
+/// `_pb_proppunct_gen.py` (Meiryo UI / BIZ UDPGothic, 10.5 / 14pt, compressPunctuation and
+/// doNotCompress, 23 marks each between ideographs): every Word advance is the hmtx value
+/// within the PDF's ±0.1 step (Meiryo UI 、 9.32 for 9.297; BIZ UDPGothic 「 5.28 for 5.25),
+/// where the 10tw rounding gave 9.50 / 5.50. blind-B ja/creative__20f1ad3e: Word fits 34
+/// characters on a 415.4pt line at the hmtx sum 415.10; five 、。 at +0.2 broke it one early.
+fn prop_cjk_punct_exact(c: char) -> bool {
+    matches!(c, '\u{3000}'..='\u{303F}' | '\u{FF01}'..='\u{FF60}' | '\u{30FB}')
+        && !crate::env_flag!("OXI_PROP_PUNCT_EXACT_DISABLE")
 }
 
 /// Check if a character is CJK or a symbol that GDI renders with an East Asian font.
