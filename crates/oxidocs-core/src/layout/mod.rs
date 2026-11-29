@@ -7007,9 +7007,20 @@ impl LayoutEngine {
         para_style: &ParagraphStyle,
         cjk_script: bool,
     ) -> Option<FontMetricsRef<'_>> {
+        // OXI_CJK_PROP_BOLD (2026-11-29, default ON, opt-out _DISABLE): a PROPORTIONAL East
+        // Asian face (its kana narrower than the em) sets a bold run with its bold member's
+        // advances; the regular advances only stand in for a monospaced face, whose bold has
+        // the same em grid. `_pb_mui_punct_gen.py` (Meiryo UI 14pt, compat 14 / 15,
+        // compressPunctuation / doNotCompress, unjustified): Word's bold こ / の / ダ = 10.18 /
+        // 12.87 / 11.27 (the bold hmtx 1485 / 1879 / ...), the regular's 9.70 / 11.53 / 10.18;
+        // Oxi drew the regular's in both. blind-B ja/creative__20f1ad3e's 14pt bold body text
+        // fitted one character more per line than Word.
+        let prop_bold = !crate::env_flag!("OXI_CJK_PROP_BOLD_DISABLE")
+            && self.resolve_bold(run_style, para_style);
         let metrics = |family: &str| {
             if self.registry.synthesizes_bold(family)
                 || crate::env_flag!("OXI_CJK_SYNTHETIC_BOLD")
+                || (prop_bold && self.registry.get(family).char_width_em('\u{3042}') < 0.95)
             {
                 self.registry.get_with_style(
                     family,
