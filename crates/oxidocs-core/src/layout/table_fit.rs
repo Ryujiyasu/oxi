@@ -2536,7 +2536,18 @@ impl<'a> TableFitLayouter<'a> {
                 // model row 1 trH 67.2 with 67.9 of room and tokyoshugyo's
                 // （参考） box went PASS -> FAIL when the split reached them).
                 && (!self.doc_body_has_real_cjk
-                    || (row.cells.len() > 1 && !crate::env_flag!("OXI_S1427_DISABLE"))
+                    || ((row.cells.len() > 1
+                        // OXI_S1427_SINGLE (2026-11-30, OPT-IN: golden 3a4f / model PASS->FAIL, boundary unprobed): a single-cell
+                        // row splits by the same rule. `_pb_rowmin3_gen.py` (ＭＳ 明朝 10.5, exact 18pt
+                        // lines, row 1 of 2 with trHeight 6511 atLeast and 40 lines, body filler k,
+                        // compat 11 / 15 x 1 / 2 cells): Word splits at k <= 19 (room 337 >= 325.5) and
+                        // moves the row whole at k >= 20 in all four combinations; Oxi matched the
+                        // 2-cell arms and moved every 1-cell arm (one page more). devP
+                        // ja/reports__2c1520f8: its 1-cell «〇…» row went whole to p2 (p1 16 lines,
+                        // Word 34). The minimum is checked with the closing rule (rowbox2_trh_bw), the
+                        // margin S754's single-cell specimens (3a4f row 1, trH 67.2, room 67.9) sat in.
+                        || crate::env_flag!("OXI_S1427_SINGLE"))
+                        && !crate::env_flag!("OXI_S1427_DISABLE"))
                     || crate::env_flag!("OXI_CJK_ROW_MINIMUM_SPLIT"))
                 && row.height_rule.as_deref() != Some("exact")
                 && row.height.map_or(false, |trh| {

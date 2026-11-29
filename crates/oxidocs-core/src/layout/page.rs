@@ -10192,7 +10192,13 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                             *v = img_y;
                         }
                     }
-                    let img_x = if !self.doc_body_has_real_cjk
+                    // OXI_BODY_IMAGE_ALIGNMENT_CJK (2026-11-30, default ON, opt-out _DISABLE): a
+                    // CJK body aligns its picture paragraphs too. devP ja/reports__3291010f p3/p4:
+                    // two 375pt photos in jc=center paragraphs sat at the margin (85.1) where Word
+                    // centres them (110.2 = 85.05 + (425.2 - 375) / 2); the same paragraph in a
+                    // CJK-free slice already centred.
+                    let img_x = if (!self.doc_body_has_real_cjk
+                            || !crate::env_flag!("OXI_BODY_IMAGE_ALIGNMENT_CJK_DISABLE"))
                         && !crate::env_flag!("OXI_BODY_IMAGE_ALIGNMENT_DISABLE") {
                         img.host_paragraph.as_deref().map_or(start_x, |host| {
                             let left = host.style.indent_left.unwrap_or(0.0)

@@ -10173,6 +10173,17 @@ cells={} pitch={:.2} text={:?}",
     fn textbox_unwrapped_text_width(&self, text_box: &TextBox) -> f32 {
         let mut widest = 0.0f32;
         for b in &text_box.blocks {
+            // OXI_WRAPNONE_IMAGE (2026-11-30, default ON, opt-out _DISABLE): an inline picture
+            // in the box is part of its unwrapped width. devP ja/technical__c5bb0090 p7: a
+            // wrap="none" right-aligned box (477pt) holding only a 461pt screenshot was measured
+            // as its insets alone (14.4) and drawn from the right margin, the picture 463pt
+            // right of Word's (off the page).
+            if let Block::Image(img) = b {
+                if !crate::env_flag!("OXI_WRAPNONE_IMAGE_DISABLE") {
+                    widest = widest.max(img.width);
+                }
+                continue;
+            }
             let Block::Paragraph(p) = b else { continue };
             let mut w = p.style.indent_left.unwrap_or(0.0).max(0.0)
                 + p.style.indent_first_line.unwrap_or(0.0).max(0.0);
