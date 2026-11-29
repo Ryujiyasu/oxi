@@ -6600,10 +6600,24 @@ fn parse_paragraph_properties(
                                                         && std::env::var("OXI_S877_DISABLE")
                                                             .is_err()
                                                     {
-                                                        if let Some(f) =
-                                                            super::styles::resolve_theme_font_pub(
-                                                                &v, theme,
-                                                            )
+                                                        // OXI_MARK_ASCII_EA_THEME (2026-11-29, default ON, opt-out
+                                                        // _DISABLE): an ascii / hAnsi slot that names the EAST ASIAN
+                                                        // theme font resolves like eastAsiaTheme -- an empty theme ea
+                                                        // face goes to the script face (S1397). devP ja/administrative
+                                                        // __0085209e: empty atLeast-0 paragraphs whose mark is
+                                                        // asciiTheme=minorEastAsia (theme ea "", Jpan 游明朝) took the
+                                                        // style's Times New Roman / ＭＳ 明朝 height (15.56, Word 20.04);
+                                                        // `_pb_atl0th_gen.py` + mark-only variants: literal 游明朝 in
+                                                        // all three slots gives Word's 40.07 pair, literal eastAsia
+                                                        // alone does not.
+                                                        let f = if v.contains("EastAsia")
+                                                            && !crate::env_flag!("OXI_MARK_ASCII_EA_THEME_DISABLE")
+                                                        {
+                                                            s1397_minor_ea(&v, theme, None)
+                                                        } else {
+                                                            super::styles::resolve_theme_font_pub(&v, theme)
+                                                        };
+                                                        if let Some(f) = f
                                                         {
                                                             ppr_rpr.font_family = Some(f);
                                                         }

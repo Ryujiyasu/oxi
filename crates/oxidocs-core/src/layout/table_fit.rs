@@ -12803,13 +12803,34 @@ impl<'a> TableFitLayouter<'a> {
                         let cell_origin = self.compat_mode >= 15 && self.compat_mode_explicit
                             && !crate::env_flag!("OXI_CELL_TXBX_CELL_ORIGIN_DISABLE");
                         let abs_x = match h_rel {
+                            // page / leftMargin / rightMargin / inside / outside: the cell's BORDER left
+                            // (`_pb_cellmargin3_gen.py`, tcMar 108: page / leftMargin 210.5 = the edge,
+                            // margin / column / character 215.7 = the content left).
+                            Some("page") | Some("leftMargin") | Some("rightMargin") | Some("insideMargin")
+                                | Some("outsideMargin") if cell_origin
+                                && !crate::env_flag!("OXI_CELL_TXBX_PAGE_EDGE_DISABLE") => cell_x + px,
                             _ if cell_origin => cell_content_left + px,
                             Some("page") => px,
                             Some("margin") => page.margin.left + px,
                             // column / character / default → cell content-left
                             _ => cell_content_left + px,
                         };
+                        // OXI_CELL_TXBX_CELL_ORIGIN_V (2026-11-29, default ON, opt-out _DISABLE): the
+                        // vertical twin -- in compatibility mode 15 relativeFrom page / margin /
+                        // paragraph all mean the anchor paragraph's top + posY. `_pb_cellv_gen.py`
+                        // (box in the 2nd row, posY 0 / 30pt, layoutInCell 0 / 1, compat 14 / 15):
+                        // every compat-15 arm at 208.2 / 238.2 = the cell paragraph's line; compat 14
+                        // the same with layoutInCell=1, page / margin off the page with 0. blind-B
+                        // ja/correspondence__04a3e3e1's «参加費：50円» box (page, 64.8pt) in the
+                        // calendar's 10th sat at the page top-left.
+                        let cell_origin_v = cell_origin && !crate::env_flag!("OXI_CELL_TXBX_CELL_ORIGIN_V_DISABLE");
                         let abs_y = match v_rel {
+                            // page / margin: the CELL's top (its first paragraph) -- `_pb_cellv2_gen.py`
+                            // with the box in the cell's 3rd paragraph: page / margin at the 1st
+                            // paragraph (208.2), paragraph / line at the 3rd (258.1).
+                            Some("page") | Some("margin") if cell_origin_v => {
+                                cell_block_tops.first().copied().unwrap_or(0.0) + dy + py
+                            }
                             Some("page") => py,
                             Some("margin") => page.margin.top + py,
                             // paragraph / line / default → anchor paragraph top
@@ -14150,7 +14171,22 @@ impl<'a> TableFitLayouter<'a> {
                     } else {
                         0.0
                     };
-                let s817_cont_pad = s817_cont_pad + fragment_top_width;
+                // OXI_CJK_SPLIT_TOP_RULE (2026-11-29, default ON, opt-out _DISABLE): the
+                // continuation of a row split mid-row starts below the top rule drawn at the
+                // page top in a table without separate outer edges too (the CJK / grid row
+                // model), as S1622 already does for a row-boundary restart. blind-A
+                // ja/technical__7cc63ebc p2 (compat 11, sz 4 rules, exact-14 lines): every
+                // later row matches Word to 0.1pt from its rule, but the split row's
+                // continuation put its text 0.57 high (rule -> first baseline 24.95 vs
+                // Word 25.56) and the whole page followed.
+                let s817_cont_pad = s817_cont_pad + if !separate_outer_edges
+                    && table.style.border
+                    && !crate::env_flag!("OXI_CJK_SPLIT_TOP_RULE_DISABLE")
+                {
+                    self.table_fragment_top_width(table, row)
+                } else {
+                    fragment_top_width
+                };
                 // S817 tail (companion): Word closes the continuation box like
                 // a normal row bottom — last line + space_after + tcMar_b
                 // (uklocal rt.pdf p37: row-2 close 252.74 = last line box
