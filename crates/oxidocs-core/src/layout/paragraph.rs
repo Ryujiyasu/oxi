@@ -7178,16 +7178,33 @@ impl<'a> ParagraphLayouter<'a> {
                 let s472_render = s472_render || legacy_even;
                 // charGrid: subtract grid extra from slack. Grid extra widens chars
                 // for positioning but is NOT distributable justify space.
+                // OXI_GRID_JUSTIFY_ADDITIVE (2026-11-29, default ON, opt-out _DISABLE): the
+                // extra a grid character carries is S1210's ADDITIVE charSpace/4096 (pitch -
+                // default size) whatever its own size -- the line break folds exactly that
+                // into its advance -- not pitch - fs. The two agree for a run at the grid's
+                // default size; for a smaller run pitch - fs counted the size difference as
+                // grid extra too. blind-B ja/educational__066d1d57 (linesAndChars 382 /
+                // charSpace 329, Normal 12pt, body 10.5pt, jc=both): 20 «○» at 10.58 on a
+                // 217.45pt column were charged 20 x 1.58 = 31.6 against a 5.8 slack and set
+                // natural; Word spreads them to the column edge (10.884 each).
+                let grid_additive = !crate::env_flag!("OXI_GRID_JUSTIFY_ADDITIVE_DISABLE");
                 let grid_extra_on_line = if let Some(pitch) = effective_char_pitch {
+                    let char_space = effective_cw_ratio
+                        .filter(|r| *r > 0.0)
+                        .map(|r| pitch - pitch / r);
                     line.fragments
                         .iter()
                         .map(|f| {
                             let fs = f.style.font_size.unwrap_or(para_font_size);
+                            let per = match char_space {
+                                Some(cs) if grid_additive && cs > 0.0 => cs.min(pitch - fs),
+                                _ => pitch - fs,
+                            };
                             f.text
                                 .chars()
                                 .filter(|&c| crate::font::is_fullwidth(c) && fs < pitch)
                                 .count() as f32
-                                * (pitch - fs)
+                                * per
                         })
                         .sum::<f32>()
                 } else {
