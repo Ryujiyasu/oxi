@@ -2660,7 +2660,17 @@ impl<'a> LineBreaker<'a> {
                 && !narrow_punctuation_natural
                 && (self.compat_mode < 15 || is_justified)
                 && !para_off_grid
-                && (!lines_and_chars || self.compat_mode >= 15)
+                // OXI_JLO_GRID_UNDECLARED (2026-11-29, default ON, opt-out _DISABLE): on a
+                // linesAndChars grid the pull-in is a compat-15 rule, and a document that
+                // declares no compatibilityMode is not compat 15 to Word (it lays it out as
+                // 14). blind-B ja/educational__066d1d57 (no compatSetting, linesAndChars
+                // 382/329, compressPunctuation, jc=both): «　本文は2段組…文字の体裁» + «は» is
+                // 107tw over; Word wraps «は» (as Oxi does with an explicit 14 or 15), the
+                // undeclared document took this branch without S1490's table and its
+                // half-cell rule pulled «は» in (the right-indent sweep `_pb_066sweep_gen.py`
+                // matches Word's flip once the setting is explicit).
+                && (!lines_and_chars || (self.compat_mode >= 15
+                    && (self.compat_mode_explicit || crate::env_flag!("OXI_JLO_GRID_UNDECLARED_DISABLE"))))
                 && self.compress_punctuation
                 && style.east_asia_lang.as_deref().map_or(false, |lang| {
                     let l = lang.to_ascii_lowercase();
@@ -2738,11 +2748,15 @@ impl<'a> LineBreaker<'a> {
             // linesAndChars compressPunctuation doc in the corpus is harassmanual
             // (compat=14 docs are type=lines, not linesAndChars), so this is a
             // single-doc-scoped change. Cap = full half-em (6.0). Opt-out OXI_S568_DISABLE.
+            // OXI_JLO_GRID_UNDECLARED: an undeclared document on a linesAndChars grid takes the
+            // legacy pull-in Word gives it (it lays such a document out as compat 14), not
+            // the compat-15 one.
             let s568_legacy_oikomi = !crate::env_flag!("OXI_S568_DISABLE")
                 && lines_and_chars
                 && s476_body
                 && self.compress_punctuation
-                && self.compat_mode < 15;
+                && (self.compat_mode < 15
+                    || (!self.compat_mode_explicit && !crate::env_flag!("OXI_JLO_GRID_UNDECLARED_DISABLE")));
             // S1234 (2026-08-26, default ON, opt-out OXI_S1234_DISABLE): the S568
             // legacy-oikomi cap is SIZE-REGIME-dependent. A para whose runs sit ON
             // the doc-default size keeps the S568 half-em cap (harassmanual's 、→6.0
