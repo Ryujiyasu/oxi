@@ -2126,7 +2126,25 @@ impl<'a> LineBreaker<'a> {
                         let cell_tw = pt_to_tw(font_size);
                         let need = 2 * (x - 1);
                         let over_first = over_tw - (x as i32 - 1) * cell_tw;
-                        if k < need {
+                        let n_plain = || -> usize {
+                            current_line.fragments.iter()
+                                .filter(|f| !f.style.ruby_field)
+                                .map(|f| f.text.chars().count()).sum()
+                        };
+                        // OXI_RUBY_GROUP_SMALL (2026-11-29, default ON, opt-out _DISABLE): a field
+                        // that overflows by LESS than a cell is paid like a single character --
+                        // the ordinary capacity table over all k marks. The PB_XRUBY arms all
+                        // overflowed by about X-1 cells; blind-B ja/correspondence__04a3e3e1's
+                        // speech bubble «になりました。» + «爽やか» (one field, 3 bases under
+                        // «さわ», HG丸ｺﾞｼｯｸM-PRO 10.5, compat 15, jc both) is 3.4pt over with one
+                        // 。 on the line: Word keeps the field with 。 squeezed, Oxi needed four
+                        // halved marks and wrapped it.
+                        if k > 0 && over_tw < cell_tw
+                            && !crate::env_flag!("OXI_RUBY_GROUP_SMALL_DISABLE")
+                            && over_tw <= LayoutEngine::modern_punctuation_capacity_tw(n_plain(), k, cell_tw, false, None)
+                        {
+                            true
+                        } else if k < need {
                             false
                         } else if k == need {
                             over_first <= 2
