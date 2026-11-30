@@ -2183,6 +2183,14 @@ impl FontMetricsRegistry {
         } else {
             c
         };
+        // OXI_DESIGN_WIDTH (2026-11-30, default ON, opt-out _DISABLE): every character advances by its
+        // font's own design width; no 10tw rounding, no COM-measured table. `_pb_cwmode_gen.py`
+        // (TNR / Arial / Century / Calibri / 游明朝 / ＭＳ Ｐ明朝, 10.5 / 11 / 12pt, compat 11 /
+        // 14 / 15, 234 arms, single-character lines in 300pt): the 153 arms where design and
+        // 10tw-rounded capacities differ all follow the design width, in every mode (ＭＳ Ｐゴシック too).
+        if !crate::env_flag!("OXI_DESIGN_WIDTH_DISABLE") && metrics.char_widths.contains_key(&c) {
+            return metrics.char_width_em(c) * font_size;
+        }
         // UPM=256 CJK monospace fonts: fullwidth/halfwidth use fontSize directly.
         // EXCEPTION: MS PGothic / MS PMincho are proportional (see char_width_pt_with_gdi_map).
         let is_pgothic_family = metrics.family == "MS PGothic"
@@ -2440,6 +2448,14 @@ impl FontMetricsRegistry {
         } else {
             c
         };
+        // OXI_DESIGN_WIDTH (2026-11-30, default ON, opt-out _DISABLE): every character advances by its
+        // font's own design width; no 10tw rounding, no COM-measured table. `_pb_cwmode_gen.py`
+        // (TNR / Arial / Century / Calibri / 游明朝 / ＭＳ Ｐ明朝, 10.5 / 11 / 12pt, compat 11 /
+        // 14 / 15, 234 arms, single-character lines in 300pt): the 153 arms where design and
+        // 10tw-rounded capacities differ all follow the design width, in every mode (ＭＳ Ｐゴシック too).
+        if !crate::env_flag!("OXI_DESIGN_WIDTH_DISABLE") && metrics.char_widths.contains_key(&c) {
+            return metrics.char_width_em(c) * font_size;
+        }
         // UPM=256 CJK monospace fonts: fullwidth/halfwidth use fontSize directly,
         // NOT GDI table (GDI returns ceil_even which is wrong for Word layout).
         // EXCEPTION: MS PGothic / MS PMincho are proportional CJK fonts —
