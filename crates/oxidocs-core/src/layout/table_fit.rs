@@ -2537,7 +2537,7 @@ impl<'a> TableFitLayouter<'a> {
                 // （参考） box went PASS -> FAIL when the split reached them).
                 && (!self.doc_body_has_real_cjk
                     || ((row.cells.len() > 1
-                        // OXI_S1427_SINGLE (2026-11-30, OPT-IN: golden 3a4f / model PASS->FAIL, boundary unprobed): a single-cell
+                        // OXI_S1427_SINGLE (2026-11-30, default ON with OXI_S1427_FOOT, opt-out _DISABLE): a single-cell
                         // row splits by the same rule. `_pb_rowmin3_gen.py` (ＭＳ 明朝 10.5, exact 18pt
                         // lines, row 1 of 2 with trHeight 6511 atLeast and 40 lines, body filler k,
                         // compat 11 / 15 x 1 / 2 cells): Word splits at k <= 19 (room 337 >= 325.5) and
@@ -2546,7 +2546,7 @@ impl<'a> TableFitLayouter<'a> {
                         // ja/reports__2c1520f8: its 1-cell «〇…» row went whole to p2 (p1 16 lines,
                         // Word 34). The minimum is checked with the closing rule (rowbox2_trh_bw), the
                         // margin S754's single-cell specimens (3a4f row 1, trH 67.2, room 67.9) sat in.
-                        || crate::env_flag!("OXI_S1427_SINGLE"))
+                        || !crate::env_flag!("OXI_S1427_SINGLE_DISABLE"))
                         && !crate::env_flag!("OXI_S1427_DISABLE"))
                     || crate::env_flag!("OXI_CJK_ROW_MINIMUM_SPLIT"))
                 && row.height_rule.as_deref() != Some("exact")
@@ -2558,6 +2558,7 @@ impl<'a> TableFitLayouter<'a> {
                         // honor the declared minimum, even with only one line.
                         page_bottom - cursor.cursor_y + 0.5
                             >= trh + self.rowbox2_trh_bw(table, row)
+
                     } else {
                         row_height > trh + table_grid_pitch.unwrap_or(14.0)
                             && page_bottom - cursor.cursor_y
@@ -2620,7 +2621,14 @@ impl<'a> TableFitLayouter<'a> {
                 // declared minimum. Splitting off a border cannot make a
                 // binding minimum shorter. Oversized minima still fill one
                 // available page before continuing.
-                let minimum_fragment = (minimum + s1191_foot).min(content_height);
+                // OXI_S1427_FOOT (2026-11-30, default ON, opt-out _DISABLE): the closing rule is
+                // the fragment's own bottom rule even where S1191 charges none. `_pb_rowedge_gen.py` /
+                // `_pb_rowedge2_gen.py` (row 1 trH 67.2 atLeast, room swept 0.25pt, rules sz 4 / 12 /
+                // 24, 1 and 2 cells): Word starts splitting exactly one rule width later than Oxi
+                // (0.5 / 1.5 / >0.25 nominal), identically for 1 and 2 cells.
+                let foot = if crate::env_flag!("OXI_S1427_FOOT_DISABLE") { s1191_foot }
+                    else { s1191_foot.max(self.table_fragment_bottom_width(table, Some(row))) };
+                let minimum_fragment = (minimum + foot).min(content_height);
                 cursor.cursor_y + minimum_fragment > page_bottom
             });
             // Word starts a row on a new page when the first paragraph of its
@@ -9409,6 +9417,42 @@ impl<'a> TableFitLayouter<'a> {
                                                     0.0
                                                 };
                                                 let target = obj_h.max(lh) + extra;
+                                                // OXI_GRID_OBJ_TEXT_BOX cell site (2026-11-30, default ON, opt-out
+                                                // _DISABLE): a cell line on the row grid (adjustLineHeightInTable)
+                                                // counts its cells like the body line -- the object raised /
+                                                // lowered by w:position against the text's design box, no extra
+                                                // leading. golden 3a4f / model p29: the boxed «１週間の法定労働時間
+                                                // (４０時間) ×» fraction (OLE 29.25, position -22) is 36 = 2 cells
+                                                // in Word, 29.25 in Oxi (the page ran 4.8pt short and a trH row
+                                                // below split instead of moving).
+                                                let target = match row_line_pitch.filter(|p| *p > 0.1 && para.style.snap_to_grid) {
+                                                    Some(pitch) if !crate::env_flag!("OXI_GRID_OBJ_TEXT_BOX_DISABLE")
+                                                        && math_h == 0.0
+                                                        && effective_line_rule != Some("exact")
+                                                        && line.iter().any(|t| !t.0.starts_with('\u{F8FE}') && !t.0.trim().is_empty()) => {
+                                                        let (mut ot, mut ob, mut tt, mut tb) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                                                        for t in line.iter() {
+                                                            let pos = t.16.position.unwrap_or(0.0);
+                                                            if let Some(i) = t.0.strip_prefix('\u{F8FE}').and_then(|s| s.parse::<usize>().ok()) {
+                                                                if let Some(im) = cell_inline_objects.get(i) {
+                                                                    ot = ot.max((im.height + pos).max(0.0));
+                                                                    ob = ob.max((-pos).max(0.0));
+                                                                }
+                                                            } else if !t.0.trim().is_empty() {
+                                                                let metrics = &*match t.8.as_deref() {
+                                                                    Some(ff) => self.registry.get(ff),
+                                                                    None => self.registry.default_metrics(),
+                                                                };
+                                                                let (fa, fd) = metrics.design_font_box_pt(t.1, true);
+                                                                tt = tt.max(fa + pos.max(0.0));
+                                                                tb = tb.max(fd + (-pos).max(0.0));
+                                                            }
+                                                        }
+                                                        let occ = ot.max(tt) + ob.max(tb);
+                                                        ((occ / pitch - 1e-3).ceil().max(1.0) * pitch).max(lh)
+                                                    }
+                                                    _ => target,
+                                                };
                                                 if crate::env_flag!("OXI_DBG_CELLOLE") {
                                                     eprintln!("[CELL-OLE] phase=height obj_h={:.2} extra={:.2} text_lh={:.2} chosen={:.2}",
                                             obj_h, extra, lh, target);

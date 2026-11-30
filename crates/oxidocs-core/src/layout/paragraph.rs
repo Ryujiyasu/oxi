@@ -2608,6 +2608,45 @@ impl<'a> ParagraphLayouter<'a> {
                                     ((occupied / pitch).ceil() * pitch).max(target));
                             }
                             ((h / pitch - 1e-3).ceil().max(1.0) * pitch).max(target - extra)
+                        } else if !crate::env_flag!("OXI_GRID_OBJ_TEXT_BOX_DISABLE")
+                            && !s1596_math
+                            && grid_pitch.map_or(false, |p| p > 0.1)
+                            && line.fragments.iter().any(|f| f.style.inline_object_image.is_none()
+                                && !f.style.inline_group_object && f.style.hr_rule.is_none()
+                                && f.text != "\u{FFFC}" && !f.text.trim().is_empty())
+                        {
+                            // OXI_GRID_OBJ_TEXT_BOX (2026-11-30, default ON, opt-out _DISABLE): a typed-grid
+                            // line holding an inline picture and text takes
+                            //   n = ceil((max(object top, text top) + max(object bottom, text bottom)) / pitch)
+                            // cells, the text measured as its face's design box (an 83/64 face padded 15% each
+                            // side) and the object raised / lowered by w:position; the auto rule's extra
+                            // leading does not count, and atLeast counts the same way. `_pb_imggrid_gen.py`
+                            // (lines 18pt, ＭＳ 明朝 10.5 + picture h 12..40, position 0 / -22 / +10, atLeast
+                            // 350 and auto, DrawingML and VML, 84 arms): every arm fits. Oxi counted
+                            // h + win descent (+ leading): atLeast arms one cell short at h 16 / 34, lowered
+                            // small pictures one short, lowered tall ones one over. golden 3a4f / model's
+                            // manual fraction (OLE 29.25, position -22) is 2 cells in Word, 31.2 in Oxi.
+                            let pitch = grid_pitch.unwrap_or(18.0);
+                            let (text_t, text_b) = line.fragments.iter()
+                                .filter(|f| f.style.inline_object_image.is_none() && !f.style.inline_group_object
+                                    && f.style.hr_rule.is_none() && f.text != "\u{FFFC}" && !f.text.trim().is_empty())
+                                .map(|f| {
+                                    let fs = f.style.font_size.unwrap_or(para_font_size);
+                                    let (a, d) = self.metrics_for_text(&f.text, &f.style, &para.style).design_font_box_pt(fs, true);
+                                    let pos = f.style.position.unwrap_or(0.0);
+                                    (a + pos.max(0.0), d + (-pos).max(0.0))
+                                })
+                                .fold((0.0f32, 0.0f32), |(a, d), (x, y)| (a.max(x), d.max(y)));
+                            let obj_b = line.fragments.iter()
+                                .filter(|f| f.style.inline_object_image.is_some() || f.style.inline_group_object)
+                                .map(|f| (-f.style.position.unwrap_or(0.0)).max(0.0))
+                                .fold(0.0f32, f32::max);
+                            let occ = object_ascent.max(text_t) + obj_b.max(text_b) + effect_bottom;
+                            if crate::env_flag!("OXI_DBG_GRIDOBJ") {
+                                eprintln!("[GRIDOBJ-TB] obj_t={:.2} obj_b={:.2} text=({:.2},{:.2}) occ={:.2} old={:.2}",
+                                    object_ascent, obj_b, text_t, text_b, occ, ((occupied / pitch).ceil() * pitch).max(target));
+                            }
+                            (occ / pitch - 1e-3).ceil().max(1.0) * pitch
                         } else {
                         grid_pitch.filter(|p| *p > 0.1)
                             .map_or(target, |pitch| ((occupied / pitch).ceil() * pitch).max(target))

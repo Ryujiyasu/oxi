@@ -26082,6 +26082,36 @@ cells={} pitch={:.2} text={:?}",
                         obj_h + descent + extra
                     };
                     let _ = descent;
+                    // OXI_GRID_OBJ_TEXT_BOX estimate mirror (2026-11-30): a single-line cell
+                    // paragraph on the row grid takes the cells the emit side counts, not
+                    // obj + the auto leading (`_pb_imggrid_gen.py` CELL=1: h 12 under auto 1.158
+                    // is one cell = the text line 20.85 in Word, the estimate said 23.70).
+                    let obj_composed = match grid_pitch.filter(|p| *p > 0.1 && para.style.snap_to_grid) {
+                        Some(pitch) if !crate::env_flag!("OXI_GRID_OBJ_TEXT_BOX_DISABLE")
+                            && line_count == 1
+                            && eff_lr != Some("exact")
+                            && !para.runs.iter().any(|r| r.style.inline_math.is_some())
+                            && para.runs.iter().any(|r| r.style.inline_object_image.is_none()
+                                && !r.text.trim().is_empty() && r.text != "\u{FFFC}") => {
+                            let (mut ot, mut ob, mut tt, mut tb) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                            for r in para.runs.iter() {
+                                let pos = r.style.position.unwrap_or(0.0);
+                                if r.style.inline_object_image.is_some() {
+                                    if let Some((_, h)) = r.style.inline_object_extent {
+                                        ot = ot.max((h + pos).max(0.0));
+                                        ob = ob.max((-pos).max(0.0));
+                                    }
+                                } else if !r.text.trim().is_empty() && r.text != "\u{FFFC}" {
+                                    let fs = self.resolve_font_size(&r.style, &para.style);
+                                    let (fa, fd) = self.metrics_for_text(&r.text, &r.style, &para.style).design_font_box_pt(fs, true);
+                                    tt = tt.max(fa + pos.max(0.0));
+                                    tb = tb.max(fd + (-pos).max(0.0));
+                                }
+                            }
+                            ((ot.max(tt) + ob.max(tb)) / pitch - 1e-3).ceil().max(1.0) * pitch
+                        }
+                        _ => obj_composed,
+                    };
                     if crate::env_flag!("OXI_DBG_CELLOLE") {
                         eprintln!("[CELL-OLE] phase=estimate enabled=1 use_render_lh={} obj_h={} desc={:.2} extra={:.2} composed={:.2} prev_max_lh={:.2} lines={}",
                             use_render_lh, obj_h, descent, extra, obj_composed, max_line_height, line_count);
