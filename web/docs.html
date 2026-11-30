@@ -1316,6 +1316,7 @@ async function renderDocument(docxBytes) {
     window.__oxiLayoutMs = layoutMs;
     window.__oxiTotalMs = totalMs;
     window.__oxiPageCount = result.pages.length;
+    replayHeldKeys();
   } catch (e) {
     if (fontEpoch !== fontRenderEpoch) return;
     if (e.fontAccessError) showFontAccess(loadingEl, fontLoader, e.fontLayout || layoutResult, () => renderDocument(currentDocx), e);
@@ -1445,7 +1446,7 @@ function onCanvasClick(e, pageIndex) {
     const range = e.detail === 2 ? wordRange(hit) : paragraphRange(hit);
     if (range) { setSelection(range[0], range[1], e.detail >= 3); return; }
   }
-  if (e.shiftKey && (selAnchor || cursorPos) && (selAnchor || cursorPos).pageIndex === pageIndex) {
+  if (e.shiftKey && (selAnchor || cursorPos)) {
     e.preventDefault();
     setSelection(selAnchor || { ...cursorPos }, hit);
     dragSelecting = true;
@@ -1470,7 +1471,7 @@ function onCanvasClick(e, pageIndex) {
 
 function onCanvasDrag(e, pageIndex) {
   if (!dragSelecting || !(e.buttons & 1) || !layoutResult) return;
-  if (!selAnchor || selAnchor.pageIndex !== pageIndex) return; // v1: selection within one page
+  if (!selAnchor) return;
   const hit = hitTestText(e, pageIndex);
   if (!hit) return;
   selFocus = hit;
@@ -1606,69 +1607,88 @@ function getCursorXY(pos = cursorPos) {
 let selAnchor = null;   // { pageIndex, elemIndex, charOffset }
 let selFocus = null;
 let dragSelecting = false;
-let selOverlay = null;
+let selOverlay = [];
 
-function removeSelOverlay() { if (selOverlay) { selOverlay.remove(); selOverlay = null; } }
+function removeSelOverlay() { selOverlay.forEach(o => o.remove()); selOverlay = []; }
 function clearSelection() { selAnchor = null; selFocus = null; dragSelecting = false; selWholeParagraph = false; removeSelOverlay(); }
 
-// Ordered selection range, or null when empty/invalid
+// Ordered selection range, or null when empty/invalid. It may run over
+// several pages: `a` is on page `page`, `b` on page `b.pageIndex`.
+function before(x, y) {
+  return x.pageIndex !== y.pageIndex ? x.pageIndex < y.pageIndex
+    : x.elemIndex !== y.elemIndex ? x.elemIndex < y.elemIndex : x.charOffset < y.charOffset;
+}
 function selectionRange() {
   if (!selAnchor || !selFocus || !layoutResult) return null;
-  if (selAnchor.pageIndex !== selFocus.pageIndex) return null;
   let a = selAnchor, b = selFocus;
-  if (a.elemIndex > b.elemIndex || (a.elemIndex === b.elemIndex && a.charOffset > b.charOffset)) [a, b] = [b, a];
-  if (a.elemIndex === b.elemIndex && a.charOffset === b.charOffset) return null;
+  if (before(b, a)) [a, b] = [b, a];
+  if (!before(a, b)) return null;
   return { page: a.pageIndex, a, b };
+}
+
+// Each text element the selection covers, page by page, with the part of
+// its text inside the selection: {page, index, el, s, e}.
+function selectionPieces(rng = selectionRange()) {
+  const out = [];
+  if (!rng) return out;
+  for (let pi = rng.a.pageIndex; pi <= rng.b.pageIndex; pi++) {
+    const els = layoutResult.pages[pi]?.elements || [];
+    const first = pi === rng.a.pageIndex ? rng.a.elemIndex : 0;
+    const last = pi === rng.b.pageIndex ? rng.b.elemIndex : els.length - 1;
+    for (let i = first; i <= last; i++) {
+      const el = els[i];
+      if (!el || el.kind !== 'text' || typeof el.text !== 'string') continue;
+      const s = pi === rng.a.pageIndex && i === rng.a.elemIndex ? rng.a.charOffset : 0;
+      const e = pi === rng.b.pageIndex && i === rng.b.elemIndex ? rng.b.charOffset : el.text.length;
+      out.push({ page: pi, index: i, el, s, e });
+    }
+  }
+  return out;
 }
 
 function drawSelectionOverlay() {
   removeSelOverlay();
-  const rng = selectionRange();
-  if (!rng) return;
-  const pageCanvas = $(`page-${rng.page}`);
-  if (!pageCanvas) return;
-
-  const overlay = document.createElement('canvas');
-  overlay.className = 'sel-overlay';
-  overlay.width = pageCanvas.width;
-  overlay.height = pageCanvas.height;
-  overlay.style.cssText = `position:absolute;left:${pageCanvas.offsetLeft}px;top:${pageCanvas.offsetTop}px;width:${pageCanvas.style.width};height:${pageCanvas.style.height};pointer-events:none;`;
-  const ctx = overlay.getContext('2d');
-  ctx.scale(currentScale, currentScale);
-  ctx.fillStyle = 'rgba(24,90,189,0.22)';
-  const els = layoutResult.pages[rng.page].elements;
+  const pieces = selectionPieces();
+  if (!pieces.length) return;
   const meas = document.createElement('canvas').getContext('2d');
-  for (let i = rng.a.elemIndex; i <= rng.b.elemIndex; i++) {
-    const el = els[i];
-    if (el.kind !== 'text' || !el.text) continue;
-    const fs = el.font_size || 11;
-    meas.font = `${el.italic ? 'italic ' : ''}${el.bold ? 'bold ' : ''}${fs}px ${el.font_family || 'Calibri, sans-serif'}`;
-    const s = (i === rng.a.elemIndex) ? rng.a.charOffset : 0;
-    const en = (i === rng.b.elemIndex) ? rng.b.charOffset : el.text.length;
-    if (en <= s) continue;
-    const x0 = el.x + meas.measureText(el.text.substring(0, s)).width;
-    const x1 = el.x + meas.measureText(el.text.substring(0, en)).width;
-    ctx.fillRect(x0, el.y, x1 - x0, el.height || fs);
+  const byPage = new Map();
+  for (const piece of pieces) {
+    if (!byPage.has(piece.page)) byPage.set(piece.page, []);
+    byPage.get(piece.page).push(piece);
   }
-  pageCanvas.parentElement.style.position = 'relative';
-  pageCanvas.insertAdjacentElement('afterend', overlay);
-  selOverlay = overlay;
+  for (const [page, list] of byPage) {
+    const pageCanvas = $(`page-${page}`);
+    if (!pageCanvas) continue;
+    const overlay = document.createElement('canvas');
+    overlay.className = 'sel-overlay';
+    overlay.width = pageCanvas.width;
+    overlay.height = pageCanvas.height;
+    overlay.style.cssText = `position:absolute;left:${pageCanvas.offsetLeft}px;top:${pageCanvas.offsetTop}px;width:${pageCanvas.style.width};height:${pageCanvas.style.height};pointer-events:none;`;
+    const ctx = overlay.getContext('2d');
+    ctx.scale(currentScale, currentScale);
+    ctx.fillStyle = 'rgba(24,90,189,0.22)';
+    for (const { el, s, e } of list) {
+      if (!el.text || e <= s) continue;
+      const fs = el.font_size || 11;
+      meas.font = `${el.italic ? 'italic ' : ''}${el.bold ? 'bold ' : ''}${fs}px ${el.font_family || 'Calibri, sans-serif'}`;
+      const x0 = el.x + meas.measureText(el.text.substring(0, s)).width;
+      const x1 = el.x + meas.measureText(el.text.substring(0, e)).width;
+      ctx.fillRect(x0, el.y, x1 - x0, el.height || fs);
+    }
+    pageCanvas.parentElement.style.position = 'relative';
+    pageCanvas.insertAdjacentElement('afterend', overlay);
+    selOverlay.push(overlay);
+  }
 }
 
 function selectedText() {
-  const rng = selectionRange();
-  if (!rng) return '';
-  const els = layoutResult.pages[rng.page].elements;
   let out = '', lastPara = null;
-  for (let i = rng.a.elemIndex; i <= rng.b.elemIndex; i++) {
-    const el = els[i];
-    if (el.kind !== 'text' || !el.text) continue;
-    const s = (i === rng.a.elemIndex) ? rng.a.charOffset : 0;
-    const en = (i === rng.b.elemIndex) ? rng.b.charOffset : el.text.length;
-    if (en <= s) continue;
-    if (lastPara != null && el.paragraph_index !== lastPara) out += '\n';
-    out += el.text.substring(s, en);
-    lastPara = el.paragraph_index;
+  for (const { el, s, e } of selectionPieces()) {
+    if (!el.text || e <= s || el.paragraph_index == null) continue;
+    const para = `${el.source_container_index || 0}/${el.paragraph_index}/${JSON.stringify(elCells(el))}`;
+    if (lastPara != null && para !== lastPara) out += '\n';
+    out += el.text.substring(s, e);
+    lastPara = para;
   }
   return out;
 }
@@ -1678,6 +1698,7 @@ function deleteSelection() {
   if (modelDoc) return selectionRange() ? modelDelete(-1) : false;
   const rng = selectionRange();
   if (!rng || !currentDocx) return false;
+  if (rng.a.pageIndex !== rng.b.pageIndex) { $('statusText').textContent = t('crossParaUnsupported'); return false; }
   const els = layoutResult.pages[rng.page].elements;
   const aEl = els[rng.a.elemIndex], bEl = els[rng.b.elemIndex];
   if (aEl.paragraph_index == null || aEl.paragraph_index !== bEl.paragraph_index) {
@@ -1923,6 +1944,7 @@ function scheduleRender() {
     $('pgInfo').textContent = `${result.pages.length} ${t('pages')}`;
     $('statusText').textContent = `Layout ${layoutMs}ms`;
     window.__oxiLayout = result;
+    window.__oxiPageCount = result.pages.length;
     document.dispatchEvent(new CustomEvent('oxi:layout', { detail: result }));
     window.__oxiRenderDone = true;
 
@@ -1935,6 +1957,7 @@ function scheduleRender() {
       restoreCursor(paraIndex, runIndex, charOff);
       pendingCursorRestore = null;
     }
+    replayHeldKeys();
   }, 0);
 }
 
@@ -2053,11 +2076,47 @@ function restoreCursor(paraIndex, runIndex, globalCharOff) {
   cursorPos = null;
 }
 
+// Keys pressed while the pages are being laid out again after an edit (the
+// caret is then only a model position) wait for the new pages and are
+// replayed in order, so Home, arrows or Tab typed straight after a word are
+// not lost or applied out of turn.
+const heldKeys = [];
+const relayoutPending = () => !!renderTimer || window.__oxiRenderDone === false;
+function replayHeldKeys() {
+  for (const k of heldKeys.splice(0)) {
+    hiddenInput.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true, cancelable: true }));
+  }
+}
+
 hiddenInput.addEventListener('keydown', e => {
   if (!(cursorPos || modelCursorOnly) || !currentDocx) return;
+  const modifierOnly = ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key);
+  // Held keys whose layout has come in (a full render, or one that failed)
+  // go first.
+  if (heldKeys.length && !relayoutPending() && e.isTrusted) replayHeldKeys();
+  if (!modifierOnly && !e.isComposing && (heldKeys.length || (!cursorPos && modelCursorOnly && relayoutPending()))) {
+    e.preventDefault();
+    heldKeys.push({ key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey });
+    return;
+  }
   // Up and down keep the column the caret started from, as in Word, so a
   // short line on the way does not pull the caret left for good.
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Shift') caretGoalX = null;
+  // macOS: ⌘+Left/Right go to the line's ends and ⌘+Up/Down to the
+  // document's; ⌥+Left/Right go a word (where Windows uses Ctrl).
+  const mac = /^Mac|iPhone|iPad/.test(navigator.platform || '');
+  if (mac && e.metaKey && !e.ctrlKey && e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    const to = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+      ? lineEdge(cursorPos, e.key === 'ArrowLeft' ? -1 : 1) : documentEdge(e.key === 'ArrowUp' ? -1 : 1);
+    moveTo(to, e.shiftKey);
+    return;
+  }
+  if (mac && e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    moveTo(wordStep(cursorPos, e.key === 'ArrowLeft' ? -1 : 1), e.shiftKey);
+    return;
+  }
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
     if (!e.altKey && (k === 'b' || k === 'i' || k === 'u')) {
@@ -2075,7 +2134,34 @@ hiddenInput.addEventListener('keydown', e => {
     } else if (!e.altKey && k === 'x') {
       e.preventDefault();
       doCut();
+    } else if (!e.altKey && !e.shiftKey && k === 'a') {
+      e.preventDefault();
+      selectAll();
+    } else if (!e.altKey && !e.shiftKey && (k === 'e' || k === 'l' || k === 'r' || k === 'j')) {
+      // Word's alignment keys: centre, left, right, justify.
+      e.preventDefault();
+      applyParaFormat({ alignment: { e: 'center', l: 'left', r: 'right', j: 'both' }[k] });
+    } else if (k === 'enter') {
+      e.preventDefault();
+      insertBreak('page');
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      moveTo(wordStep(cursorPos, e.key === 'ArrowLeft' ? -1 : 1), e.shiftKey);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      moveTo(e.key === 'Home' ? documentEdge(-1) : documentEdge(1), e.shiftKey);
     }
+    return;
+  }
+
+  if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    moveTo(lineEdge(cursorPos, e.key === 'Home' ? -1 : 1), e.shiftKey);
+    return;
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    tabKey(e.shiftKey);
     return;
   }
 
@@ -2112,7 +2198,7 @@ hiddenInput.addEventListener('keydown', e => {
     if (e.shiftKey) {
       // Shift+up/down grows or shrinks the selection a line at a time.
       const anchor = selAnchor && selFocus ? selAnchor : { ...cursorPos };
-      const to = lineStep(cursorPos, dir, true);
+      const to = lineStep(cursorPos, dir, false);
       if (to) setSelection(anchor, to);
       return;
     }
@@ -2130,7 +2216,8 @@ hiddenInput.addEventListener('keydown', e => {
     syncRibbonFromCursor();
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    splitParagraphAtCursor();
+    // Shift+Enter breaks the line and stays in the paragraph, as in Word.
+    if (e.shiftKey) insertBreak('line'); else splitParagraphAtCursor();
   } else if (e.key.length === 1 && !e.altKey) {
     e.preventDefault();
     insertText(e.key);
@@ -2197,8 +2284,10 @@ async function doCopy() {
 async function doCut() {
   const rng = selectionRange();
   if (!rng) { $('statusText').textContent = t('noSelection'); return; }
+  // The model deletes across paragraphs and pages; the old run path cannot.
   const els = layoutResult.pages[rng.page].elements;
-  if (els[rng.a.elemIndex].paragraph_index !== els[rng.b.elemIndex].paragraph_index) {
+  if (!modelDoc && (rng.a.pageIndex !== rng.b.pageIndex
+      || els[rng.a.elemIndex].paragraph_index !== els[rng.b.elemIndex].paragraph_index)) {
     $('statusText').textContent = t('crossParaUnsupported');
     return;
   }
@@ -2216,7 +2305,7 @@ function lineBox(el) {
 }
 // The caret position one line above (dir -1) or below (dir 1) `from`, at
 // the column the caret is keeping, or null when there is no such line.
-// A selection is held to one page, so `samePage` stops at the page's edge;
+// With `samePage` the step stops at the page's edge;
 // a plain move goes on to the next or previous page.
 function lineStep(from, dir, samePage) {
   if (!layoutResult) return null;
@@ -2387,9 +2476,8 @@ function cursorModelPos() {
 function selectionModelRange() {
   const rng = selectionRange();
   if (!rng) return null;
-  const els = layoutResult.pages[rng.page].elements;
-  const from = modelPosAt(els[rng.a.elemIndex], rng.a.charOffset);
-  const to = modelPosAt(els[rng.b.elemIndex], rng.b.charOffset);
+  const from = modelPosAt(layoutResult.pages[rng.a.pageIndex].elements[rng.a.elemIndex], rng.a.charOffset);
+  const to = modelPosAt(layoutResult.pages[rng.b.pageIndex].elements[rng.b.elemIndex], rng.b.charOffset);
   return from && to ? { from, to } : null;
 }
 
@@ -3257,6 +3345,225 @@ $('cmClose').addEventListener('click', () => { $('cmPanel').hidden = true; });
 document.addEventListener('oxi:document-edited', () => setTimeout(renderComments, 0));
 document.addEventListener('oxi:layout', () => renderComments());
 
+// ---- Moving by line edge, word and document; select all ----
+// The caret's line on its page: the caret stops sharing its line box (story
+// or table cell) whose vertical middles lie within the caret element's line.
+function lineMates(pos) {
+  const els = layoutResult?.pages[pos.pageIndex]?.elements;
+  const el = els?.[pos.elemIndex];
+  if (!el) return [];
+  const h = e => e.height || e.font_size || 11;
+  const box = lineBox(el), top = el.y, bottom = el.y + h(el);
+  const out = [];
+  els.forEach((e, i) => {
+    if (!caretStop(e) || lineBox(e) !== box) return;
+    const mid = e.y + h(e) / 2;
+    if (mid >= top && mid <= bottom) out.push(i);
+  });
+  return out;
+}
+
+/** The start (dir -1) or end (1) of the caret's line: Home and End. */
+function lineEdge(pos, dir) {
+  if (!pos) return null;
+  const els = layoutResult.pages[pos.pageIndex].elements;
+  const mates = lineMates(pos);
+  if (!mates.length) return pos;
+  const pick = mates.reduce((best, i) => {
+    if (best == null) return i;
+    const a = els[i], b = els[best];
+    return dir < 0 ? (a.x < b.x ? i : best) : (a.x + (a.width || 0) > b.x + (b.width || 0) ? i : best);
+  }, null);
+  return { pageIndex: pos.pageIndex, elemIndex: pick, charOffset: dir < 0 ? 0 : (els[pick].text || '').length };
+}
+
+/** The document's first (dir -1) or last (1) caret position: Ctrl+Home, Ctrl+End. */
+function documentEdge(dir) {
+  const pages = layoutResult?.pages || [];
+  const order = dir < 0 ? pages.map((_, i) => i) : pages.map((_, i) => i).reverse();
+  for (const pi of order) {
+    const els = pages[pi].elements;
+    const idx = els.map((e, i) => caretStop(e) ? i : -1).filter(i => i >= 0);
+    if (!idx.length) continue;
+    const i = dir < 0 ? idx[0] : idx[idx.length - 1];
+    return { pageIndex: pi, elemIndex: i, charOffset: dir < 0 ? 0 : (els[i].text || '').length };
+  }
+  return null;
+}
+
+/** The caret one word left (dir -1) or right (1): Ctrl+Left, Ctrl+Right.
+    A word is what the browser's word segmenter calls one; spaces after a
+    word go with it, as Word's do. */
+function wordStep(pos, dir) {
+  if (!pos) return null;
+  const idx = paragraphElements(pos, false);
+  const els = layoutResult.pages[pos.pageIndex].elements;
+  let text = '', at = -1;
+  const starts = [];
+  for (const i of idx) {
+    if (i === pos.elemIndex) at = text.length + pos.charOffset;
+    starts.push(text.length);
+    text += els[i].text || '';
+  }
+  if (at < 0) return pos;
+  // At a paragraph's edge the step goes over into the next paragraph.
+  if ((dir < 0 && at === 0) || (dir > 0 && at >= text.length)) {
+    const save = { ...cursorPos };
+    cursorPos = { ...pos };
+    moveCursor(dir);
+    const out = cursorPos ? { ...cursorPos } : pos;
+    cursorPos = save;
+    return out;
+  }
+  const bounds = [0];
+  if (wordSegmenter) {
+    for (const seg of wordSegmenter.segment(text)) {
+      if (seg.isWordLike || !/^\s+$/.test(seg.segment)) bounds.push(seg.index);
+    }
+  }
+  bounds.push(text.length);
+  const uniq = [...new Set(bounds)].sort((a, b) => a - b);
+  const target = dir < 0 ? uniq.filter(b => b < at).pop() ?? 0 : uniq.find(b => b > at) ?? text.length;
+  // Back to the element holding that offset.
+  for (let k = idx.length - 1; k >= 0; k--) {
+    if (target >= starts[k] || k === 0) {
+      return { pageIndex: pos.pageIndex, elemIndex: idx[k], charOffset: target - starts[k] };
+    }
+  }
+  return pos;
+}
+
+/** Put the caret at `to`, or with `extend` grow the selection to it. */
+function moveTo(to, extend) {
+  if (!to) return;
+  if (extend) {
+    const anchor = selAnchor && selFocus ? selAnchor : { ...cursorPos };
+    cursorPos = { ...to };
+    setSelection(anchor, to);
+    return;
+  }
+  clearSelection();
+  cursorPos = { ...to };
+  modelCursorOnly = null;
+  drawCursor();
+  startCursorBlink();
+  syncRibbonFromCursor();
+}
+
+/** Ctrl+A: the whole document, every page. */
+function selectAll() {
+  const a = documentEdge(-1), b = documentEdge(1);
+  if (a && b) setSelection(a, b);
+}
+
+// ---- Breaks: Shift+Enter (line), Ctrl+Enter (page) ----
+function insertBreak(kind) {
+  if (!modelDoc) return;
+  const sel = selectionModelRange();
+  let at = sel ? sel.from : cursorModelPos();
+  if (!at) return;
+  const edits = sel ? [{ op: 'delete', from: sel.from, to: sel.to }] : [];
+  const attrs = kind === 'page' ? [['w:type', 'page']] : [];
+  edits.push({ op: 'insert_inline', at, inline: { Run: { content: [{ Break: { attrs } }] } } });
+  applyModelEdits(edits, { ...at, offset: at.offset + 1 });
+}
+
+// ---- Tab ----
+// In a table, Tab and Shift+Tab go to the next and previous cell; at the
+// start of a list item they move it a level down or up; anywhere else Tab
+// types a tab.
+function tabKey(back) {
+  const el = cursorEl();
+  if (el && el.cell_row_index != null) {
+    const to = nextCell(cursorPos, back ? -1 : 1);
+    if (to) moveTo(to, false);
+    return;
+  }
+  const at = cursorModelPos();
+  const sel = selectionModelRange();
+  // Tab over a selection, or at the start of a list item, indents; Shift+Tab
+  // outdents (Word).
+  if (modelDoc && at && (sel || (listLevel(at) != null && (at.offset === 0 || back)))) {
+    try {
+      const from = sel ? sel.from : at, to = sel ? sel.to : at;
+      applyModelEdits(JSON.parse(modelDoc.indent_edits(JSON.stringify(from), JSON.stringify(to), !back)), at);
+      return;
+    } catch (e) { console.warn('indent failed', e); }
+  }
+  if (!back) insertText('\t');
+}
+
+/** The list level of the paragraph at a model position, or null outside a list. */
+function listLevel(pos) {
+  try { const r = modelDoc.list_level(JSON.stringify(pos)); return r == null ? null : JSON.parse(r).level; }
+  catch (e) { return null; }
+}
+
+/** The first caret position of the next (dir 1) or previous (-1) cell of
+    the caret's table, in reading order, on any page. */
+function nextCell(pos, dir) {
+  const here = layoutResult.pages[pos.pageIndex].elements[pos.elemIndex];
+  const outer = JSON.stringify(here.cell_ancestor_path || []);
+  const key = e => [e.cell_row_index, e.cell_col_index];
+  const cells = [];
+  layoutResult.pages.forEach((page, pi) => page.elements.forEach((e, i) => {
+    if (!caretStop(e) || e.cell_row_index == null || e.paragraph_index !== here.paragraph_index
+      || (e.source_container_index || 0) !== (here.source_container_index || 0)
+      || JSON.stringify(e.cell_ancestor_path || []) !== outer) return;
+    const [r, c] = key(e);
+    if (!cells.some(x => x.r === r && x.c === c)) cells.push({ r, c, at: { pageIndex: pi, elemIndex: i, charOffset: 0 } });
+  }));
+  cells.sort((x, y) => x.r - y.r || x.c - y.c);
+  const [r, c] = key(here);
+  const k = cells.findIndex(x => x.r === r && x.c === c);
+  return cells[k + dir]?.at || null;
+}
+
+// ---- Paste ----
+// Text with line breaks becomes paragraphs, as in Word; a picture goes in
+// as a picture (Insert › Picture).
+function insertMultiline(text) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  if (lines.length === 1) { insertText(lines[0]); return; }
+  if (!modelDoc) { insertText(lines.join(' ')); return; }
+  const sel = selectionModelRange();
+  let at = sel ? { ...sel.from } : cursorModelPos();
+  if (!at) return;
+  const edits = sel ? [{ op: 'delete', from: sel.from, to: sel.to }] : [];
+  lines.forEach((line, k) => {
+    if (line) { edits.push({ op: 'insert_text', at: { ...at }, text: line }); at = { ...at, offset: at.offset + line.length }; }
+    if (k < lines.length - 1) { edits.push({ op: 'split_paragraph', at: { ...at } }); at = { ...at, para: at.para + 1, offset: 0 }; }
+  });
+  editKind = null;
+  applyModelEdits(edits, at);
+}
+hiddenInput.addEventListener('paste', e => {
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text || e.defaultPrevented) return;
+  e.preventDefault();
+  insertMultiline(text);
+});
+
+// ---- Home › Paragraph: bullets, numbering, indents ----
+function modelListOrIndent(kind, flag) {
+  if (!modelDoc) return;
+  const sel = selectionModelRange();
+  const at = cursorModelPos();
+  const from = sel ? sel.from : at, to = sel ? sel.to : at;
+  if (!from) { $('statusText').textContent = t('noCursor'); return; }
+  let edits;
+  try {
+    edits = JSON.parse(kind === 'list'
+      ? modelDoc.list_edits(JSON.stringify(from), JSON.stringify(to), flag)
+      : modelDoc.indent_edits(JSON.stringify(from), JSON.stringify(to), flag));
+  } catch (e) { $('statusText').textContent = String(e.message || e); return; }
+  if (edits.length) applyModelEdits(edits, at || from);
+}
+$('btnUL').addEventListener('click', () => modelListOrIndent('list', false));
+$('btnOL').addEventListener('click', () => modelListOrIndent('list', true));
+$('btnIndent').addEventListener('click', () => modelListOrIndent('indent', true));
+$('btnOutdent').addEventListener('click', () => modelListOrIndent('indent', false));
+
 // ---- Find and replace ----
 // Over the body's text as the model holds it: a field's code (between its
 // begin and separator marks) is not searched, its result is. A match is
@@ -3540,13 +3847,9 @@ function applyDocxEdits(edits, el) {
 function selectionEls() {
   const rng = selectionRange();
   if (!rng) return null;
-  const els = layoutResult.pages[rng.page].elements;
-  const out = [];
-  for (let i = rng.a.elemIndex; i <= rng.b.elemIndex; i++) {
-    const el = els[i];
-    if (el.kind === 'text' && el.text && el.paragraph_index != null) out.push(el);
-  }
-  return out.length ? { els: out, anchor: els[rng.a.elemIndex], anchorOff: rng.a.charOffset } : null;
+  const out = selectionPieces(rng).map(x => x.el).filter(el => el.text && el.paragraph_index != null);
+  const anchor = layoutResult.pages[rng.a.pageIndex].elements[rng.a.elemIndex];
+  return out.length ? { els: out, anchor, anchorOff: rng.a.charOffset } : null;
 }
 
 function applyRunFormat(patch) {
@@ -3628,16 +3931,7 @@ function hex6(c) {
 function ribbonElements() {
   const rng = selectionRange();
   if (!rng) { const el = cursorEl(); return el ? [el] : []; }
-  const els = layoutResult.pages[rng.page].elements;
-  const out = [];
-  for (let i = rng.a.elemIndex; i <= rng.b.elemIndex; i++) {
-    const el = els[i];
-    if (el.kind !== 'text' || !el.text || el.paragraph_index == null) continue;
-    const s = i === rng.a.elemIndex ? rng.a.charOffset : 0;
-    const en = i === rng.b.elemIndex ? rng.b.charOffset : el.text.length;
-    if (en > s) out.push(el);
-  }
-  return out;
+  return selectionPieces(rng).filter(x => x.el.text && x.el.paragraph_index != null && x.e > x.s).map(x => x.el);
 }
 
 // As in Word: a button is down when all of the text has its effect, and the

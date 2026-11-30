@@ -478,3 +478,63 @@ fn insert_picture_adds_an_inline_drawing_and_its_image_part() {
     DocxModel::read(&bytes).unwrap();
     assert!(edit::picture_edits(&m, &Pos::body(0, 0), png, "image/webp", 1, 1).is_err());
 }
+
+fn num_pr(m: &DocxModel, i: usize) -> Option<(String, String)> {
+    let Block::Paragraph(p) = &m.body[i] else { panic!() };
+    let n = p.props.as_ref()?.get("w:numPr")?;
+    Some((n.child("w:numId")?.attr("w:val")?.to_string(), n.child("w:ilvl")?.attr("w:val")?.to_string()))
+}
+
+#[test]
+fn bullets_and_numbering_buttons_as_words_do() {
+    let mut m = DocxModel { body: vec![para(vec![run("one", false)]), para(vec![run("two", false)]), para(vec![run("three", false)])], ..Default::default() };
+    // Bullets over the first two: one new bullet list.
+    let edits = edit::list_edits(&m, &Pos::body(0, 0), &Pos::body(1, 2), false).unwrap();
+    apply_all(&mut m, &edits).unwrap();
+    let (a, lvl) = num_pr(&m, 0).unwrap();
+    assert_eq!(lvl, "0");
+    assert_eq!(num_pr(&m, 1).unwrap().0, a);
+    assert!(num_pr(&m, 2).is_none());
+    let n = m.numbering.as_ref().unwrap();
+    assert_eq!(n.abstracts[0].levels.len(), 9);
+    assert!(n.abstracts[0].levels[0].meta.iter().any(|e| e.name == "w:numFmt" && e.attr("w:val") == Some("bullet")));
+    // Bullets on the third continues the list above it.
+    let edits = edit::list_edits(&m, &Pos::body(2, 0), &Pos::body(2, 0), false).unwrap();
+    apply_all(&mut m, &edits).unwrap();
+    assert_eq!(num_pr(&m, 2).unwrap().0, a);
+    assert_eq!(m.numbering.as_ref().unwrap().nums.len(), 1);
+    // Increase Indent in a list goes a level down; Decrease comes back.
+    { let e = edit::indent_edits(&m, &Pos::body(1, 0), &Pos::body(1, 0), true).unwrap(); apply_all(&mut m, &e).unwrap(); }
+    assert_eq!(num_pr(&m, 1).unwrap(), (a.clone(), "1".to_string()));
+    { let e = edit::indent_edits(&m, &Pos::body(1, 0), &Pos::body(1, 0), false).unwrap(); apply_all(&mut m, &e).unwrap(); }
+    assert_eq!(num_pr(&m, 1).unwrap().1, "0");
+    // Numbering over a bulleted paragraph makes a numbered list of its own.
+    let edits = edit::list_edits(&m, &Pos::body(0, 0), &Pos::body(0, 0), true).unwrap();
+    apply_all(&mut m, &edits).unwrap();
+    let (b, _) = num_pr(&m, 0).unwrap();
+    assert_ne!(a, b);
+    // Bullets again over the bulleted rest: the button is on, so they come out.
+    let edits = edit::list_edits(&m, &Pos::body(1, 0), &Pos::body(2, 0), false).unwrap();
+    apply_all(&mut m, &edits).unwrap();
+    assert_eq!(num_pr(&m, 1).unwrap().0, "0");
+    assert_eq!(num_pr(&m, 2).unwrap().0, "0");
+    // It writes and reads back.
+    DocxModel::read(&m.write(None).unwrap()).unwrap();
+}
+
+#[test]
+fn indent_buttons_step_by_the_default_tab_stop() {
+    let mut m = DocxModel { body: vec![para(vec![run("text", false)])], ..Default::default() };
+    let left = |m: &DocxModel| {
+        let Block::Paragraph(p) = &m.body[0] else { panic!() };
+        p.props.as_ref().and_then(|p| p.get("w:ind")).and_then(|e| e.attr("w:left")).map(str::to_string)
+    };
+    { let e = edit::indent_edits(&m, &Pos::body(0, 0), &Pos::body(0, 0), true).unwrap(); apply_all(&mut m, &e).unwrap(); }
+    assert_eq!(left(&m).as_deref(), Some("720"));
+    { let e = edit::indent_edits(&m, &Pos::body(0, 0), &Pos::body(0, 0), true).unwrap(); apply_all(&mut m, &e).unwrap(); }
+    assert_eq!(left(&m).as_deref(), Some("1440"));
+    for want in ["720", "0", "0"] {
+        { let e = edit::indent_edits(&m, &Pos::body(0, 0), &Pos::body(0, 0), false).unwrap(); apply_all(&mut m, &e).unwrap(); }
+        assert_eq!(left(&m).as_deref(), Some(want));
+    }
+}
