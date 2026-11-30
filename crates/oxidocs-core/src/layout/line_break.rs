@@ -389,6 +389,28 @@ impl<'a> LineBreaker<'a> {
         let s799_space_shrink = !crate::env_flag!("OXI_S799_DISABLE")
             && is_justified
             && (!self.doc_body_has_real_cjk || latin_para);
+        // OXI_C14_XAVG (2026-11-30, default ON, opt-out _DISABLE): in an explicit compat <= 14
+        // document with compressPunctuation, a non-justified Latin line lets each space after
+        // visible text shrink down to min(xAvgCharWidth / 2, em / 4) to keep the next word.
+        // `_pb_xavg_gen.py` / `_pb_xavg2_gen.py` (jc left, 8 words + «zulu», overflow swept in
+        // 0.25pt): Word keeps «zulu» up to 3.75 (Century 10.5; floor model 3.83), 5.00 (Arial 11;
+        // 5.03), 6.25 (TNR 16; 6.34); compat 15 or doNotCompress keeps nothing (TNR / Arial /
+        // Century d <= 0). Calibri (xAvg/2 > space) gets no room from it. The rule as Silurus
+        // states it (WORD_LATIN_INTERWORD_XAVG_FLOOR).
+        let c14_xavg_shrink = !crate::env_flag!("OXI_C14_XAVG_DISABLE")
+            && !is_justified
+            && self.compat_mode_explicit
+            && self.compat_mode <= 14
+            && self.compress_punctuation
+            && (!self.doc_body_has_real_cjk || latin_para)
+            // the document's DEFAULT east-Asian face must be a CJK face (as for the S809 hang):
+            // `_pb_0011add5.py` (Word-packing Courier probe + one styles part): any docDefaults
+            // stops the shrink unless its eastAsia face is ＭＳ 明朝 (language irrelevant); a
+            // package with no docDefaults inherits Normal.dotm's CJK face (the original probes).
+            // en/legal__0011dcc2 (dd eastAsia Times New Roman): Word does not shrink.
+            && (crate::env_flag!("OXI_C14_XAVG_DD_DISABLE")
+                || self.default_font_family_east_asia.as_deref().map_or(true, |f|
+                    crate::font::shape::family_covers(f, '本') || self.registry.get(f).is_cjk_83_64_font()));
         // S953 (2026-07-20, default ON, opt-out OXI_S953_DISABLE): a COMPAT-15 JUSTIFIED
         // line hangs its trailing '.'/',' past the right edge — the S809 rule's
         // modern-justified arm. DERIVED (hang_probe, Arial-12, 12-space line,
@@ -5213,6 +5235,13 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                                 });
                             if kernbreak_para && ch == ' ' && shrinkable_space {
                                 latin_space_credit_tw += pt_to_tw(char_width * kernbreak_cap);
+                            } else if c14_xavg_shrink && ch == ' ' && shrinkable_space {
+                                let floor = char_metrics.average_width_em
+                                    .map_or(font_size * 0.25, |x| (x * font_size * 0.5).min(font_size * 0.25));
+                                let credit = (char_width - floor).max(0.0) + latin_space_credit_remainder;
+                                let credit_tw = pt_to_tw(credit);
+                                latin_space_credit_tw += credit_tw;
+                                latin_space_credit_remainder = credit - credit_tw as f32 / 20.0;
                             } else if s799_space_shrink && ch == ' ' && shrinkable_space {
                                 // S825 (2026-07-13, opt-out OXI_S825_DISABLE): the
                                 // COMPAT-15 justified space-shrink capacity, DERIVED
