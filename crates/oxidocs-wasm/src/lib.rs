@@ -241,6 +241,21 @@ impl DocxDocument {
         Ok(serde_json::json!({ "edits": edits, "cell": cell }).to_string())
     }
 
+    /// The edit Word's table Layout commands make on the table holding the
+    /// cells of a model range (`{para, offset}` each): `change` is one of
+    /// insert_rows_above, insert_rows_below, insert_columns_left,
+    /// insert_columns_right, delete_rows, delete_columns, delete_table,
+    /// merge_cells. JSON `{"edits": [...], "cursor": {para, offset}}`.
+    pub fn table_change_edits(&self, from_json: &str, to_json: &str, change: &str) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let change: oxidocs_model::edit::TableChange =
+            serde_json::from_value(serde_json::Value::String(change.into())).map_err(|e| JsError::new(&e.to_string()))?;
+        let (edits, cursor) = oxidocs_model::edit::table_change_edits(&self.model, &from, &to, change)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(serde_json::json!({ "edits": edits, "cursor": cursor }).to_string())
+    }
+
     /// The edits Word's Bullets (`numbered` false) or Numbering button makes
     /// over the paragraphs of a model range (`{para, offset}` each), as JSON:
     /// the list comes off paragraphs already in that kind of list, else they
