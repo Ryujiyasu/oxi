@@ -1026,6 +1026,10 @@ impl<'a> PageLayouter<'a> {
         // b837 (-0.0828 net) due to body cascade; see
         // project_fn_reserve_option_b_step1_FALSIFIED.md.
         let mut page_fn_refs: Vec<Vec<u32>> = Vec::new();
+        // OXI_FN_CONT: notes cut across pages -- page -> [(id, cut)]: the head (above the
+        // cut) is drawn on the reference page, the tail on the next one.
+        let mut fn_cont_heads: std::collections::HashMap<usize, Vec<(u32, f32)>> = std::collections::HashMap::new();
+        let mut fn_cont_tails: std::collections::HashMap<usize, Vec<(u32, f32)>> = std::collections::HashMap::new();
         // S900: notes DEFERRED to a later page's area: (target_page, id, est
         // height incl the separator for the page's first entry). Folded into
         // footnote_reserve_current at the page-transition resets.
@@ -6596,6 +6600,7 @@ impl<'a> PageLayouter<'a> {
                     // paragraph. Used by the post-layout reserve-correction (Step 1).
                     let mut para_fn_refs_per_page: Vec<Vec<u32>> = Vec::new();
                     let mut s900_para_deferred: Vec<u32> = Vec::new();
+                    crate::layout::FN_SPLIT_OUT.with(|v| v.borrow_mut().clear());
                     // OXI_BDR_SKIP_CARRIER (2026-10-31, default ON, opt-out _DISABLE): an
                     // empty section-break carrier that S945 drops takes no part in a
                     // border group either -- the paragraph before it closes the group.
@@ -7473,6 +7478,21 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                 "[S900] blk={} deferred {:?} -> page {}",
                                 block_idx, s900_para_deferred, target
                             );
+                        }
+                    }
+                    let fn_splits: Vec<(u32, f32)> = crate::layout::FN_SPLIT_OUT.with(|v| std::mem::take(&mut *v.borrow_mut()));
+                    if !fn_splits.is_empty() && !crate::env_flag!("OXI_FN_CONT_DISABLE") {
+                        let here = current_page_idx;
+                        let target = here + 1;
+                        for (k, (id, cut)) in fn_splits.iter().enumerate() {
+                            fn_cont_heads.entry(here).or_default().push((*id, *cut));
+                            fn_cont_tails.entry(target).or_default().push((*id, *cut));
+                            let mut h = (estimate_footnote_h(*id) - cut).max(0.0);
+                            if k == 0 { h += footnote_sep_alloc(*id); }
+                            s900_pending_deferred.push((target, *id, h));
+                        }
+                        if crate::env_flag!("OXI_DBG_FNCONT") {
+                            eprintln!("[FNCONT] blk={} page {} splits {:?}", block_idx, here, fn_splits);
                         }
                     }
                     // Round 30: render shapes attached to this paragraph (e.g.
@@ -12226,12 +12246,24 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                     }
                 }
 
-                if !referenced_ids.is_empty() {
+                if !referenced_ids.is_empty() || fn_cont_tails.contains_key(&page_idx) {
                     // Resolve referenced footnotes (preserve order, dedup already done).
-                    let notes: Vec<&Footnote> = referenced_ids
-                        .iter()
-                        .filter_map(|id| page.footnotes.iter().find(|n| n.number == *id))
-                        .collect();
+                    // OXI_FN_CONT: draw items (note, lo, hi): a tail continued from the previous
+                    // page first (lo = its cut), then this page's notes, a split one up to its cut.
+                    let mut fn_items: Vec<(&Footnote, f32, f32)> = Vec::new();
+                    if let Some(tails) = fn_cont_tails.get(&page_idx) {
+                        for (id, cut) in tails {
+                            if let Some(n) = page.footnotes.iter().find(|n| n.number == *id) { fn_items.push((n, *cut, f32::INFINITY)); }
+                        }
+                    }
+                    let fn_tail_first = !fn_items.is_empty();
+                    for id in &referenced_ids {
+                        if let Some(n) = page.footnotes.iter().find(|n| n.number == *id) {
+                            let hi = fn_cont_heads.get(&page_idx).and_then(|v| v.iter().find(|(i, _)| i == id)).map_or(f32::INFINITY, |(_, c)| *c);
+                            fn_items.push((n, 0.0, hi));
+                        }
+                    }
+                    let notes: Vec<&Footnote> = fn_items.iter().map(|(n, _, _)| *n).collect();
 
                     if !notes.is_empty() {
                         // SG0RAW footnote scope-out: the whole footnote-area
@@ -12357,9 +12389,10 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                         } else {
                             grid_pitch
                         };
-                        let note_heights: Vec<f32> = notes.iter().map(|note|
-                            footnote_plans.get(&note.number).map(|plan| plan.1).unwrap_or(0.0)
-                        ).collect();
+                        let mut note_heights: Vec<f32> = fn_items.iter().map(|(note, lo, hi)| {
+                            let h = footnote_plans.get(&note.number).map(|plan| plan.1).unwrap_or(0.0);
+                            (hi.min(h) - lo).max(0.0)
+                        }).collect();
                         // Word anchors the LAST footnote line's BOTTOM to
                         // page_h - margin.bottom (derived 2026-04-20 from 6 minimal
                         // repros). Only INNER lines stack at grid pitch; the last
@@ -12496,6 +12529,37 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                             if candidate_top + coordinate_roundoff < body_bottom_y {
                                 // This note doesn't fit; truncate here
                                 fit_count = i;
+                                // OXI_FN_CONT render side: the note that does not fit is cut at
+                                // the lowest allowed line top that does, and it and every later
+                                // note continue on the next page instead of being dropped.
+                                if !crate::env_flag!("OXI_FN_CONT_DISABLE") {
+                                    let (n, lo, hi) = fn_items[i];
+                                    let room = footnote_bottom + fn_place_slack - coordinate_roundoff - body_bottom_y
+                                        - (total_h + separator_h_pre + separator_pad_pre);
+                                    let cut = crate::layout::FN_CUTS.with(|m| m.borrow().get(&n.number).and_then(|cs|
+                                        cs.iter().copied().filter(|c| *c > lo + 0.01 && *c < hi - 0.01 && *c - lo <= room + 0.01)
+                                            .fold(None, |a: Option<f32>, c| Some(a.map_or(c, |x| x.max(c))))));
+                                    let mut carry: Vec<(u32, f32)> = Vec::new();
+                                    if let Some(c) = cut {
+                                        fn_items[i].2 = c;
+                                        note_heights[i] = c - lo;
+                                        total_h += c - lo;
+                                        fit_count = i + 1;
+                                        carry.push((n.number, c));
+                                    } else if hi.is_infinite() {
+                                        carry.push((n.number, lo));
+                                    }
+                                    for (m, mlo, mhi) in fn_items.iter().skip(i + 1) {
+                                        if mhi.is_infinite() { carry.push((m.number, *mlo)); }
+                                    }
+                                    if crate::env_flag!("OXI_DBG_FNCONT") {
+                                        eprintln!("[FNCONT-RENDER] page {} room={:.2} cut={:?} carry={:?}", page_idx, room, cut, carry);
+                                    }
+                                    if !carry.is_empty() {
+                                        let t = fn_cont_tails.entry(page_idx + 1).or_default();
+                                        for (k, (id, c)) in carry.into_iter().enumerate() { t.insert(k, (id, c)); }
+                                    }
+                                }
                                 break;
                             }
                             total_h += note_heights[i];
@@ -12508,6 +12572,7 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                 note_heights);
                         }
                         let notes: Vec<&Footnote> = notes[..fit_count].to_vec();
+                        let fn_items: Vec<(&Footnote, f32, f32)> = fn_items[..fit_count].to_vec();
                         // Separator: short horizontal line above the footnotes.
                         let separator_h: f32 = 2.0;
                         let separator_pad = separator_pad_pre;
@@ -12537,7 +12602,10 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                         // pixel-confirmed on b837 p1: 144.0pt at x0=71pt). Cap at
                         // content width for narrow columns. 1pt thick, black.
                         // Default ON, opt-out OXI_S479_DISABLE.
-                        let sep_w = if crate::env_flag!("OXI_S479_DISABLE") {
+                        let sep_w = if fn_tail_first {
+                            // the continuation separator spans the column
+                            hdr_width
+                        } else if crate::env_flag!("OXI_S479_DISABLE") {
                             hdr_width * 0.33
                         } else {
                             144.0_f32.min(hdr_width)
@@ -12572,13 +12640,15 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
 
                         // Translate the same line boxes that reserved body capacity.
                         let mut note_y = area_top + separator_h + separator_pad;
-                        for note in &notes {
+                        let _ = &notes;
+                        for (note, lo, hi) in &fn_items {
                             if let Some((elements, height)) = footnote_plans.get(&note.number) {
-                                lp.elements.extend(elements.iter().cloned().map(|mut element| {
-                                    element.y += note_y;
+                                let (lo, hi) = (*lo, *hi);
+                                lp.elements.extend(elements.iter().filter(|e| e.y >= lo - 0.01 && e.y < hi - 0.01).cloned().map(|mut element| {
+                                    element.y += note_y - lo;
                                     element
                                 }));
-                                note_y += height;
+                                note_y += (hi.min(*height) - lo).max(0.0);
                             }
                         }
                     }

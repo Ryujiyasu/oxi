@@ -4184,6 +4184,14 @@ thread_local! {
     /// there regressed b837's word_png −0.0228 (25 sg0 footnotes). Set
     /// around footnote layout/estimate calls to suppress the SG0RAW branch.
     static IN_FOOTNOTE_LAYOUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// OXI_FN_CONT: per note, the heights (from the note's top) at which Word may cut it
+    /// across pages -- line tops that leave a widow-controlled paragraph >= 2 lines on
+    /// each side, and paragraph boundaries. Filled by footnote_layout_plan.
+    pub(crate) static FN_CUTS: std::cell::RefCell<std::collections::HashMap<u32, Vec<f32>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    /// OXI_FN_CONT: (note id, cut height) of notes a body line split this paragraph.
+    pub(crate) static FN_SPLIT_OUT: std::cell::RefCell<Vec<(u32, f32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// OXI_HF_FRAME_LATIN_BASE: set while layout_header_frame lays out a
     /// header / footer frame paragraph (the Latin baseline law applies there
     /// even in a CJK document).
@@ -26914,6 +26922,7 @@ cells={} pitch={:.2} text={:?}",
         let footnote_page_height_huge = 1e6_f32;
         let footnote_page_top = 0.0;
         let mut elements = Vec::new();
+        let mut fn_cuts: Vec<f32> = Vec::new();
         let mut first = true;
         // Word keeps the ordinary max(after, before) paragraph gap across
         // note boundaries, including when the preceding note is on another
@@ -26956,6 +26965,7 @@ cells={} pitch={:.2} text={:?}",
                     }
                 }
         let empty_fn_h_note = std::collections::HashMap::new();
+        let para_top = cy.cursor_y;
         // The paragraph helper returns the complete max(after, before) gap.
         // Previous after-space has already been advanced by the story owner
         // (or belongs to the preceding note's plan), so credit it exactly once.
@@ -27004,6 +27014,33 @@ cells={} pitch={:.2} text={:?}",
             false, // S916
             None,
         );
+                // OXI_FN_CONT: the page may cut this note at this paragraph's top (a
+                // later paragraph) or at a line top inside it. Line tops come from the
+                // painted text rows: the paragraph ends (before its after-space) at
+                // cy, so row k's top is cy - (last row y - row k y) - last row height.
+                {
+                    let mut ys: Vec<f32> = note_elements.iter()
+                        .filter(|e| matches!(e.content, LayoutContent::Text { .. }) && e.height > 0.0)
+                        .map(|e| e.y).collect();
+                    ys.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    let mut rows: Vec<f32> = Vec::new();
+                    for y in ys {
+                        if rows.last().map_or(true, |r| y - *r > 4.0) { rows.push(y); }
+                    }
+                    let end = cy.cursor_y;
+                    let n = rows.len();
+                    if n >= 1 {
+                        if !elements.is_empty() { fn_cuts.push(para_top); }
+                        if n >= 2 {
+                            let last_h = rows[n - 1] - rows[n - 2];
+                            let wc = para.style.widow_control;
+                            for k in 1..n {
+                                if wc && (k < 2 || n - k < 2) { continue; }
+                                fn_cuts.push(end - (rows[n - 1] - rows[k]) - last_h);
+                            }
+                        }
+                    }
+                }
                 elements.extend(note_elements);
                 // Paragraph layout returns trailing spacing to its story owner.
                 // Advance it once, then let the next paragraph collapse its before.
@@ -27013,6 +27050,8 @@ cells={} pitch={:.2} text={:?}",
                 previous_contextual = para.style.contextual_spacing;
             }
         }
+        fn_cuts.retain(|c| *c > 0.0 && *c < cy.cursor_y);
+        FN_CUTS.with(|m| { m.borrow_mut().insert(note.number, fn_cuts); });
         (elements, cy.cursor_y)
     }
 

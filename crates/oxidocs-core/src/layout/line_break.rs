@@ -7506,13 +7506,13 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                             && s476_body
                             && self.compat_mode >= 15
                             && self.compat_mode_explicit
-                            // OXI_S548_LAC (2026-11-29, OPT-IN: golden b837 PASS->FAIL, its S506 compensation): a
+                            // OXI_S548_LAC (2026-11-29, default ON since OXI_FN_CONT 2026-11-30, opt-out _DISABLE; b837 needed the continuation): a
                             // linesAndChars body pushes too. `_pb_cjkhang_gen.py` (ＭＳ 明朝 11,
                             // linesAndChars 350/1382, «甲×39 す。乙»): compat 15 jc=left wraps «す。»
                             // (39 on line 1), jc=both hangs it (41); Oxi hung both. devP
                             // ja/legal__0adfa250 «５ 申請内容が…ありま|す。» and creative__5d4b1a04
                             // «…42|枚。» / «…握ってい|た。» ran a line short.
-                            && (!lines_and_chars || crate::env_flag!("OXI_S548_LAC"));
+                            && (!lines_and_chars || !crate::env_flag!("OXI_S548_LAC_DISABLE"));
                         // S725: a PARAGRAPH-FINAL hangable punct may hang only when
                         // the preceding content fits NATURALLY — the line it closes
                         // is the (never-justified) last line, so a credit-fit

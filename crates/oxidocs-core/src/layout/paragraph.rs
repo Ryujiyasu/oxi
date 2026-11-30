@@ -1961,6 +1961,10 @@ impl<'a> ParagraphLayouter<'a> {
                                     if let Some(&h) = para_fn_heights.get(&id) {
                                         cumulative += h;
                                     }
+                                    // OXI_FN_CONT: the legacy scan records the line's own notes too.
+                                    if !crate::env_flag!("OXI_FN_CONT_DISABLE") {
+                                        if let Some(v) = line_own_fn_ids.get_mut(li) { v.push(id); }
+                                    }
                                 }
                             }
                         }
@@ -5608,6 +5612,76 @@ impl<'a> ParagraphLayouter<'a> {
                 && !crate::env_flag!("OXI_S916_DISABLE")
             {
                 natural_needs_page_break = true;
+            }
+            // OXI_FN_CONT (2026-11-30, default ON, opt-out _DISABLE): footnote continuation.
+            // A reference line that fits with only the HEAD of its note stays; the note is cut
+            // at the lowest allowed line top that fits and its remainder opens the next page's
+            // note area under the continuation separator. `_pb_fncont_gen.py` (compat 15, ＭＳ
+            // 明朝, body exact 18, note lines exact 12, 2 / 4 / 6 one-line paragraphs and one
+            // paragraph with / without widowControl, the reference line walked down 1 line at a
+            // time, 81 arms): Word keeps the line while the separator + one note line fit and
+            // places as many note lines as fit (6 lines: 5|1, 4|2, 2|4, 1|5); a widow-controlled
+            // paragraph is cut only with >= 2 lines on each side, else the line moves. golden
+            // b837 p4: note 19 starts with one line under «…ータとして公開することが…», rest on p5.
+            if natural_needs_page_break
+                && !para_fn_heights.is_empty()
+                && !crate::env_flag!("OXI_FN_CONT_DISABLE")
+            {
+                let own = line_own_fn_ids.get(line_idx).cloned().unwrap_or_default();
+                if !own.is_empty() {
+                    let committed_prev = if line_idx > 0 {
+                        committed_fn_delta_at_line.get(line_idx - 1).copied().unwrap_or(0.0)
+                    } else { 0.0 };
+                    let absolute_bottom = effective_break_bottom - line_lenient_extra
+                        + fn_reserve_above + first_line_extra_content_h;
+                    let prior_fill = fn_reserve_above + committed_prev;
+                    // the legacy (CJK) committed map carries no separator part
+                    let s834_sep = !crate::env_flag!("OXI_S833_DISABLE") && !self.doc_body_has_real_cjk;
+                    let sep_needed = if (s834_sep && prior_fill <= 0.0) || (!s834_sep && fn_reserve_above <= 0.0) {
+                        (first_line_extra_content_h - para_fn_heights.values().sum::<f32>()).max(0.0)
+                    } else { 0.0 };
+                    let after_term = if line_idx + 1 == lines.len() { para.style.space_after.unwrap_or(0.0) } else { 0.0 };
+                    let line_bottom = cursor.cursor_y + break_threshold + after_term;
+                    let mut fill = line_bottom + prior_fill + sep_needed;
+                    let mut placed = 0.0_f32;
+                    let mut split: Option<(u32, f32)> = None;
+                    let mut rest: Vec<u32> = Vec::new();
+                    for id in &own {
+                        let h = para_fn_heights.get(id).copied().unwrap_or(0.0);
+                        if split.is_some() || !rest.is_empty() {
+                            rest.push(*id);
+                        } else if fill + h <= absolute_bottom {
+                            placed += h;
+                            fill += h;
+                        } else {
+                            let room = absolute_bottom - fill;
+                            let cut = crate::layout::FN_CUTS.with(|m| m.borrow().get(id).and_then(|cs|
+                                cs.iter().copied().filter(|c| *c <= room + 0.01).fold(None, |a: Option<f32>, c| Some(a.map_or(c, |x| x.max(c))))));
+                            match cut {
+                                Some(c) => { split = Some((*id, c)); placed += c; }
+                                None => rest.push(*id),
+                            }
+                        }
+                    }
+                    if let Some((sid, c)) = split {
+                        let new_committed = committed_prev + sep_needed + placed;
+                        let new_lenient = (first_line_extra_content_h - new_committed).max(0.0);
+                        let new_bottom = effective_break_bottom - line_lenient_extra + new_lenient;
+                        if cursor.cursor_y + break_threshold - s835_fn_relief <= new_bottom {
+                            natural_needs_page_break = false;
+                            if crate::env_flag!("OXI_DBG_FNCONT") {
+                                eprintln!("[FNCONT] li={} split id={} cut={:.2} placed={:.2} rest={:?} abs_bot={:.2} fill_start={:.2}",
+                                    line_idx, sid, c, placed, rest, absolute_bottom, line_bottom + prior_fill + sep_needed);
+                            }
+                            crate::layout::FN_SPLIT_OUT.with(|v| {
+                                let mut v = v.borrow_mut();
+                                v.retain(|(i, _)| *i != sid);
+                                v.push((sid, c));
+                            });
+                            s900_deferred_ids.extend(rest);
+                        }
+                    }
+                }
             }
             // S900 (2026-07-17, default ON, opt-out OXI_S900_DISABLE): Word
             // DEFERS a line's footnote NOTES (not the line) when they cannot
