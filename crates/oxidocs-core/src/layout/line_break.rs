@@ -8106,7 +8106,19 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
             for (line_index, line) in lines.iter_mut().enumerate() {
                 let target = available_width
                     - if line_index == 0 { first_line_indent } else { 0.0 };
-                let needed = (line.fragments.iter().map(|f| f.width).sum::<f32>() - target).max(0.0);
+                // OXI_LEGACY_GAP_PAINT_HANG (2026-12-01, default ON, opt-out _DISABLE): a line-end
+                // 、。，． hangs past the margin, so it does not make the line overfull. blind-B
+                // ja/educational__07e81a92 «…1937 年に…映霞は、» (no compat): Word keeps the «1937 年»
+                // gap and hangs «、»; Oxi counted the 、 and painted «1937年».
+                let trail_hang = if crate::env_flag!("OXI_LEGACY_GAP_PAINT_HANG_DISABLE") { 0.0 } else {
+                    line.fragments.iter().rev().find(|f| !f.text.trim().is_empty()).map_or(0.0, |f| {
+                        let t = f.text.trim_end();
+                        if t.ends_with(['、', '。', '，', '．']) {
+                            f.width / f.text.chars().count().max(1) as f32
+                        } else { 0.0 }
+                    })
+                };
+                let needed = (line.fragments.iter().map(|f| f.width).sum::<f32>() - trail_hang - target).max(0.0);
                 if needed <= 0.0 { continue; }
                 // A Latin island touching line start has no shrinkable return
                 // gap, matching the boundary model used to admit this line.
