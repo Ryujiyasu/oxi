@@ -8098,7 +8098,13 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
         // punctuation reconciliation; glyph advances and source/style metadata
         // stay intact. Capacity is recorded from each actual inserted gap,
         // so mixed run sizes do not turn into one paragraph-wide estimate.
-        if legacy_gap_on && IN_TABLE_LAYOUT.with(|c| c.get()) == 0 {
+        // OXI_LEGACY_GAP_PAINT_JUST (2026-12-01, default ON, opt-out _DISABLE): a justified
+        // paragraph's overfull line is fitted by the justification squeeze, not by taking the
+        // auto-space gaps. blind-B ja/educational__07e81a92 «これは1936 年に…胡適に向けた» (no
+        // compat, jc both): Word keeps the 2.54 gap and draws every character at 10.44 of 10.56
+        // with ・ 9.84 / 、 9.36; the paint squeeze painted «1936年».
+        if legacy_gap_on && IN_TABLE_LAYOUT.with(|c| c.get()) == 0
+            && (!is_justified || crate::env_flag!("OXI_LEGACY_GAP_PAINT_JUST_DISABLE")) {
             let is_lat = |c: char| {
                 (c.is_ascii_alphabetic() && (para_style.auto_space_de && self.doc_autospace()))
                     || (c.is_ascii_digit() && (para_style.auto_space_dn && self.doc_autospace()))
