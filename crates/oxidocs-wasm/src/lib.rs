@@ -241,6 +241,45 @@ impl DocxDocument {
         Ok(serde_json::json!({ "edits": edits, "cell": cell }).to_string())
     }
 
+    /// Whether Track Changes is on in the document's settings.
+    pub fn tracking(&self) -> bool {
+        oxidocs_model::edit::tracking(&self.model)
+    }
+
+    /// The tracked edits Word makes, with Track Changes on, for edits worked
+    /// out as if it were off (typing, deleting, typing over a range, Enter),
+    /// by `author` at `date`, as JSON `{"edits": [...], "cursor": pos}`:
+    /// positions after a deletion, and `cursor` (JSON, or empty for none),
+    /// move past the deleted text, which stays.
+    pub fn track_edits(&self, edits_json: &str, author: &str, date: &str, cursor_json: &str) -> Result<String, JsError> {
+        let edits = oxidocs_model::edit::from_json(edits_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let cursor: Option<oxidocs_model::edit::Pos> = if cursor_json.trim().is_empty() {
+            None
+        } else {
+            Some(serde_json::from_str(cursor_json).map_err(|e| JsError::new(&e.to_string()))?)
+        };
+        let (edits, cursor) = oxidocs_model::edit::track_edits(&self.model, &edits, author, date, cursor.as_ref())
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(serde_json::json!({ "edits": edits, "cursor": cursor }).to_string())
+    }
+
+    /// The ids of the tracked changes a model range touches (a caret: those
+    /// at it), as a JSON array, for the `review` edit (Accept, Reject).
+    pub fn revisions_in(&self, from_json: &str, to_json: &str) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let ids = oxidocs_model::edit::revisions_in(&self.model, &from, &to).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&ids).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// Every tracked change in the body in reading order, as JSON
+    /// `[{"id", "kind", "author", "date", "at": pos}]` (kind: insert,
+    /// delete, format, paragraph), for Previous and Next.
+    pub fn revision_marks(&self) -> Result<String, JsError> {
+        let marks = oxidocs_model::edit::revision_marks(&self.model).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&marks).map_err(|e| JsError::new(&e.to_string()))
+    }
+
     /// The edit Word's table Layout commands make on the table holding the
     /// cells of a model range (`{para, offset}` each): `change` is one of
     /// insert_rows_above, insert_rows_below, insert_columns_left,
