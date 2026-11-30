@@ -5384,6 +5384,12 @@ fn parse_worksheet(
     // their values. Each anchor is noted as it is read and the block filled
     // in once every cell has been, since the members come later in the file.
     let mut cell_array_ref: Option<String> = None;
+    // A formula filled down or across is written once, on its first cell,
+    // with `t="shared"` and a group number `si`; the other cells carry only
+    // `<f t="shared" si=".."/>` and mean that formula moved to where they
+    // are. Each group's text and the cell it was written on, by `si`.
+    let mut shared_formulas: HashMap<String, SharedFormula> = HashMap::new();
+    let mut cell_shared: Option<String> = None;
     let mut array_anchors: Vec<(u32, u32, String, String, Option<Vec<u16>>)> = Vec::new();
     // A cell may carry its text itself, in an <is>, instead of pointing into
     // the shared table. Anything that writes a sheet without building that
@@ -5518,6 +5524,7 @@ fn parse_worksheet(
                         formula_text.clear();
                         in_formula = false;
                         cell_array_ref = None;
+                        cell_shared = None;
                         cell_type = get_attr(&e, "t");
                         cell_style_index =
                             get_attr(&e, "s").and_then(|v| v.parse::<usize>().ok());
@@ -5531,8 +5538,10 @@ fn parse_worksheet(
                     "f" if in_cell => {
                         in_formula = true;
                         formula_text.clear();
-                        if get_attr(&e, "t").as_deref() == Some("array") {
-                            cell_array_ref = get_attr(&e, "ref");
+                        match get_attr(&e, "t").as_deref() {
+                            Some("array") => cell_array_ref = get_attr(&e, "ref"),
+                            Some("shared") => cell_shared = get_attr(&e, "si"),
+                            _ => {}
                         }
                     }
                     "v" if in_cell => {
@@ -5642,7 +5651,14 @@ fn parse_worksheet(
                             // format, which is cellXfs[0] 遯ｶ繝ｻnot no format at all.
                             let style =
                                 resolve_cell_style(cell_style_index.unwrap_or(0), stylesheet);
-                            let units = crate::string_value::decode(&formula_text);
+                            let mut units = crate::string_value::decode(&formula_text);
+                            if let Some(group) = cell_shared.take() {
+                                if !units.iter().all(|unit| matches!(unit, 0x20 | 0x09 | 0x0a | 0x0d)) {
+                                    shared_formulas.entry(group).or_insert_with(|| SharedFormula::new((current_row_index, cell_col), units.clone()));
+                                } else if let Some(shared) = shared_formulas.get_mut(&group) {
+                                    units = shared.at((current_row_index, cell_col));
+                                }
+                            }
                             let formula_utf16 = String::from_utf16(&units).err().map(|_| units.clone());
                             let formula = (!units.is_empty()).then(|| String::from_utf16_lossy(&units));
                             if let (Some(reference), Some(formula)) =
@@ -5727,6 +5743,10 @@ fn parse_worksheet(
                     note_unsupported(&name, &mut unsupported);
                 }
                 match name.as_str() {
+                    // A shared formula's other cells: `<f t="shared" si="0"/>`.
+                    "f" if in_cell && get_attr(&e, "t").as_deref() == Some("shared") => {
+                        cell_shared = get_attr(&e, "si");
+                    }
                     "dataValidation" => validations.push(validation_from(&e)),
                     "cfRule" if conditional_extension_depth == 0 => {
                         conditional_rules.push(conditional_from(&e, &cf_ranges, stylesheet));
@@ -6146,6 +6166,40 @@ fn parse_worksheet(
         tab_color,
         origin_id: None,
     })
+}
+
+/// A shared formula: the text written on its first cell, which the other
+/// cells of the group read moved to where they are, as Excel moves a copied
+/// formula's relative references.
+pub(crate) struct SharedFormula {
+    /// The first cell, (one-based row, zero-based column).
+    pub(crate) first: (u32, u32),
+    units: Vec<u16>,
+    /// The formula read once for the whole group, a group can run to
+    /// thousands of cells; `Some(None)` when the engine cannot read it.
+    copied: Option<Option<oxicells_calc::lexer::CopiedFormula>>,
+}
+
+impl SharedFormula {
+    pub(crate) fn new(first: (u32, u32), units: Vec<u16>) -> Self {
+        Self { first, units, copied: None }
+    }
+
+    /// The formula as it reads on the cell at (one-based row, zero-based
+    /// column). A formula the engine cannot read gives nothing rather than
+    /// the first cell's references left unmoved.
+    pub(crate) fn at(&mut self, (row, col): (u32, u32)) -> Vec<u16> {
+        let (rows, cols) = (row as i64 - self.first.0 as i64, col as i64 - self.first.1 as i64);
+        let Ok(text) = String::from_utf16(&self.units) else {
+            // Text that is not whole UTF-16 goes the slow way, which keeps it.
+            return oxicells_calc::parser::transform_utf16_formula(&self.units, |text| {
+                oxicells_calc::lexer::translate_formula_references(text, rows, cols)
+            })
+            .unwrap_or_default();
+        };
+        let copied = self.copied.get_or_insert_with(|| oxicells_calc::lexer::CopiedFormula::new(&text).ok());
+        copied.as_ref().map(|copied| copied.at(rows, cols).encode_utf16().collect()).unwrap_or_default()
+    }
 }
 
 /// Resolve a cell's raw value text + type attribute into a CellValue.

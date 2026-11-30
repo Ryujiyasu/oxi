@@ -17003,7 +17003,105 @@ fn remove_tab_color(body: &str) -> String {
     body.to_string()
 }
 
+/// Write out in full the cells of each shared formula whose first cell is
+/// about to be written again.
+///
+/// A formula filled down is stored once, on its first cell, with
+/// `t="shared" si=".."`; the cells below carry only `<f t="shared" si=".."/>`
+/// and borrow it. Writing that first cell afresh drops the group, and the
+/// cells left borrowing from it then have no formula at all: Excel calls the
+/// file damaged. So before that happens each of them is given its own copy,
+/// moved to where it stands. A copy the engine cannot work out keeps the
+/// cell's last value and no formula, which Excel opens without complaint.
+fn unshare_rewritten_formula_groups(xml: &str, edits: &HashMap<(u32, u32), &CellEditValue>) -> Result<String, XlsxError> {
+    if edits.is_empty() || !xml.contains("shared") {
+        return Ok(xml.to_string());
+    }
+    struct Shared { span: (usize, usize), at: (u32, u32), group: String, start: BytesStart<'static>, text: String }
+    let mut reader = Reader::from_str(xml);
+    let mut at: Option<(u32, u32)> = None;
+    let mut open: Option<(usize, BytesStart<'static>, String)> = None;
+    let mut text = String::new();
+    let mut found = Vec::new();
+    loop {
+        let start = oxidocs_common::xml_utils::xml_byte_position(xml, reader.buffer_position());
+        let event = reader.read_event().map_err(XlsxError::Xml)?;
+        let end = oxidocs_common::xml_utils::xml_byte_position(xml, reader.buffer_position());
+        match event {
+            Event::Start(ref e) | Event::Empty(ref e) if local_name(e.name().as_ref()) == "c" => {
+                at = get_attr(e, "r").map(|r| {
+                    let (col, row) = crate::parser::parse_cell_ref(&r);
+                    (row + 1, col)
+                });
+            }
+            Event::Start(ref e) | Event::Empty(ref e)
+                if local_name(e.name().as_ref()) == "f" && get_attr(e, "t").as_deref() == Some("shared") =>
+            {
+                let (Some(cell), Some(group)) = (at, get_attr(e, "si")) else { continue };
+                if matches!(event, Event::Empty(_)) {
+                    found.push(Shared { span: (start, end), at: cell, group, start: e.clone().into_owned(), text: String::new() });
+                } else {
+                    open = Some((start, e.clone().into_owned(), group));
+                    text.clear();
+                }
+            }
+            Event::Text(ref e) if open.is_some() => text.push_str(&e.unescape().map_err(XlsxError::Xml)?),
+            Event::End(ref e) if local_name(e.name().as_ref()) == "f" => {
+                if let (Some((from, start, group)), Some(cell)) = (open.take(), at) {
+                    found.push(Shared { span: (from, end), at: cell, group, start, text: std::mem::take(&mut text) });
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let mut firsts: HashMap<&str, crate::parser::SharedFormula> = HashMap::new();
+    for shared in found.iter().filter(|shared| !shared.text.trim().is_empty()) {
+        firsts.entry(shared.group.as_str()).or_insert_with(|| crate::parser::SharedFormula::new(shared.at, crate::string_value::decode(&shared.text)));
+    }
+    firsts.retain(|_, group| edits.contains_key(&group.first));
+    if firsts.is_empty() {
+        return Ok(xml.to_string());
+    }
+    let mut out = String::with_capacity(xml.len());
+    let mut copied = 0;
+    for shared in &found {
+        let Some(group) = firsts.get_mut(shared.group.as_str()) else { continue };
+        if !shared.text.trim().is_empty() || edits.contains_key(&shared.at) {
+            continue;
+        }
+        out.push_str(&xml[copied..shared.span.0]);
+        copied = shared.span.1;
+        let moved = group.at(shared.at);
+        if moved.is_empty() {
+            continue;
+        }
+        let name = String::from_utf8_lossy(shared.start.name().as_ref()).into_owned();
+        out.push('<');
+        out.push_str(&name);
+        for attribute in shared.start.attributes().flatten() {
+            if matches!(attribute.key.as_ref(), b"t" | b"si" | b"ref") {
+                continue;
+            }
+            out.push(' ');
+            out.push_str(&String::from_utf8_lossy(attribute.key.as_ref()));
+            out.push_str("=\"");
+            out.push_str(&String::from_utf8_lossy(&attribute.value));
+            out.push('"');
+        }
+        out.push('>');
+        out.push_str(&escape(&crate::string_value::encode(&moved)));
+        out.push_str("</");
+        out.push_str(&name);
+        out.push('>');
+    }
+    out.push_str(&xml[copied..]);
+    Ok(out)
+}
+
 fn patch_worksheet_xml(xml: &str, sheet_edits: &SheetEdits<'_>) -> Result<String, XlsxError> {
+    let unshared = unshare_rewritten_formula_groups(xml, sheet_edits.cells)?;
+    let xml = unshared.as_str();
     let edits = sheet_edits.cells;
     let mut reader = quick_xml::NsReader::from_str(xml);
     let mut writer = WorksheetXmlWriter::new(xml)?;

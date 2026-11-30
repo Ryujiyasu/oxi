@@ -1519,9 +1519,36 @@ pub fn translate_formula_references(
     row_offset: i64,
     column_offset: i64,
 ) -> Result<String, String> {
-    crate::parser::parse(input).map_err(|error| error.to_string())?;
-    let had_equals = input.trim_start().starts_with('=');
-    let mut tokens = tokenize(input).map_err(|error| error.to_string())?;
+    Ok(CopiedFormula::new(input)?.at(row_offset, column_offset))
+}
+
+/// A formula read once and then moved to many cells, as a shared formula is
+/// to every cell of its group: [`translate_formula_references`] without
+/// reading the formula again for each one.
+#[derive(Debug, Clone)]
+pub struct CopiedFormula {
+    tokens: Vec<Token>,
+    had_equals: bool,
+}
+
+impl CopiedFormula {
+    /// Read `input`, refusing a formula this crate does not understand.
+    pub fn new(input: &str) -> Result<Self, String> {
+        crate::parser::parse(input).map_err(|error| error.to_string())?;
+        Ok(Self {
+            had_equals: input.trim_start().starts_with('='),
+            tokens: tokenize(input).map_err(|error| error.to_string())?,
+        })
+    }
+
+    /// The formula as it reads `row_offset` rows down and `column_offset`
+    /// columns right of where it was read.
+    pub fn at(&self, row_offset: i64, column_offset: i64) -> String {
+        moved_formula(self.tokens.clone(), self.had_equals, row_offset, column_offset)
+    }
+}
+
+fn moved_formula(mut tokens: Vec<Token>, had_equals: bool, row_offset: i64, column_offset: i64) -> String {
     for index in 0..tokens.len() {
         let is_function = matches!(tokens.get(index + 1), Some(Token::LParen));
         let Token::Name { name, .. } = &mut tokens[index] else {
@@ -1581,7 +1608,7 @@ pub fn translate_formula_references(
     for token in tokens {
         render_token(&mut output, token);
     }
-    Ok(output)
+    output
 }
 
 /// Rebase validation references when a cell is cut onto another sheet.
