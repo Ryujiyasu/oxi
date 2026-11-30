@@ -241,6 +241,35 @@ impl DocxDocument {
         Ok(serde_json::json!({ "edits": edits, "cell": cell }).to_string())
     }
 
+    /// The edits Word's Bullets (`numbered` false) or Numbering button makes
+    /// over the paragraphs of a model range (`{para, offset}` each), as JSON:
+    /// the list comes off paragraphs already in that kind of list, else they
+    /// join one (see oxidocs_model::edit::list_edits).
+    pub fn list_edits(&self, from_json: &str, to_json: &str, numbered: bool) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let edits = oxidocs_model::edit::list_edits(&self.model, &from, &to, numbered).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&edits).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The list the paragraph at a model position is in, as JSON
+    /// `{"num": numId, "level": n}`, or null outside a list.
+    pub fn list_level(&self, at_json: &str) -> Result<Option<String>, JsError> {
+        let at: oxidocs_model::edit::Pos = serde_json::from_str(at_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let found = oxidocs_model::edit::list_level(&self.model, &at).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(found.map(|(num, level)| serde_json::json!({ "num": num, "level": level }).to_string()))
+    }
+
+    /// The edits Word's Increase Indent (`deeper` true) or Decrease Indent
+    /// makes over the paragraphs of a model range, as JSON: a list paragraph
+    /// changes level, any other moves its left indent a default tab stop.
+    pub fn indent_edits(&self, from_json: &str, to_json: &str, deeper: bool) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let edits = oxidocs_model::edit::indent_edits(&self.model, &from, &to, deeper).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&edits).map_err(|e| JsError::new(&e.to_string()))
+    }
+
     /// The edits Word's Insert Hyperlink makes for `url` over a model range
     /// (`{para, offset}` each; equal for no selection), as JSON
     /// `{"edits": [...], "end": {para, offset}}`, `end` being just after the

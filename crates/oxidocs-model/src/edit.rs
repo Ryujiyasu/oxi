@@ -3033,6 +3033,190 @@ pub fn unnumber_edits(model: &DocxModel, at: &Pos) -> Result<Vec<Edit>, EditErro
     Ok(vec![Edit::FormatParagraphs { from: here.clone(), to: here, patch: Patch { set, ..Default::default() } }])
 }
 
+/// The list a paragraph is in: its numId and level, each from the paragraph
+/// or else the nearest style that sets them. None when it is in no list
+/// (numId 0 or none).
+fn list_of(model: &DocxModel, p: &Paragraph) -> Option<(String, usize)> {
+    let own = p.props.as_ref();
+    let styles = model.styles.as_ref();
+    let by_id = |id: &str| styles.and_then(|s| s.styles.iter().find(|s| attr(&s.attrs, "w:styleId") == Some(id)));
+    let mut chain: Vec<&Props> = own.into_iter().collect();
+    let mut id = own.and_then(|p| p.get("w:pStyle")).and_then(|e| e.attr("w:val")).map(str::to_string)
+        .or_else(|| default_style(model, "paragraph"));
+    for _ in 0..32 {
+        let Some(style) = id.as_deref().and_then(by_id) else { break };
+        chain.extend(style.paragraph.as_ref());
+        id = style.meta.iter().find(|m| m.name == "w:basedOn").and_then(|m| m.attr("w:val")).map(str::to_string);
+    }
+    let field = |name: &str| chain.iter()
+        .find_map(|props| props.get("w:numPr").and_then(|n| n.child(name)).and_then(|e| e.attr("w:val")).map(str::to_string));
+    let num = field("w:numId").filter(|v| v != "0")?;
+    let level = field("w:ilvl").and_then(|l| l.parse().ok()).unwrap_or(0);
+    Some((num, level))
+}
+
+/// The list the paragraph at `at` is in, as (numId, level), or None.
+pub fn list_level(model: &DocxModel, at: &Pos) -> Result<Option<(String, usize)>, EditError> {
+    let paras = paragraphs(model, &at.story)?;
+    let p = paras.get(at.para).ok_or_else(|| EditError(format!("no paragraph {}", at.para)))?;
+    Ok(list_of(model, p))
+}
+
+/// Whether list `num` numbers its paragraphs (true) or bullets them (false)
+/// at `level`: the level's w:numFmt, an override in the w:num first.
+fn list_numbers(model: &DocxModel, num_id: &str, level: usize) -> bool {
+    let numbering = model.numbering.as_ref();
+    let Some(num) = numbering.and_then(|n| n.nums.iter().find(|n| attr(&n.attrs, "w:numId") == Some(num_id))) else { return true };
+    let lvl = level.to_string();
+    let overridden = num.overrides.iter().filter(|o| attr(&o.attrs, "w:ilvl") == Some(lvl.as_str())).find_map(|o| o.level.as_ref());
+    let defined = numbering
+        .and_then(|n| n.abstracts.iter().find(|a| attr(&a.attrs, "w:abstractNumId") == Some(num.abstract_id.as_str())))
+        .and_then(|a| a.levels.iter().find(|l| attr(&l.attrs, "w:ilvl") == Some(lvl.as_str())));
+    let fmt = overridden.or(defined).and_then(|l| l.meta.iter().find(|m| m.name == "w:numFmt")).and_then(|m| m.attr("w:val"));
+    fmt != Some("bullet")
+}
+
+/// The list Word's Bullets (`numbered` false) or Numbering button defines:
+/// nine levels, each indented a further 360 twips with a 360-twip hanging
+/// indent from 720, as Word's own default lists are. Bullets cycle
+/// Symbol's dot, Courier New's "o" and Wingdings' square; numbers cycle
+/// 1. a. i.
+fn default_list(abstract_id: &str, numbered: bool) -> crate::docparts::AbstractNum {
+    use crate::docparts::{AbstractNum, Level};
+    let levels = (0..9)
+        .map(|i| {
+            let mut meta = vec![val("w:start", "1")];
+            let mut run = None;
+            if numbered {
+                let fmt = ["decimal", "lowerLetter", "lowerRoman"][i % 3];
+                meta.push(val("w:numFmt", fmt));
+                meta.push(val("w:lvlText", &format!("%{}.", i + 1)));
+                meta.push(val("w:lvlJc", if fmt == "lowerRoman" { "right" } else { "left" }));
+            } else {
+                let (text, font) = [("\u{F0B7}", "Symbol"), ("o", "Courier New"), ("\u{F0A7}", "Wingdings")][i % 3];
+                meta.push(val("w:numFmt", "bullet"));
+                meta.push(val("w:lvlText", text));
+                meta.push(val("w:lvlJc", "left"));
+                let mut r = Props::new("w:rPr");
+                let _ = r.set(Element::new("w:rFonts").with_attr("w:ascii", font).with_attr("w:hAnsi", font).with_attr("w:hint", "default"));
+                run = Some(r);
+            }
+            let mut p = Props::new("w:pPr");
+            let hanging = if numbered && i % 3 == 2 { 180 } else { 360 };
+            let _ = p.set(Element::new("w:ind").with_attr("w:left", ((i + 1) * 720).to_string()).with_attr("w:hanging", hanging.to_string()));
+            Level { attrs: vec![("w:ilvl".into(), i.to_string())], meta, paragraph: Some(p), run }
+        })
+        .collect();
+    AbstractNum {
+        attrs: vec![("w:abstractNumId".into(), abstract_id.into())],
+        meta: vec![val("w:multiLevelType", "hybridMultilevel")],
+        levels,
+    }
+}
+
+/// The edits Word's Bullets (`numbered` false) or Numbering button makes
+/// over the paragraphs from `from` to `to`:
+/// - every paragraph already in that kind of list comes out of it (the
+///   button is on), keeping its text where the list put it;
+/// - otherwise they all join one list of that kind: the one the paragraph
+///   before is in, when it is the same kind, else a new one. A paragraph
+///   moves at the level it had, and its own indent gives way to the list's.
+pub fn list_edits(model: &DocxModel, from: &Pos, to: &Pos, numbered: bool) -> Result<Vec<Edit>, EditError> {
+    let (from, to) = if to.para < from.para { (to, from) } else { (from, to) };
+    if from.story != to.story {
+        return err("a list covers paragraphs of one story");
+    }
+    let paras = paragraphs(model, &from.story)?;
+    if to.para >= paras.len() {
+        return err(format!("no paragraph {}", to.para));
+    }
+    let range = from.para..=to.para;
+    let lists: Vec<Option<(String, usize)>> = range.clone().map(|i| list_of(model, paras[i])).collect();
+    let all_on = lists.iter().all(|l| l.as_ref().is_some_and(|(n, lvl)| list_numbers(model, n, *lvl) == numbered));
+    if all_on {
+        let mut edits = Vec::new();
+        for i in range {
+            edits.extend(unnumber_edits(model, &Pos { story: from.story.clone(), para: i, offset: 0 })?);
+        }
+        return Ok(edits);
+    }
+    let mut edits = Vec::new();
+    let before = from.para.checked_sub(1).and_then(|i| list_of(model, paras[i]));
+    let num_id = match before.filter(|(n, lvl)| list_numbers(model, n, *lvl) == numbered) {
+        Some((n, _)) => n,
+        None => {
+            let numbering = model.numbering.as_ref();
+            let next = |ids: Vec<i64>| ids.into_iter().max().map_or(1, |m| m + 1).to_string();
+            let abstract_id = next(numbering.map_or(Vec::new(), |n| {
+                n.abstracts.iter().filter_map(|a| attr(&a.attrs, "w:abstractNumId")?.parse().ok()).collect()
+            }));
+            let num_id = next(numbering.map_or(Vec::new(), |n| {
+                n.nums.iter().filter_map(|x| attr(&x.attrs, "w:numId")?.parse().ok()).collect()
+            }));
+            edits.push(Edit::DefineList { list: Box::new(default_list(&abstract_id, numbered)) });
+            edits.push(Edit::DefineListInstance {
+                num: crate::docparts::Num { attrs: vec![("w:numId".into(), num_id.clone())], abstract_id, overrides: Vec::new() },
+            });
+            num_id
+        }
+    };
+    for (k, i) in range.enumerate() {
+        let level = lists[k].as_ref().map_or(0, |(_, l)| *l);
+        let at = Pos { story: from.story.clone(), para: i, offset: 0 };
+        edits.push(Edit::FormatParagraphs {
+            from: at.clone(),
+            to: at,
+            patch: Patch {
+                set: vec![Element::new("w:numPr").with_child(val("w:ilvl", &level.to_string())).with_child(val("w:numId", &num_id))],
+                remove: vec!["w:ind".into()],
+                ..Default::default()
+            },
+        });
+    }
+    Ok(edits)
+}
+
+/// The edits Word's Increase Indent (`deeper` true) and Decrease Indent make
+/// over the paragraphs from `from` to `to`: a paragraph in a list moves a
+/// level down or up the list; any other moves its left indent to the next
+/// default tab stop, or back to the one before (not past the margin).
+pub fn indent_edits(model: &DocxModel, from: &Pos, to: &Pos, deeper: bool) -> Result<Vec<Edit>, EditError> {
+    let (from, to) = if to.para < from.para { (to, from) } else { (from, to) };
+    if from.story != to.story {
+        return err("an indent covers paragraphs of one story");
+    }
+    let paras = paragraphs(model, &from.story)?;
+    if to.para >= paras.len() {
+        return err(format!("no paragraph {}", to.para));
+    }
+    let stop: i64 = model
+        .settings
+        .as_ref()
+        .and_then(|s| s.xml.child("w:defaultTabStop"))
+        .and_then(|e| e.attr("w:val"))
+        .and_then(|v| v.parse().ok())
+        .filter(|v: &i64| *v > 0)
+        .unwrap_or(720);
+    let mut edits = Vec::new();
+    for i in from.para..=to.para {
+        let at = Pos { story: from.story.clone(), para: i, offset: 0 };
+        let set = if let Some((num, level)) = list_of(model, paras[i]) {
+            let level = if deeper { (level + 1).min(8) } else { level.saturating_sub(1) };
+            vec![Element::new("w:numPr").with_child(val("w:ilvl", &level.to_string())).with_child(val("w:numId", &num))]
+        } else {
+            let ind = paras[i].props.as_ref().and_then(|p| p.get("w:ind"));
+            let left: i64 = ind.and_then(|e| e.attr("w:left").or_else(|| e.attr("w:start"))).and_then(|v| v.parse().ok()).unwrap_or(0);
+            let left = if deeper { (left.div_euclid(stop) + 1) * stop } else { ((left - 1).div_euclid(stop) * stop).max(0) };
+            let mut e = ind.cloned().unwrap_or_else(|| Element::new("w:ind"));
+            e.remove_attr("w:start");
+            e.set_attr("w:left", left.to_string());
+            vec![e]
+        };
+        edits.push(Edit::FormatParagraphs { from: at.clone(), to: at, patch: Patch { set, ..Default::default() } });
+    }
+    Ok(edits)
+}
+
 fn all_stories(model: &DocxModel) -> Vec<Story> {
     let mut out = vec![Story::Body];
     out.extend((0..model.headers_footers.len()).map(Story::HeaderFooter));
