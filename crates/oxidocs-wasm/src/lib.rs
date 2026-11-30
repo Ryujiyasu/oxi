@@ -241,6 +241,61 @@ impl DocxDocument {
         Ok(serde_json::json!({ "edits": edits, "cell": cell }).to_string())
     }
 
+    /// The edits Word's style gallery makes to give the paragraphs of a
+    /// model range the paragraph style `name` (its w:name, as
+    /// `paragraph_styles` lists it, or its id), defining a built-in one the
+    /// document lacks. JSON edits.
+    pub fn style_edits(&self, from_json: &str, to_json: &str, name: &str) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let edits = oxidocs_model::edit::style_edits(&self.model, &from, &to, name).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&edits).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The edits Word's Clear All Formatting makes over a model range (a
+    /// caret clears its paragraph's formatting). JSON edits.
+    pub fn clear_formatting_edits(&self, from_json: &str, to_json: &str) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let edits = oxidocs_model::edit::clear_formatting_edits(&self.model, &from, &to).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&edits).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The edits for the space before and/or after (twips; negative for
+    /// unchanged) the paragraphs of a model range, as Word's Spacing boxes
+    /// set it. JSON edits.
+    pub fn spacing_edits(&self, from_json: &str, to_json: &str, before: i32, after: i32) -> Result<String, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let side = |v: i32| (v >= 0).then_some(v as i64);
+        let edits = oxidocs_model::edit::spacing_edits(&self.model, &from, &to, side(before), side(after))
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&edits).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The paragraph styles Word's gallery shows, as JSON
+    /// `[{"name", "id", "size", "bold", "italic", "color"}]`.
+    pub fn paragraph_styles(&self) -> Result<String, JsError> {
+        serde_json::to_string(&oxidocs_model::edit::paragraph_styles(&self.model)).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The style name and space before and after (twips) of the paragraph
+    /// at a model position, as JSON `{"style", "before", "after"}`.
+    pub fn paragraph_format(&self, at_json: &str) -> Result<String, JsError> {
+        let at: oxidocs_model::edit::Pos = serde_json::from_str(at_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let f = oxidocs_model::edit::paragraph_format(&self.model, &at).map_err(|e| JsError::new(&e.to_string()))?;
+        serde_json::to_string(&f).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The vertical alignment ("superscript", "subscript", "baseline") all
+    /// the text of a model range shares, or null when it is mixed (at a
+    /// caret, the character before it's).
+    pub fn vert_align(&self, from_json: &str, to_json: &str) -> Result<Option<String>, JsError> {
+        let from: oxidocs_model::edit::Pos = serde_json::from_str(from_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let to: oxidocs_model::edit::Pos = serde_json::from_str(to_json).map_err(|e| JsError::new(&e.to_string()))?;
+        oxidocs_model::edit::vert_align_in(&self.model, &from, &to).map_err(|e| JsError::new(&e.to_string()))
+    }
+
     /// Whether Track Changes is on in the document's settings.
     pub fn tracking(&self) -> bool {
         oxidocs_model::edit::tracking(&self.model)

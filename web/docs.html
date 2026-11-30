@@ -84,7 +84,11 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;backgrou
 .stylebtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#fff;border:1px solid #C8C8C8;border-radius:3px;cursor:pointer;padding:3px 8px;min-width:56px;height:52px;font:inherit;color:var(--txt)}
 .stylebtn:hover{border-color:var(--accent);background:var(--accent-l)}
 .stylebtn .sp{font-family:Calibri,'Yu Gothic',sans-serif;line-height:1.1}
-.stylebtn .sn{font-size:9px;color:#666;white-space:nowrap}
+.stylebtn .sn{font-size:9px;color:#666;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis}
+.stylebtn.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-l)}
+.sty-gallery{display:flex;gap:3px;align-items:center;max-width:430px;overflow-x:auto;padding-bottom:2px}
+.sp-in{width:52px;font:inherit;font-size:12px;padding:2px 4px;border:1px solid #C8C8C8;border-radius:3px}
+.sp-lbl{font-size:11px;color:#444;min-width:28px}
 .font-sel,.size-sel{font:inherit;font-size:12px;padding:1px 4px;border:1px solid #C0C0C0;border-radius:2px;height:24px;background:#fff;cursor:pointer;color:#333}
 .font-sel{width:130px}
 .size-sel{width:46px;text-align:center}
@@ -229,6 +233,9 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
   <symbol id="i-reject" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#C42B1C" stroke-width="1.6"/></symbol>
   <symbol id="i-prev" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
   <symbol id="i-next" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-sup" viewBox="0 0 16 16"><text x="1" y="14" font-size="12" font-family="Arial" fill="currentColor">x</text><text x="9" y="8" font-size="7" font-family="Arial" fill="currentColor">2</text></symbol>
+  <symbol id="i-sub" viewBox="0 0 16 16"><text x="1" y="11" font-size="12" font-family="Arial" fill="currentColor">x</text><text x="9" y="15" font-size="7" font-family="Arial" fill="currentColor">2</text></symbol>
+  <symbol id="i-clearfmt" viewBox="0 0 16 16"><text x="1" y="12" font-size="12" font-weight="bold" font-family="Arial" fill="currentColor">A</text><path d="M9.5 13.5l3-4.5 2.5 1.7-3 4.5H10z" fill="#E8A0C8" stroke="currentColor" stroke-width=".8"/></symbol>
   <symbol id="i-tbl" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="2" y1="6" x2="14" y2="6" stroke="currentColor"/><line x1="2" y1="10" x2="14" y2="10" stroke="currentColor"/><line x1="6" y1="2" x2="6" y2="14" stroke="currentColor"/><line x1="10" y1="2" x2="10" y2="14" stroke="currentColor"/></symbol>
   <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-fn" viewBox="0 0 16 16"><path d="M2 4h8M2 7h8M2 10h5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.5 13.5h4" stroke="currentColor" stroke-width="1"/><text x="10.5" y="7" font-size="7" font-family="sans-serif" fill="currentColor">1</text></symbol>
@@ -340,6 +347,9 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
         <button class="rb" id="btnItalic" data-i18n-title="italic"><svg><use href="#i-i"/></svg></button>
         <button class="rb" id="btnUnderline" data-i18n-title="underline"><svg><use href="#i-u"/></svg></button>
         <button class="rb" id="btnStrike" data-i18n-title="strikethrough"><svg><use href="#i-s"/></svg></button>
+        <button class="rb" id="btnSub" data-i18n-title="subscript"><svg><use href="#i-sub"/></svg></button>
+        <button class="rb" id="btnSup" data-i18n-title="superscript"><svg><use href="#i-sup"/></svg></button>
+        <button class="rb" id="btnClearFmt" data-i18n-title="clearFormat"><svg><use href="#i-clearfmt"/></svg></button>
         <span style="width:4px"></span>
         <button class="cb" id="btnColor" data-i18n-title="fontColor"><svg style="width:14px;height:14px"><use href="#i-color"/></svg><div class="bar" id="colorBar" style="background:#F00"></div><div class="cpop" id="colorPop"></div></button>
         <button class="cb" id="btnHl" data-i18n-title="highlight"><span style="background:#FF0;padding:0 2px;font-size:11px">ab</span><div class="bar" id="hlBar" style="background:#FF0"></div><div class="cpop" id="hlPop"></div></button>
@@ -368,6 +378,9 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
             <button class="rb" data-ls="1.15" style="width:100%;justify-content:flex-start">1.15</button>
             <button class="rb" data-ls="1.5" style="width:100%;justify-content:flex-start">1.5</button>
             <button class="rb" data-ls="2" style="width:100%;justify-content:flex-start">2.0</button>
+            <div style="height:1px;background:#ddd;margin:3px 0"></div>
+            <button class="rb" id="lsBefore" style="width:100%;justify-content:flex-start;white-space:nowrap" data-i18n="addSpBefore">Add Space Before Paragraph</button>
+            <button class="rb" id="lsAfter" style="width:100%;justify-content:flex-start;white-space:nowrap" data-i18n="rmSpAfter">Remove Space After Paragraph</button>
           </div>
         </div>
       </div>
@@ -376,11 +389,11 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
   </div>
   <!-- Styles -->
   <div class="rg">
-    <div class="rr" style="gap:3px;flex:1;align-items:center">
-      <button class="stylebtn" id="styNormal"><span class="sp" style="font-size:13px">Aa</span><span class="sn" data-i18n="styleNormal">Normal</span></button>
-      <button class="stylebtn" id="styH1"><span class="sp" style="font-size:15px;color:#2E74B5">Aa</span><span class="sn" data-i18n="heading1">Heading 1</span></button>
-      <button class="stylebtn" id="styH2"><span class="sp" style="font-size:14px;color:#2E74B5">Aa</span><span class="sn" data-i18n="heading2">Heading 2</span></button>
-      <button class="stylebtn" id="styH3"><span class="sp" style="font-size:13px;color:#1F4D78">Aa</span><span class="sn" data-i18n="heading3">Heading 3</span></button>
+    <div class="rr sty-gallery" id="styGallery">
+      <button class="stylebtn" data-style="Normal"><span class="sp" style="font-size:13px">Aa</span><span class="sn" data-i18n="styleNormal">Normal</span></button>
+      <button class="stylebtn" data-style="heading 1"><span class="sp" style="font-size:15px;color:#2E74B5">Aa</span><span class="sn" data-i18n="heading1">Heading 1</span></button>
+      <button class="stylebtn" data-style="heading 2"><span class="sp" style="font-size:14px;color:#2E74B5">Aa</span><span class="sn" data-i18n="heading2">Heading 2</span></button>
+      <button class="stylebtn" data-style="heading 3"><span class="sp" style="font-size:13px;color:#1F4D78">Aa</span><span class="sn" data-i18n="heading3">Heading 3</span></button>
     </div>
     <span class="rg-l" data-i18n="styles">Styles</span>
   </div>
@@ -439,6 +452,10 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
     <button class="rb lg active" id="mgNorm" data-i18n="normal">Normal</button>
     <button class="rb lg" id="mgNarrow" data-i18n="narrow">Narrow</button>
   </div><span class="rg-l" data-i18n="margins">Margins</span></div>
+  <div class="rg"><div class="rc" style="gap:4px;justify-content:center">
+    <label class="rr" style="gap:4px;align-items:center"><span class="sp-lbl" data-i18n="spBefore">Before</span><input class="sp-in" id="spBefore" type="number" min="0" step="6"><span class="sp-lbl">pt</span></label>
+    <label class="rr" style="gap:4px;align-items:center"><span class="sp-lbl" data-i18n="spAfter">After</span><input class="sp-in" id="spAfter" type="number" min="0" step="6"><span class="sp-lbl">pt</span></label>
+  </div><span class="rg-l" data-i18n="spacing">Spacing</span></div>
 </div>
 
 <!-- Table Layout ribbon (contextual) -->
@@ -642,6 +659,7 @@ fontLoader.standIns = true;
 // ---- i18n ----
 const I18N = {
   en: {
+    styleTitle: 'Title', superscript: 'Superscript', subscript: 'Subscript', clearFormat: 'Clear All Formatting', spacing: 'Spacing', spBefore: 'Before', spAfter: 'After', addSpBefore: 'Add Space Before Paragraph', rmSpBefore: 'Remove Space Before Paragraph', addSpAfter: 'Add Space After Paragraph', rmSpAfter: 'Remove Space After Paragraph',
     rev_insert: 'Inserted', rev_delete: 'Deleted', rev_format: 'Formatted', rev_paragraph: 'Paragraph',
     trackChanges: 'Track Changes', tracking: 'Tracking', revAccept: 'Accept', revReject: 'Reject', revAcceptAll: 'Accept All Changes', revRejectAll: 'Reject All Changes', revPrev: 'Previous', revNext: 'Next', revChanges: 'Changes', revNone: 'No change here.', revNoMore: 'No more changes.', trackOn: 'Track Changes: On', trackOff: 'Track Changes: Off', revAuthor: 'Author',
     tableLayout: 'Table Layout', rowsCols: 'Rows & Columns', insertAbove: 'Insert Above', insertBelow: 'Insert Below', insertLeft: 'Insert Left', insertRight: 'Insert Right', deleteRows: 'Delete Rows', deleteCols: 'Delete Columns', deleteTable: 'Delete Table', mergeCells: 'Merge Cells', tblMergeGroup: 'Merge', tblDelete: 'Delete',
@@ -679,6 +697,7 @@ const I18N = {
     exportFailed: 'PDF export failed', pasteFailed: 'Paste failed (clipboard access denied)', copied: 'Copied', crossParaUnsupported: 'Cross-paragraph delete is not supported yet',
   },
   ja: {
+    styleTitle: '表題', superscript: '上付き', subscript: '下付き', clearFormat: 'すべての書式をクリア', spacing: '間隔', spBefore: '前', spAfter: '後', addSpBefore: '段落前に間隔を追加', rmSpBefore: '段落前の間隔を削除', addSpAfter: '段落後に間隔を追加', rmSpAfter: '段落後の間隔を削除',
     rev_insert: '挿入', rev_delete: '削除', rev_format: '書式変更', rev_paragraph: '段落',
     trackChanges: '変更履歴の記録', tracking: '変更履歴', revAccept: '承諾', revReject: '元に戻す', revAcceptAll: 'すべての変更を反映', revRejectAll: 'すべての変更を元に戻す', revPrev: '前へ', revNext: '次へ', revChanges: '変更箇所', revNone: 'ここに変更箇所はありません。', revNoMore: 'これ以上変更箇所はありません。', trackOn: '変更履歴の記録: オン', trackOff: '変更履歴の記録: オフ', revAuthor: '作成者',
     tableLayout: '表のレイアウト', rowsCols: '行と列', insertAbove: '上に行を挿入', insertBelow: '下に行を挿入', insertLeft: '左に列を挿入', insertRight: '右に列を挿入', deleteRows: '行の削除', deleteCols: '列の削除', deleteTable: '表の削除', mergeCells: 'セルの結合', tblMergeGroup: '結合', tblDelete: '削除',
@@ -716,6 +735,7 @@ const I18N = {
     exportFailed: 'PDF エクスポートに失敗しました', pasteFailed: '貼り付けできませんでした（クリップボードへのアクセスが拒否されました）', copied: 'コピーしました', crossParaUnsupported: '段落をまたぐ削除は未対応です',
   },
   de: {
+    styleTitle: 'Titel', superscript: 'Hochgestellt', subscript: 'Tiefgestellt', clearFormat: 'Alle Formatierungen löschen', spacing: 'Abstand', spBefore: 'Vor', spAfter: 'Nach', addSpBefore: 'Abstand vor Absatz hinzufügen', rmSpBefore: 'Abstand vor Absatz entfernen', addSpAfter: 'Abstand nach Absatz hinzufügen', rmSpAfter: 'Abstand nach Absatz entfernen',
     rev_insert: 'Eingefügt', rev_delete: 'Gelöscht', rev_format: 'Formatiert', rev_paragraph: 'Absatz',
     trackChanges: 'Änderungen nachverfolgen', tracking: 'Nachverfolgung', revAccept: 'Annehmen', revReject: 'Ablehnen', revAcceptAll: 'Alle Änderungen annehmen', revRejectAll: 'Alle Änderungen ablehnen', revPrev: 'Vorherige', revNext: 'Nächste', revChanges: 'Änderungen', revNone: 'Hier ist keine Änderung.', revNoMore: 'Keine weiteren Änderungen.', trackOn: 'Nachverfolgung: Ein', trackOff: 'Nachverfolgung: Aus', revAuthor: 'Autor',
     tableLayout: 'Tabellenlayout', rowsCols: 'Zeilen und Spalten', insertAbove: 'Darüber einfügen', insertBelow: 'Darunter einfügen', insertLeft: 'Links einfügen', insertRight: 'Rechts einfügen', deleteRows: 'Zeilen löschen', deleteCols: 'Spalten löschen', deleteTable: 'Tabelle löschen', mergeCells: 'Zellen verbinden', tblMergeGroup: 'Zusammenführen', tblDelete: 'Löschen',
@@ -739,6 +759,7 @@ const I18N = {
     exportFailed: 'PDF-Export fehlgeschlagen', pasteFailed: 'Einfügen fehlgeschlagen (Zwischenablage-Zugriff verweigert)', copied: 'Kopiert', crossParaUnsupported: 'Absatzübergreifendes Löschen wird noch nicht unterstützt',
   },
   fr: {
+    styleTitle: 'Titre', superscript: 'Exposant', subscript: 'Indice', clearFormat: 'Effacer toute la mise en forme', spacing: 'Espacement', spBefore: 'Avant', spAfter: 'Après', addSpBefore: 'Ajouter un espace avant le paragraphe', rmSpBefore: "Supprimer l'espace avant le paragraphe", addSpAfter: 'Ajouter un espace après le paragraphe', rmSpAfter: "Supprimer l'espace après le paragraphe",
     rev_insert: 'Inséré', rev_delete: 'Supprimé', rev_format: 'Mis en forme', rev_paragraph: 'Paragraphe',
     trackChanges: 'Suivi des modifications', tracking: 'Suivi', revAccept: 'Accepter', revReject: 'Refuser', revAcceptAll: 'Accepter toutes les modifications', revRejectAll: 'Refuser toutes les modifications', revPrev: 'Précédente', revNext: 'Suivante', revChanges: 'Modifications', revNone: 'Aucune modification ici.', revNoMore: 'Aucune autre modification.', trackOn: 'Suivi des modifications : activé', trackOff: 'Suivi des modifications : désactivé', revAuthor: 'Auteur',
     tableLayout: 'Disposition du tableau', rowsCols: 'Lignes et colonnes', insertAbove: 'Insérer au-dessus', insertBelow: 'Insérer en dessous', insertLeft: 'Insérer à gauche', insertRight: 'Insérer à droite', deleteRows: 'Supprimer les lignes', deleteCols: 'Supprimer les colonnes', deleteTable: 'Supprimer le tableau', mergeCells: 'Fusionner les cellules', tblMergeGroup: 'Fusionner', tblDelete: 'Supprimer',
@@ -762,6 +783,7 @@ const I18N = {
     exportFailed: 'Échec de l’export PDF', pasteFailed: 'Échec du collage (accès au presse-papiers refusé)', copied: 'Copié', crossParaUnsupported: 'La suppression multi-paragraphes n’est pas encore prise en charge',
   },
   es: {
+    styleTitle: 'Título', superscript: 'Superíndice', subscript: 'Subíndice', clearFormat: 'Borrar todo el formato', spacing: 'Espaciado', spBefore: 'Antes', spAfter: 'Después', addSpBefore: 'Agregar espacio antes del párrafo', rmSpBefore: 'Quitar espacio antes del párrafo', addSpAfter: 'Agregar espacio después del párrafo', rmSpAfter: 'Quitar espacio después del párrafo',
     rev_insert: 'Insertado', rev_delete: 'Eliminado', rev_format: 'Con formato', rev_paragraph: 'Párrafo',
     trackChanges: 'Control de cambios', tracking: 'Seguimiento', revAccept: 'Aceptar', revReject: 'Rechazar', revAcceptAll: 'Aceptar todos los cambios', revRejectAll: 'Rechazar todos los cambios', revPrev: 'Anterior', revNext: 'Siguiente', revChanges: 'Cambios', revNone: 'Aquí no hay ningún cambio.', revNoMore: 'No hay más cambios.', trackOn: 'Control de cambios: activado', trackOff: 'Control de cambios: desactivado', revAuthor: 'Autor',
     tableLayout: 'Presentación de tabla', rowsCols: 'Filas y columnas', insertAbove: 'Insertar arriba', insertBelow: 'Insertar debajo', insertLeft: 'Insertar a la izquierda', insertRight: 'Insertar a la derecha', deleteRows: 'Eliminar filas', deleteCols: 'Eliminar columnas', deleteTable: 'Eliminar tabla', mergeCells: 'Combinar celdas', tblMergeGroup: 'Combinar', tblDelete: 'Eliminar',
@@ -785,6 +807,7 @@ const I18N = {
     exportFailed: 'Error al exportar PDF', pasteFailed: 'Error al pegar (acceso al portapapeles denegado)', copied: 'Copiado', crossParaUnsupported: 'Eliminar entre párrafos aún no es compatible',
   },
   it: {
+    styleTitle: 'Titolo', superscript: 'Apice', subscript: 'Pedice', clearFormat: 'Cancella formattazione', spacing: 'Spaziatura', spBefore: 'Prima', spAfter: 'Dopo', addSpBefore: 'Aggiungi spazio prima del paragrafo', rmSpBefore: 'Rimuovi spazio prima del paragrafo', addSpAfter: 'Aggiungi spazio dopo il paragrafo', rmSpAfter: 'Rimuovi spazio dopo il paragrafo',
     rev_insert: 'Inserito', rev_delete: 'Eliminato', rev_format: 'Formattato', rev_paragraph: 'Paragrafo',
     trackChanges: 'Revisioni', tracking: 'Rilevamento', revAccept: 'Accetta', revReject: 'Rifiuta', revAcceptAll: 'Accetta tutte le modifiche', revRejectAll: 'Rifiuta tutte le modifiche', revPrev: 'Precedente', revNext: 'Successiva', revChanges: 'Modifiche', revNone: 'Nessuna modifica qui.', revNoMore: 'Non ci sono altre modifiche.', trackOn: 'Revisioni: attivate', trackOff: 'Revisioni: disattivate', revAuthor: 'Autore',
     tableLayout: 'Layout tabella', rowsCols: 'Righe e colonne', insertAbove: 'Inserisci sopra', insertBelow: 'Inserisci sotto', insertLeft: 'Inserisci a sinistra', insertRight: 'Inserisci a destra', deleteRows: 'Elimina righe', deleteCols: 'Elimina colonne', deleteTable: 'Elimina tabella', mergeCells: 'Unisci celle', tblMergeGroup: 'Unisci', tblDelete: 'Elimina',
@@ -808,6 +831,7 @@ const I18N = {
     exportFailed: 'Esportazione PDF non riuscita', pasteFailed: 'Incolla non riuscito (accesso agli appunti negato)', copied: 'Copiato', crossParaUnsupported: 'L’eliminazione tra paragrafi non è ancora supportata',
   },
   pt: {
+    styleTitle: 'Título', superscript: 'Sobrescrito', subscript: 'Subscrito', clearFormat: 'Limpar toda a formatação', spacing: 'Espaçamento', spBefore: 'Antes', spAfter: 'Depois', addSpBefore: 'Adicionar espaço antes do parágrafo', rmSpBefore: 'Remover espaço antes do parágrafo', addSpAfter: 'Adicionar espaço depois do parágrafo', rmSpAfter: 'Remover espaço depois do parágrafo',
     rev_insert: 'Inserido', rev_delete: 'Excluído', rev_format: 'Formatado', rev_paragraph: 'Parágrafo',
     trackChanges: 'Controlar alterações', tracking: 'Controle', revAccept: 'Aceitar', revReject: 'Rejeitar', revAcceptAll: 'Aceitar todas as alterações', revRejectAll: 'Rejeitar todas as alterações', revPrev: 'Anterior', revNext: 'Próxima', revChanges: 'Alterações', revNone: 'Nenhuma alteração aqui.', revNoMore: 'Não há mais alterações.', trackOn: 'Controlar alterações: ativado', trackOff: 'Controlar alterações: desativado', revAuthor: 'Autor',
     tableLayout: 'Layout da tabela', rowsCols: 'Linhas e colunas', insertAbove: 'Inserir acima', insertBelow: 'Inserir abaixo', insertLeft: 'Inserir à esquerda', insertRight: 'Inserir à direita', deleteRows: 'Excluir linhas', deleteCols: 'Excluir colunas', deleteTable: 'Excluir tabela', mergeCells: 'Mesclar células', tblMergeGroup: 'Mesclar', tblDelete: 'Excluir',
@@ -831,6 +855,7 @@ const I18N = {
     exportFailed: 'Falha ao exportar PDF', pasteFailed: 'Falha ao colar (acesso à área de transferência negado)', copied: 'Copiado', crossParaUnsupported: 'Excluir entre parágrafos ainda não é suportado',
   },
   ko: {
+    styleTitle: '제목', superscript: '위 첨자', subscript: '아래 첨자', clearFormat: '모든 서식 지우기', spacing: '간격', spBefore: '단락 앞', spAfter: '단락 뒤', addSpBefore: '단락 앞에 공백 추가', rmSpBefore: '단락 앞 공백 제거', addSpAfter: '단락 뒤에 공백 추가', rmSpAfter: '단락 뒤 공백 제거',
     rev_insert: '삽입', rev_delete: '삭제', rev_format: '서식 변경', rev_paragraph: '단락',
     trackChanges: '변경 내용 추적', tracking: '추적', revAccept: '적용', revReject: '적용 안 함', revAcceptAll: '모든 변경 내용 적용', revRejectAll: '모든 변경 내용 적용 안 함', revPrev: '이전', revNext: '다음', revChanges: '변경 내용', revNone: '여기에는 변경 내용이 없습니다.', revNoMore: '더 이상 변경 내용이 없습니다.', trackOn: '변경 내용 추적: 켜짐', trackOff: '변경 내용 추적: 꺼짐', revAuthor: '작성자',
     tableLayout: '표 레이아웃', rowsCols: '행 및 열', insertAbove: '위에 삽입', insertBelow: '아래에 삽입', insertLeft: '왼쪽에 삽입', insertRight: '오른쪽에 삽입', deleteRows: '행 삭제', deleteCols: '열 삭제', deleteTable: '표 삭제', mergeCells: '셀 병합', tblMergeGroup: '병합', tblDelete: '삭제',
@@ -854,6 +879,7 @@ const I18N = {
     exportFailed: 'PDF 내보내기 실패', pasteFailed: '붙여넣기 실패 (클립보드 접근 거부됨)', copied: '복사됨', crossParaUnsupported: '여러 단락에 걸친 삭제는 아직 지원되지 않습니다',
   },
   'zh-Hans': {
+    styleTitle: '标题', superscript: '上标', subscript: '下标', clearFormat: '清除所有格式', spacing: '间距', spBefore: '段前', spAfter: '段后', addSpBefore: '增加段落前的空格', rmSpBefore: '删除段落前的空格', addSpAfter: '增加段落后的空格', rmSpAfter: '删除段落后的空格',
     rev_insert: '插入', rev_delete: '删除', rev_format: '格式', rev_paragraph: '段落',
     trackChanges: '修订', tracking: '修订', revAccept: '接受', revReject: '拒绝', revAcceptAll: '接受所有修订', revRejectAll: '拒绝所有修订', revPrev: '上一处', revNext: '下一处', revChanges: '更改', revNone: '此处没有修订。', revNoMore: '没有更多修订。', trackOn: '修订：开', trackOff: '修订：关', revAuthor: '作者',
     tableLayout: '表格布局', rowsCols: '行和列', insertAbove: '在上方插入', insertBelow: '在下方插入', insertLeft: '在左侧插入', insertRight: '在右侧插入', deleteRows: '删除行', deleteCols: '删除列', deleteTable: '删除表格', mergeCells: '合并单元格', tblMergeGroup: '合并', tblDelete: '删除',
@@ -877,6 +903,7 @@ const I18N = {
     exportFailed: 'PDF 导出失败', pasteFailed: '粘贴失败（剪贴板访问被拒绝）', copied: '已复制', crossParaUnsupported: '暂不支持跨段落删除',
   },
   'zh-Hant': {
+    styleTitle: '標題', superscript: '上標', subscript: '下標', clearFormat: '清除所有格式設定', spacing: '間距', spBefore: '段落前', spAfter: '段落後', addSpBefore: '新增段落前的間距', rmSpBefore: '移除段落前的間距', addSpAfter: '新增段落後的間距', rmSpAfter: '移除段落後的間距',
     rev_insert: '插入', rev_delete: '刪除', rev_format: '格式設定', rev_paragraph: '段落',
     trackChanges: '追蹤修訂', tracking: '追蹤', revAccept: '接受', revReject: '拒絕', revAcceptAll: '接受所有變更', revRejectAll: '拒絕所有變更', revPrev: '上一個', revNext: '下一個', revChanges: '變更', revNone: '這裡沒有變更。', revNoMore: '沒有其他變更。', trackOn: '追蹤修訂：開啟', trackOff: '追蹤修訂：關閉', revAuthor: '作者',
     tableLayout: '表格版面配置', rowsCols: '列與欄', insertAbove: '插入上方列', insertBelow: '插入下方列', insertLeft: '插入左方欄', insertRight: '插入右方欄', deleteRows: '刪除列', deleteCols: '刪除欄', deleteTable: '刪除表格', mergeCells: '合併儲存格', tblMergeGroup: '合併', tblDelete: '刪除',
@@ -929,6 +956,8 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
   });
+  // The style gallery names Word's built-in styles in the page's language.
+  if (typeof modelDoc !== 'undefined' && modelDoc) renderStyleGallery();
 }
 
 // ---- WASM ----
@@ -2226,6 +2255,20 @@ hiddenInput.addEventListener('keydown', e => {
     if (!e.altKey && (k === 'b' || k === 'i' || k === 'u')) {
       e.preventDefault();
       $(k === 'b' ? 'btnBold' : k === 'i' ? 'btnItalic' : 'btnUnderline').click();
+    } else if (!e.altKey && (k === '+' || (e.shiftKey && e.code === 'Equal'))) {
+      // Word: Ctrl+Shift+= superscript, Ctrl+= subscript.
+      e.preventDefault();
+      toggleVertAlign('superscript');
+    } else if (!e.altKey && !e.shiftKey && k === '=') {
+      e.preventDefault();
+      toggleVertAlign('subscript');
+    } else if (e.altKey && !e.shiftKey && ['1', '2', '3'].includes(e.key)) {
+      // Word: Ctrl+Alt+1, 2, 3 for the headings; Ctrl+Shift+N for Normal.
+      e.preventDefault();
+      applyParagraphStyle('heading ' + e.key);
+    } else if (!e.altKey && e.shiftKey && k === 'n') {
+      e.preventDefault();
+      applyParagraphStyle('Normal');
     } else if (e.altKey && k === 'f') {
       e.preventDefault();
       openFootnoteDialog();
@@ -2551,6 +2594,7 @@ function openModel(bytes) {
   try { modelDoc = new DocxDocument(bytes); }
   catch (e) { modelDoc = null; console.warn('Model editing unavailable:', e); }
   showTracking();
+  renderStyleGallery();
 }
 
 // The cell path of a layout element, as DocxDocument.locate() takes it.
@@ -2613,6 +2657,7 @@ function applyModelEdits(edits, cursorAfter, opts = {}) {
 // with the cursor going to `cursorAfter`.
 function modelChanged(cursorAfter) {
   currentDocx = new Uint8Array(modelDoc.save());
+  renderStyleGallery();
   documentEdited();
   pendingEdit = null;
   pendingCursorRestore = null;
@@ -2793,6 +2838,11 @@ function runPatch(style) {
   if (style.bold != null) toggle('w:b', style.bold);
   if (style.italic != null) toggle('w:i', style.italic);
   if (style.underline != null) set.push({ name: 'w:u', attrs: [['w:val', style.underline ? 'single' : 'none']] });
+  if (style.strikethrough != null) toggle('w:strike', style.strikethrough);
+  if (style.vert_align) {
+    if (style.vert_align === 'baseline') remove.push('w:vertAlign');
+    else set.push({ name: 'w:vertAlign', attrs: [['w:val', style.vert_align]] });
+  }
   if (style.color) set.push({ name: 'w:color', attrs: [['w:val', String(style.color).replace('#', '')]] });
   if (style.highlight) {
     if (style.highlight === 'none') remove.push('w:highlight');
@@ -3842,6 +3892,86 @@ function stepRevision(dir) {
 $('btnPrevRev').addEventListener('click', () => stepRevision(-1));
 $('btnNextRev').addEventListener('click', () => stepRevision(1));
 
+// ---- Home: superscript, subscript, clear formatting, paragraph spacing ----
+// The paragraphs a paragraph command acts on: the selection's, or the
+// caret's; `at` is where the caret goes back to.
+function paragraphRangeForCommand() {
+  const sel = selectionModelRange();
+  const at = cursorModelPos();
+  const from = sel ? sel.from : at, to = sel ? sel.to : at;
+  return from ? { from, to, at: at || from } : null;
+}
+
+// Word's Superscript and Subscript: on for the selection, or off when all
+// of it already has that alignment.
+function toggleVertAlign(kind) {
+  if (!modelDoc) { applyRunFormat({ vert_align: kind }); return; }
+  const sel = selectionModelRange();
+  if (!sel) { $('statusText').textContent = t('noCursor'); return; }
+  let now = null;
+  try { now = modelDoc.vert_align(JSON.stringify(sel.from), JSON.stringify(sel.to)); } catch (e) {}
+  applyRunFormat({ vert_align: now === kind ? 'baseline' : kind });
+}
+$('btnSup').addEventListener('click', () => toggleVertAlign('superscript'));
+$('btnSub').addEventListener('click', () => toggleVertAlign('subscript'));
+
+// Clear All Formatting: the paragraphs become Normal with no direct
+// formatting; the selected text loses its character formatting.
+function clearFormatting() {
+  if (!modelDoc) return;
+  const r = paragraphRangeForCommand();
+  if (!r) { $('statusText').textContent = t('noCursor'); return; }
+  try { applyModelEdits(JSON.parse(modelDoc.clear_formatting_edits(JSON.stringify(r.from), JSON.stringify(r.to))), r.at); }
+  catch (e) { $('statusText').textContent = String(e.message || e); }
+}
+$('btnClearFmt').addEventListener('click', clearFormatting);
+
+/** Space before and/or after the paragraphs, in points (null: unchanged). */
+function setParagraphSpacing(beforePt, afterPt) {
+  if (!modelDoc) return;
+  const r = paragraphRangeForCommand();
+  if (!r) { $('statusText').textContent = t('noCursor'); return; }
+  const tw = v => v == null || isNaN(v) ? -1 : Math.round(v * 20);
+  try { applyModelEdits(JSON.parse(modelDoc.spacing_edits(JSON.stringify(r.from), JSON.stringify(r.to), tw(beforePt), tw(afterPt))), r.at); }
+  catch (e) { $('statusText').textContent = String(e.message || e); }
+}
+
+// The caret paragraph's format: its style lit in the gallery, its spacing
+// in the Layout tab's boxes and the line spacing menu's wording.
+var caretParaFormat = null;
+function showParagraphFormat() {
+  const at = cursorModelPos();
+  caretParaFormat = null;
+  if (modelDoc && at) {
+    try { caretParaFormat = JSON.parse(modelDoc.paragraph_format(JSON.stringify(at))); } catch (e) {}
+  }
+  const name = (caretParaFormat?.style || '').toLowerCase();
+  document.querySelectorAll('#styGallery .stylebtn').forEach(b => b.classList.toggle('active', !!name && b.dataset.style.toLowerCase() === name));
+  const pt = v => String(Math.round(v / 2) / 10);
+  if ($('spBefore') && document.activeElement !== $('spBefore')) $('spBefore').value = caretParaFormat ? pt(caretParaFormat.before) : '';
+  if ($('spAfter') && document.activeElement !== $('spAfter')) $('spAfter').value = caretParaFormat ? pt(caretParaFormat.after) : '';
+  const before = caretParaFormat?.before || 0, after = caretParaFormat?.after || 0;
+  $('lsBefore').textContent = t(before > 0 ? 'rmSpBefore' : 'addSpBefore');
+  $('lsAfter').textContent = t(after > 0 ? 'rmSpAfter' : 'addSpAfter');
+}
+// Word's menu items: add 12pt before, or take it away; after, likewise.
+$('lsBefore').addEventListener('click', e => {
+  e.stopPropagation(); $('lsPop').classList.remove('show');
+  setParagraphSpacing((caretParaFormat?.before || 0) > 0 ? 0 : 12, null);
+});
+$('lsAfter').addEventListener('click', e => {
+  e.stopPropagation(); $('lsPop').classList.remove('show');
+  setParagraphSpacing(null, (caretParaFormat?.after || 0) > 0 ? 0 : 12);
+});
+for (const [id, side] of [['spBefore', 'before'], ['spAfter', 'after']]) {
+  $(id).addEventListener('change', e => {
+    const v = parseFloat(e.target.value);
+    if (isNaN(v) || v < 0) { showParagraphFormat(); return; }
+    setParagraphSpacing(side === 'before' ? v : null, side === 'after' ? v : null);
+  });
+  $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); });
+}
+
 // ---- Find and replace ----
 // Over the body's text as the model holds it: a field's code (between its
 // begin and separator marks) is not searched, its result is. A match is
@@ -4218,6 +4348,7 @@ function ribbonElements() {
 function syncRibbonFromCursor() {
   showTableTab();
   showTracking();
+  showParagraphFormat();
   const els = ribbonElements();
   if (!els.length) return;
   const all = k => els.every(e => !!e[k]);
@@ -4409,10 +4540,57 @@ function syncPageSizeButtons(layout) {
 document.addEventListener('oxi:layout', e => syncPageSizeButtons(e.detail));
 
 // ---- Home: styles group ----
-$('styNormal').addEventListener('click', () => applyParaFormat({ style_id: 'Normal' }));
-$('styH1').addEventListener('click', () => applyParaFormat({ style_id: 'Heading1' }));
-$('styH2').addEventListener('click', () => applyParaFormat({ style_id: 'Heading2' }));
-$('styH3').addEventListener('click', () => applyParaFormat({ style_id: 'Heading3' }));
+// The gallery shows the document's quick styles (Word's built-in ones it
+// lacks are defined when first used); a click gives the caret's (or the
+// selection's) paragraphs that style.
+var STYLE_LABELS = { 'normal': 'styleNormal', 'heading 1': 'heading1', 'heading 2': 'heading2', 'heading 3': 'heading3', 'title': 'styleTitle' };
+function styleLabel(name) { const k = STYLE_LABELS[name.toLowerCase()]; return k ? t(k) : name; }
+var galleryKey = '';
+function renderStyleGallery() {
+  const g = $('styGallery');
+  if (!g || !modelDoc) return;
+  let json;
+  try { json = modelDoc.paragraph_styles(); } catch (e) { return; }
+  // Typing does not change the styles: build the gallery only when they do.
+  if (json + curLang === galleryKey) { showParagraphFormat(); return; }
+  galleryKey = json + curLang;
+  const list = JSON.parse(json);
+  g.innerHTML = '';
+  for (const st of list.slice(0, 24)) {
+    const b = document.createElement('button');
+    b.className = 'stylebtn';
+    b.dataset.style = st.name;
+    b.title = styleLabel(st.name);
+    const sp = document.createElement('span');
+    sp.className = 'sp';
+    sp.textContent = 'Aa';
+    sp.style.fontSize = Math.max(10, Math.min(18, 7 + st.size * 0.45)) + 'px';
+    if (st.bold) sp.style.fontWeight = 'bold';
+    if (st.italic) sp.style.fontStyle = 'italic';
+    if (st.color) sp.style.color = '#' + st.color;
+    const sn = document.createElement('span');
+    sn.className = 'sn';
+    sn.textContent = styleLabel(st.name);
+    b.append(sp, sn);
+    g.appendChild(b);
+  }
+  showParagraphFormat();
+}
+$('styGallery').addEventListener('click', e => {
+  const b = e.target.closest('.stylebtn');
+  if (b) applyParagraphStyle(b.dataset.style);
+});
+function applyParagraphStyle(name) {
+  if (!modelDoc) {
+    const ids = { 'normal': 'Normal', 'heading 1': 'Heading1', 'heading 2': 'Heading2', 'heading 3': 'Heading3' };
+    if (ids[name.toLowerCase()]) applyParaFormat({ style_id: ids[name.toLowerCase()] });
+    return;
+  }
+  const r = paragraphRangeForCommand();
+  if (!r) { $('statusText').textContent = t('noCursor'); return; }
+  try { applyModelEdits(JSON.parse(modelDoc.style_edits(JSON.stringify(r.from), JSON.stringify(r.to), name)), r.at); }
+  catch (e) { $('statusText').textContent = String(e.message || e); }
+}
 
 // ---- File menu ----
 const fileMenu = $('fileMenu');
