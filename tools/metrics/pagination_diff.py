@@ -55,6 +55,12 @@ def normalize_text(s: str) -> str:
     # Oxi's dump carries the rendered text (w:caps / w:smallCaps applied);
     # Word Range.Text keeps the source case. Compare case-insensitively.
     s = s.lower()
+    # 2026-11-30: an undefined-bookmark field draws Word's error text in the page,
+    # but Range.Text (the Word truth) leaves the field result out. Oxi's dump
+    # carries the drawn text, so its record starts with the error string and
+    # the prefix match fell through to a same-named paragraph pages away
+    # (ja/reference__0b6f3b32 p8 «重度心身障害者手当» etc., 13e1b7fc).
+    s = s.replace("エラー! ブックマークが定義されていません。", "").replace("error! bookmark not defined.", "")
     s = s.replace("　", " ")
     # Word Range.Text control-char placeholders vs Oxi's parsed text (S747):
     #    = SOFT HYPHEN (U+00AD) placeholder — Oxi strips SHY (invisible)
