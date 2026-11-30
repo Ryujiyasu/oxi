@@ -4647,10 +4647,16 @@ impl<'a> LineBreaker<'a> {
                 // round(cum) for such a character (integer comparisons kept).
                 // A synthesized bold advance is a fractional font unit;
                 // retain that precision across the line as well.
+                // OXI_CUM_TW (2026-11-30, default ON, opt-out _DISABLE): with design-width
+                // advances (OXI_DESIGN_WIDTH) every character takes the cumulative twips
+                // increment, not its own rounded width. devP ja/creative__5d4b1a04 (ＭＳ Ｐゴシック
+                // 12, compat 14): per-character rounding let «跡» end at 510.30 against a 510.25
+                // margin; Word wraps it (its line ends «遺» at 498.41).
                 let s1317_grid_char = ((char_grid_extra < 0.0
                     || (s466_grid_expand && char_grid_extra > 0.0))
                     && !crate::env_flag!("OXI_S1317_DISABLE"))
-                    || char_metrics.synthetic_bold_advance > 0.0;
+                    || char_metrics.synthetic_bold_advance > 0.0
+                    || (!crate::env_flag!("OXI_CUM_TW_DISABLE") && !crate::env_flag!("OXI_DESIGN_WIDTH_DISABLE"));
                 let s1317_inc = |cum: f32, cw: f32| -> i32 { pt_to_tw(cum + cw) - pt_to_tw(cum) };
                 // OXI_NBSP_SPACE_BIND (2026-10-11, default ON, opt-out _DISABLE): a
                 // space right after a NO-BREAK SPACE is not a break opportunity --
