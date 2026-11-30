@@ -224,6 +224,11 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
   <symbol id="i-del-col" viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="12" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3 5l10 6M13 5L3 11" stroke="#C42B1C" stroke-width="1.4"/></symbol>
   <symbol id="i-del-tbl" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor"/><line x1="8" y1="2" x2="8" y2="14" stroke="currentColor"/><path d="M4 4l8 8M12 4l-8 8" stroke="#C42B1C" stroke-width="1.4"/></symbol>
   <symbol id="i-merge-cells" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 8h3M5.5 6.5L7 8 5.5 9.5M12 8H9M10.5 6.5L9 8l1.5 1.5" stroke="currentColor" stroke-width="1.1" fill="none"/></symbol>
+  <symbol id="i-track" viewBox="0 0 16 16"><path d="M3 12.5l1-3.5 7-7 2.5 2.5-7 7z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2 14.5h12" stroke="#C42B1C" stroke-width="1.4"/></symbol>
+  <symbol id="i-accept" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M5 8.2l2 2 4-4.4" fill="none" stroke="#1E7B34" stroke-width="1.6"/></symbol>
+  <symbol id="i-reject" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#C42B1C" stroke-width="1.6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
   <symbol id="i-tbl" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="2" y1="6" x2="14" y2="6" stroke="currentColor"/><line x1="2" y1="10" x2="14" y2="10" stroke="currentColor"/><line x1="6" y1="2" x2="6" y2="14" stroke="currentColor"/><line x1="10" y1="2" x2="10" y2="14" stroke="currentColor"/></symbol>
   <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-fn" viewBox="0 0 16 16"><path d="M2 4h8M2 7h8M2 10h5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.5 13.5h4" stroke="currentColor" stroke-width="1"/><text x="10.5" y="7" font-size="7" font-family="sans-serif" fill="currentColor">1</text></symbol>
@@ -404,6 +409,17 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
     <button class="rb lg" id="btnNewComment"><svg><use href="#i-cm"/></svg> <span data-i18n="newComment">New Comment</span></button>
     <button class="rb lg" id="btnShowComments"><svg><use href="#i-cm"/></svg> <span data-i18n="showComments">Show Comments</span></button>
   </div><span class="rg-l" data-i18n="comments">Comments</span></div>
+  <div class="rg"><div class="rr" style="gap:6px">
+    <button class="rb lg" id="btnTrack"><svg><use href="#i-track"/></svg> <span data-i18n="trackChanges">Track Changes</span></button>
+  </div><span class="rg-l" data-i18n="tracking">Tracking</span></div>
+  <div class="rg"><div class="rr" style="gap:4px">
+    <button class="rb lg" id="btnAccept"><svg><use href="#i-accept"/></svg> <span data-i18n="revAccept">Accept</span></button>
+    <button class="rb lg" id="btnReject"><svg><use href="#i-reject"/></svg> <span data-i18n="revReject">Reject</span></button>
+    <button class="rb lg" id="btnAcceptAll"><svg><use href="#i-accept"/></svg> <span data-i18n="revAcceptAll">Accept All Changes</span></button>
+    <button class="rb lg" id="btnRejectAll"><svg><use href="#i-reject"/></svg> <span data-i18n="revRejectAll">Reject All Changes</span></button>
+    <button class="rb lg" id="btnPrevRev"><svg><use href="#i-prev"/></svg> <span data-i18n="revPrev">Previous</span></button>
+    <button class="rb lg" id="btnNextRev"><svg><use href="#i-next"/></svg> <span data-i18n="revNext">Next</span></button>
+  </div><span class="rg-l" data-i18n="revChanges">Changes</span></div>
 </div>
 
 <!-- Mailings ribbon -->
@@ -626,6 +642,8 @@ fontLoader.standIns = true;
 // ---- i18n ----
 const I18N = {
   en: {
+    rev_insert: 'Inserted', rev_delete: 'Deleted', rev_format: 'Formatted', rev_paragraph: 'Paragraph',
+    trackChanges: 'Track Changes', tracking: 'Tracking', revAccept: 'Accept', revReject: 'Reject', revAcceptAll: 'Accept All Changes', revRejectAll: 'Reject All Changes', revPrev: 'Previous', revNext: 'Next', revChanges: 'Changes', revNone: 'No change here.', revNoMore: 'No more changes.', trackOn: 'Track Changes: On', trackOff: 'Track Changes: Off', revAuthor: 'Author',
     tableLayout: 'Table Layout', rowsCols: 'Rows & Columns', insertAbove: 'Insert Above', insertBelow: 'Insert Below', insertLeft: 'Insert Left', insertRight: 'Insert Right', deleteRows: 'Delete Rows', deleteCols: 'Delete Columns', deleteTable: 'Delete Table', mergeCells: 'Merge Cells', tblMergeGroup: 'Merge', tblDelete: 'Delete',
     review: 'Review', newComment: 'New Comment', showComments: 'Show Comments', comments: 'Comments', cmNone: 'No comments in this document.', cmReply: 'Reply', cmReplyHint: 'Reply…', cmResolve: 'Resolve', cmReopen: 'Reopen', cmDelete: 'Delete', cmYou: 'You', cmNoAnchor: 'This comment is in a table; replies are not supported there yet.', picBad: 'Pictures can be PNG, JPEG, GIF or BMP.',
     mailMerge: 'Mail Merge', mailings: 'Mailings', mergeField: 'Field name', source: 'Source',
@@ -661,6 +679,8 @@ const I18N = {
     exportFailed: 'PDF export failed', pasteFailed: 'Paste failed (clipboard access denied)', copied: 'Copied', crossParaUnsupported: 'Cross-paragraph delete is not supported yet',
   },
   ja: {
+    rev_insert: '挿入', rev_delete: '削除', rev_format: '書式変更', rev_paragraph: '段落',
+    trackChanges: '変更履歴の記録', tracking: '変更履歴', revAccept: '承諾', revReject: '元に戻す', revAcceptAll: 'すべての変更を反映', revRejectAll: 'すべての変更を元に戻す', revPrev: '前へ', revNext: '次へ', revChanges: '変更箇所', revNone: 'ここに変更箇所はありません。', revNoMore: 'これ以上変更箇所はありません。', trackOn: '変更履歴の記録: オン', trackOff: '変更履歴の記録: オフ', revAuthor: '作成者',
     tableLayout: '表のレイアウト', rowsCols: '行と列', insertAbove: '上に行を挿入', insertBelow: '下に行を挿入', insertLeft: '左に列を挿入', insertRight: '右に列を挿入', deleteRows: '行の削除', deleteCols: '列の削除', deleteTable: '表の削除', mergeCells: 'セルの結合', tblMergeGroup: '結合', tblDelete: '削除',
     review: '校閲', newComment: '新しいコメント', showComments: 'コメントの表示', comments: 'コメント', cmNone: 'この文書にコメントはありません。', cmReply: '返信', cmReplyHint: '返信…', cmResolve: '解決', cmReopen: '再び開く', cmDelete: '削除', cmYou: 'あなた', cmNoAnchor: '表の中のコメントには、まだ返信できません。', picBad: '画像は PNG、JPEG、GIF、BMP が使えます。',
     mailMerge: '差し込み印刷', mailings: '差し込み文書', mergeField: 'フィールド名', source: 'ソース',
@@ -696,6 +716,8 @@ const I18N = {
     exportFailed: 'PDF エクスポートに失敗しました', pasteFailed: '貼り付けできませんでした（クリップボードへのアクセスが拒否されました）', copied: 'コピーしました', crossParaUnsupported: '段落をまたぐ削除は未対応です',
   },
   de: {
+    rev_insert: 'Eingefügt', rev_delete: 'Gelöscht', rev_format: 'Formatiert', rev_paragraph: 'Absatz',
+    trackChanges: 'Änderungen nachverfolgen', tracking: 'Nachverfolgung', revAccept: 'Annehmen', revReject: 'Ablehnen', revAcceptAll: 'Alle Änderungen annehmen', revRejectAll: 'Alle Änderungen ablehnen', revPrev: 'Vorherige', revNext: 'Nächste', revChanges: 'Änderungen', revNone: 'Hier ist keine Änderung.', revNoMore: 'Keine weiteren Änderungen.', trackOn: 'Nachverfolgung: Ein', trackOff: 'Nachverfolgung: Aus', revAuthor: 'Autor',
     tableLayout: 'Tabellenlayout', rowsCols: 'Zeilen und Spalten', insertAbove: 'Darüber einfügen', insertBelow: 'Darunter einfügen', insertLeft: 'Links einfügen', insertRight: 'Rechts einfügen', deleteRows: 'Zeilen löschen', deleteCols: 'Spalten löschen', deleteTable: 'Tabelle löschen', mergeCells: 'Zellen verbinden', tblMergeGroup: 'Zusammenführen', tblDelete: 'Löschen',
     new: 'Neu', newDoc: 'Neues Dokument',
     open: 'Öffnen', save: 'Speichern', undo: 'Rückgängig', redo: 'Wiederholen',
@@ -717,6 +739,8 @@ const I18N = {
     exportFailed: 'PDF-Export fehlgeschlagen', pasteFailed: 'Einfügen fehlgeschlagen (Zwischenablage-Zugriff verweigert)', copied: 'Kopiert', crossParaUnsupported: 'Absatzübergreifendes Löschen wird noch nicht unterstützt',
   },
   fr: {
+    rev_insert: 'Inséré', rev_delete: 'Supprimé', rev_format: 'Mis en forme', rev_paragraph: 'Paragraphe',
+    trackChanges: 'Suivi des modifications', tracking: 'Suivi', revAccept: 'Accepter', revReject: 'Refuser', revAcceptAll: 'Accepter toutes les modifications', revRejectAll: 'Refuser toutes les modifications', revPrev: 'Précédente', revNext: 'Suivante', revChanges: 'Modifications', revNone: 'Aucune modification ici.', revNoMore: 'Aucune autre modification.', trackOn: 'Suivi des modifications : activé', trackOff: 'Suivi des modifications : désactivé', revAuthor: 'Auteur',
     tableLayout: 'Disposition du tableau', rowsCols: 'Lignes et colonnes', insertAbove: 'Insérer au-dessus', insertBelow: 'Insérer en dessous', insertLeft: 'Insérer à gauche', insertRight: 'Insérer à droite', deleteRows: 'Supprimer les lignes', deleteCols: 'Supprimer les colonnes', deleteTable: 'Supprimer le tableau', mergeCells: 'Fusionner les cellules', tblMergeGroup: 'Fusionner', tblDelete: 'Supprimer',
     new: 'Nouveau', newDoc: 'Nouveau document',
     open: 'Ouvrir', save: 'Enregistrer', undo: 'Annuler', redo: 'Rétablir',
@@ -738,6 +762,8 @@ const I18N = {
     exportFailed: 'Échec de l’export PDF', pasteFailed: 'Échec du collage (accès au presse-papiers refusé)', copied: 'Copié', crossParaUnsupported: 'La suppression multi-paragraphes n’est pas encore prise en charge',
   },
   es: {
+    rev_insert: 'Insertado', rev_delete: 'Eliminado', rev_format: 'Con formato', rev_paragraph: 'Párrafo',
+    trackChanges: 'Control de cambios', tracking: 'Seguimiento', revAccept: 'Aceptar', revReject: 'Rechazar', revAcceptAll: 'Aceptar todos los cambios', revRejectAll: 'Rechazar todos los cambios', revPrev: 'Anterior', revNext: 'Siguiente', revChanges: 'Cambios', revNone: 'Aquí no hay ningún cambio.', revNoMore: 'No hay más cambios.', trackOn: 'Control de cambios: activado', trackOff: 'Control de cambios: desactivado', revAuthor: 'Autor',
     tableLayout: 'Presentación de tabla', rowsCols: 'Filas y columnas', insertAbove: 'Insertar arriba', insertBelow: 'Insertar debajo', insertLeft: 'Insertar a la izquierda', insertRight: 'Insertar a la derecha', deleteRows: 'Eliminar filas', deleteCols: 'Eliminar columnas', deleteTable: 'Eliminar tabla', mergeCells: 'Combinar celdas', tblMergeGroup: 'Combinar', tblDelete: 'Eliminar',
     new: 'Nuevo', newDoc: 'Nuevo documento',
     open: 'Abrir', save: 'Guardar', undo: 'Deshacer', redo: 'Rehacer',
@@ -759,6 +785,8 @@ const I18N = {
     exportFailed: 'Error al exportar PDF', pasteFailed: 'Error al pegar (acceso al portapapeles denegado)', copied: 'Copiado', crossParaUnsupported: 'Eliminar entre párrafos aún no es compatible',
   },
   it: {
+    rev_insert: 'Inserito', rev_delete: 'Eliminato', rev_format: 'Formattato', rev_paragraph: 'Paragrafo',
+    trackChanges: 'Revisioni', tracking: 'Rilevamento', revAccept: 'Accetta', revReject: 'Rifiuta', revAcceptAll: 'Accetta tutte le modifiche', revRejectAll: 'Rifiuta tutte le modifiche', revPrev: 'Precedente', revNext: 'Successiva', revChanges: 'Modifiche', revNone: 'Nessuna modifica qui.', revNoMore: 'Non ci sono altre modifiche.', trackOn: 'Revisioni: attivate', trackOff: 'Revisioni: disattivate', revAuthor: 'Autore',
     tableLayout: 'Layout tabella', rowsCols: 'Righe e colonne', insertAbove: 'Inserisci sopra', insertBelow: 'Inserisci sotto', insertLeft: 'Inserisci a sinistra', insertRight: 'Inserisci a destra', deleteRows: 'Elimina righe', deleteCols: 'Elimina colonne', deleteTable: 'Elimina tabella', mergeCells: 'Unisci celle', tblMergeGroup: 'Unisci', tblDelete: 'Elimina',
     new: 'Nuovo', newDoc: 'Nuovo documento',
     open: 'Apri', save: 'Salva', undo: 'Annulla', redo: 'Ripristina',
@@ -780,6 +808,8 @@ const I18N = {
     exportFailed: 'Esportazione PDF non riuscita', pasteFailed: 'Incolla non riuscito (accesso agli appunti negato)', copied: 'Copiato', crossParaUnsupported: 'L’eliminazione tra paragrafi non è ancora supportata',
   },
   pt: {
+    rev_insert: 'Inserido', rev_delete: 'Excluído', rev_format: 'Formatado', rev_paragraph: 'Parágrafo',
+    trackChanges: 'Controlar alterações', tracking: 'Controle', revAccept: 'Aceitar', revReject: 'Rejeitar', revAcceptAll: 'Aceitar todas as alterações', revRejectAll: 'Rejeitar todas as alterações', revPrev: 'Anterior', revNext: 'Próxima', revChanges: 'Alterações', revNone: 'Nenhuma alteração aqui.', revNoMore: 'Não há mais alterações.', trackOn: 'Controlar alterações: ativado', trackOff: 'Controlar alterações: desativado', revAuthor: 'Autor',
     tableLayout: 'Layout da tabela', rowsCols: 'Linhas e colunas', insertAbove: 'Inserir acima', insertBelow: 'Inserir abaixo', insertLeft: 'Inserir à esquerda', insertRight: 'Inserir à direita', deleteRows: 'Excluir linhas', deleteCols: 'Excluir colunas', deleteTable: 'Excluir tabela', mergeCells: 'Mesclar células', tblMergeGroup: 'Mesclar', tblDelete: 'Excluir',
     new: 'Novo', newDoc: 'Novo documento',
     open: 'Abrir', save: 'Salvar', undo: 'Desfazer', redo: 'Refazer',
@@ -801,6 +831,8 @@ const I18N = {
     exportFailed: 'Falha ao exportar PDF', pasteFailed: 'Falha ao colar (acesso à área de transferência negado)', copied: 'Copiado', crossParaUnsupported: 'Excluir entre parágrafos ainda não é suportado',
   },
   ko: {
+    rev_insert: '삽입', rev_delete: '삭제', rev_format: '서식 변경', rev_paragraph: '단락',
+    trackChanges: '변경 내용 추적', tracking: '추적', revAccept: '적용', revReject: '적용 안 함', revAcceptAll: '모든 변경 내용 적용', revRejectAll: '모든 변경 내용 적용 안 함', revPrev: '이전', revNext: '다음', revChanges: '변경 내용', revNone: '여기에는 변경 내용이 없습니다.', revNoMore: '더 이상 변경 내용이 없습니다.', trackOn: '변경 내용 추적: 켜짐', trackOff: '변경 내용 추적: 꺼짐', revAuthor: '작성자',
     tableLayout: '표 레이아웃', rowsCols: '행 및 열', insertAbove: '위에 삽입', insertBelow: '아래에 삽입', insertLeft: '왼쪽에 삽입', insertRight: '오른쪽에 삽입', deleteRows: '행 삭제', deleteCols: '열 삭제', deleteTable: '표 삭제', mergeCells: '셀 병합', tblMergeGroup: '병합', tblDelete: '삭제',
     new: '새로', newDoc: '새 문서',
     open: '열기', save: '저장', undo: '실행 취소', redo: '다시 실행',
@@ -822,6 +854,8 @@ const I18N = {
     exportFailed: 'PDF 내보내기 실패', pasteFailed: '붙여넣기 실패 (클립보드 접근 거부됨)', copied: '복사됨', crossParaUnsupported: '여러 단락에 걸친 삭제는 아직 지원되지 않습니다',
   },
   'zh-Hans': {
+    rev_insert: '插入', rev_delete: '删除', rev_format: '格式', rev_paragraph: '段落',
+    trackChanges: '修订', tracking: '修订', revAccept: '接受', revReject: '拒绝', revAcceptAll: '接受所有修订', revRejectAll: '拒绝所有修订', revPrev: '上一处', revNext: '下一处', revChanges: '更改', revNone: '此处没有修订。', revNoMore: '没有更多修订。', trackOn: '修订：开', trackOff: '修订：关', revAuthor: '作者',
     tableLayout: '表格布局', rowsCols: '行和列', insertAbove: '在上方插入', insertBelow: '在下方插入', insertLeft: '在左侧插入', insertRight: '在右侧插入', deleteRows: '删除行', deleteCols: '删除列', deleteTable: '删除表格', mergeCells: '合并单元格', tblMergeGroup: '合并', tblDelete: '删除',
     new: '新建', newDoc: '新建文档',
     open: '打开', save: '保存', undo: '撤销', redo: '重做',
@@ -843,6 +877,8 @@ const I18N = {
     exportFailed: 'PDF 导出失败', pasteFailed: '粘贴失败（剪贴板访问被拒绝）', copied: '已复制', crossParaUnsupported: '暂不支持跨段落删除',
   },
   'zh-Hant': {
+    rev_insert: '插入', rev_delete: '刪除', rev_format: '格式設定', rev_paragraph: '段落',
+    trackChanges: '追蹤修訂', tracking: '追蹤', revAccept: '接受', revReject: '拒絕', revAcceptAll: '接受所有變更', revRejectAll: '拒絕所有變更', revPrev: '上一個', revNext: '下一個', revChanges: '變更', revNone: '這裡沒有變更。', revNoMore: '沒有其他變更。', trackOn: '追蹤修訂：開啟', trackOff: '追蹤修訂：關閉', revAuthor: '作者',
     tableLayout: '表格版面配置', rowsCols: '列與欄', insertAbove: '插入上方列', insertBelow: '插入下方列', insertLeft: '插入左方欄', insertRight: '插入右方欄', deleteRows: '刪除列', deleteCols: '刪除欄', deleteTable: '刪除表格', mergeCells: '合併儲存格', tblMergeGroup: '合併', tblDelete: '刪除',
     new: '新增', newDoc: '新建文件',
     open: '開啟', save: '儲存', undo: '復原', redo: '取消復原',
@@ -2514,6 +2550,7 @@ async function deleteChar(dir) {
 function openModel(bytes) {
   try { modelDoc = new DocxDocument(bytes); }
   catch (e) { modelDoc = null; console.warn('Model editing unavailable:', e); }
+  showTracking();
 }
 
 // The cell path of a layout element, as DocxDocument.locate() takes it.
@@ -2551,10 +2588,20 @@ function selectionModelRange() {
 
 // Apply edits to the model, save it as the current file, re-lay it out and
 // put the cursor at `cursorAfter`. False when the model refused the edits.
-function applyModelEdits(edits, cursorAfter) {
+function applyModelEdits(edits, cursorAfter, opts = {}) {
   // A merged record on show is not the document: edits wait for the preview
   // to be turned off.
   if (mm.preview) { $('statusText').textContent = t('mmPreviewing'); return false; }
+  // With Track Changes on, typing, deleting and Enter are recorded as
+  // changes; the deleted text stays, so positions after it move past it.
+  if (trackingOn() && edits.some(e => ['insert_text', 'delete', 'replace', 'split_paragraph'].includes(e.op))) {
+    try {
+      const plan = JSON.parse(modelDoc.track_edits(JSON.stringify(edits), revisionAuthor(), revisionDate(),
+        cursorAfter ? JSON.stringify(cursorAfter) : ''));
+      edits = plan.edits;
+      if (!opts.cursorStays && plan.cursor) cursorAfter = plan.cursor;
+    } catch (e) { console.warn('Tracking refused:', e); $('statusText').textContent = String(e.message || e); return false; }
+  }
   try { modelDoc.apply(JSON.stringify(edits)); }
   catch (e) { console.warn('Edit refused:', e); $('statusText').textContent = String(e.message || e); return false; }
   modelChanged(cursorAfter);
@@ -2712,12 +2759,17 @@ function modelDelete(dir) {
       if (unnumber.length) return applyModelEdits(unnumber, at);
       if (at.para === 0) return true;
       const prevLen = paragraphEnd(modelDoc.paragraph_text(at.para - 1));
-      return applyModelEdits([{ op: 'join_paragraphs', para: at.para - 1 }], { para: at.para - 1, offset: prevLen });
+      const prevEnd = { para: at.para - 1, offset: prevLen };
+      // Tracked, the mark is marked deleted and the caret goes before it.
+      if (trackingOn()) return applyModelEdits([{ op: 'delete', from: prevEnd, to: at }], prevEnd, { cursorStays: true });
+      return applyModelEdits([{ op: 'join_paragraphs', para: at.para - 1 }], prevEnd);
     }
     const from = { para: at.para, offset: stepOffset(text, at.offset, -1) };
-    return applyModelEdits([{ op: 'delete', from, to: at }], from);
+    // Tracked, Backspace leaves the caret before the character it marked.
+    return applyModelEdits([{ op: 'delete', from, to: at }], from, { cursorStays: true });
   }
   if (at.offset >= paragraphEnd(text)) {
+    if (trackingOn()) return applyModelEdits([{ op: 'delete', from: at, to: { para: at.para + 1, offset: 0 } }], at);
     return applyModelEdits([{ op: 'join_paragraphs', para: at.para }], at);
   }
   return applyModelEdits([{ op: 'delete', from: at, to: { para: at.para, offset: stepOffset(text, at.offset, 1) } }], at);
@@ -3709,6 +3761,87 @@ document.addEventListener('mousedown', e => { if (!ctxMenu.contains(e.target)) h
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtxMenu(); });
 window.addEventListener('blur', hideCtxMenu);
 
+// ---- Review › Tracking and Changes ----
+function trackingOn() {
+  try { return !!modelDoc && modelDoc.tracking(); } catch (e) { return false; }
+}
+// Changes are recorded under the name the comment dialog remembers.
+function revisionAuthor() {
+  let a = '';
+  try { a = localStorage.getItem('oxiAuthor') || ''; } catch (e) {}
+  return a || t('revAuthor');
+}
+// Word dates its changes to the minute, so a run of typing is one change.
+function revisionDate() { return new Date().toISOString().slice(0, 16) + ':00Z'; }
+
+function showTracking() {
+  const b = $('btnTrack');
+  if (b) b.classList.toggle('active', trackingOn());
+}
+
+$('btnTrack').addEventListener('click', () => {
+  if (!modelDoc) return;
+  const on = !trackingOn();
+  if (applyModelEdits([{ op: 'set_track_revisions', on }], cursorModelPos())) {
+    $('statusText').textContent = t(on ? 'trackOn' : 'trackOff');
+  }
+  showTracking();
+});
+
+/** Accept or reject the changes the selection (or the caret) touches; with
+    `all`, every change in the document. */
+function reviewChanges(accept, all) {
+  if (!modelDoc) return;
+  let ids = null;
+  const sel = selectionModelRange();
+  const at = cursorModelPos();
+  if (!all) {
+    const from = sel ? sel.from : at, to = sel ? sel.to : at;
+    if (!from) { $('statusText').textContent = t('noCursor'); return; }
+    try { ids = JSON.parse(modelDoc.revisions_in(JSON.stringify(from), JSON.stringify(to))); }
+    catch (e) { $('statusText').textContent = String(e.message || e); return; }
+    if (!ids.length) { $('statusText').textContent = t('revNone'); return; }
+  }
+  const edit = all ? { op: 'review', accept } : { op: 'review', accept, ids };
+  editKind = null;
+  applyModelEdits([edit], sel ? sel.from : at);
+}
+$('btnAccept').addEventListener('click', () => reviewChanges(true, false));
+$('btnReject').addEventListener('click', () => reviewChanges(false, false));
+$('btnAcceptAll').addEventListener('click', () => reviewChanges(true, true));
+$('btnRejectAll').addEventListener('click', () => reviewChanges(false, true));
+
+/** The caret to the next (dir 1) or previous (-1) change, brought into view. */
+function stepRevision(dir) {
+  if (!modelDoc) return;
+  let marks;
+  try { marks = JSON.parse(modelDoc.revision_marks()); } catch (e) { return; }
+  const here = cursorModelPos() || { para: dir > 0 ? -1 : Infinity, offset: 0 };
+  const cmp = (a, b) => a.para - b.para || a.offset - b.offset;
+  const m = dir > 0 ? marks.find(x => cmp(x.at, here) > 0) : marks.filter(x => cmp(x.at, here) < 0).pop();
+  if (!m) { $('statusText').textContent = t(marks.length ? 'revNoMore' : 'revNone'); return; }
+  clearSelection();
+  const a = layoutPosOf(m.at);
+  if (!a) { restoreModelCursor(m.at); return; }
+  cursorPos = a;
+  modelCursorOnly = null;
+  drawCursor();
+  startCursorBlink();
+  hiddenInput.focus();
+  const xy = getCursorXY(a);
+  const canvas = $(`page-${a.pageIndex}`);
+  if (xy && canvas) {
+    const y = canvas.offsetTop + xy.y * currentScale;
+    if (y < canvasArea.scrollTop + 40 || y > canvasArea.scrollTop + canvasArea.clientHeight - 60) {
+      canvasArea.scrollTop = Math.max(0, y - canvasArea.clientHeight / 3);
+    }
+  }
+  const when = (m.date || '').replace('T', ' ').slice(0, 16);
+  $('statusText').textContent = `${t('rev_' + m.kind) || m.kind} · ${m.author}${when ? ' · ' + when : ''}`;
+}
+$('btnPrevRev').addEventListener('click', () => stepRevision(-1));
+$('btnNextRev').addEventListener('click', () => stepRevision(1));
+
 // ---- Find and replace ----
 // Over the body's text as the model holds it: a field's code (between its
 // begin and separator marks) is not searched, its result is. A match is
@@ -4084,6 +4217,7 @@ function ribbonElements() {
 // (blank when it is mixed).
 function syncRibbonFromCursor() {
   showTableTab();
+  showTracking();
   const els = ribbonElements();
   if (!els.length) return;
   const all = k => els.every(e => !!e[k]);

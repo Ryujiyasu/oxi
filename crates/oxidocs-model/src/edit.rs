@@ -34,7 +34,9 @@ use crate::package::DocxModel;
 use crate::props::Props;
 use crate::xml::{Element, Node};
 
+mod review;
 mod tables;
+pub use review::{revision_marks, revisions_in, track_edits, RevisionMark};
 pub use tables::{table_change_edits, TableChange};
 
 /// Which part of the document a position is in.
@@ -261,6 +263,14 @@ pub enum Edit {
     /// w:ins under `revision`, joining a neighbouring insertion by the same
     /// author at the same time (typing makes one change, measured).
     InsertTracked { at: Pos, text: String, revision: Vec<(String, String)> },
+    /// Accept (`accept` true) or reject the tracked changes with these
+    /// w:id values, or with no ids every change, in every story, as Word's
+    /// Accept and Reject do (see [`revisions_in`]).
+    Review {
+        accept: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ids: Option<Vec<String>>,
+    },
     /// Turn Track Changes on or off (w:trackRevisions in the settings).
     SetTrackRevisions { on: bool },
     /// Add a style, or change the one with its w:styleId. `with_effects`
@@ -3540,6 +3550,7 @@ fn apply_one(model: &mut DocxModel, edit: &Edit) -> Result<(), EditError> {
         Edit::Wrap { from, to, wrapper, outside } => wrap(model, from, to, wrapper, *outside),
         Edit::InsertTable { story, para, after, table } => insert_table(model, story, *para, *after, table),
         Edit::EditTable { from, to, change } => tables::edit_table(model, from, to, *change),
+        Edit::Review { accept, ids } => review::review(model, *accept, ids.as_deref()),
         Edit::InsertBlock { story, para, block } => insert_block(model, story, *para, block),
         Edit::WrapBlocks { story, para, count, wrapper } => wrap_blocks(model, story, *para, *count, wrapper),
         Edit::RemoveParagraph { story, para } => remove_paragraph(model, story, *para),
