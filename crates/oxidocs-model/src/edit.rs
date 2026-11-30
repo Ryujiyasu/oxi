@@ -34,6 +34,9 @@ use crate::package::DocxModel;
 use crate::props::Props;
 use crate::xml::{Element, Node};
 
+mod tables;
+pub use tables::{table_change_edits, TableChange};
+
 /// Which part of the document a position is in.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -198,6 +201,10 @@ pub enum Edit {
         after: bool,
         table: Table,
     },
+    /// Change the shape of the innermost table holding the cells of `from`
+    /// and `to`: insert rows or columns beside them, delete their rows,
+    /// columns or the table, or merge them (see [`TableChange`]).
+    EditTable { from: Pos, to: Pos, change: TableChange },
     /// Insert a block of no text before the block that holds a paragraph: a
     /// bookmark or comment range between paragraphs, an altChunk.
     InsertBlock {
@@ -3532,6 +3539,7 @@ fn apply_one(model: &mut DocxModel, edit: &Edit) -> Result<(), EditError> {
         Edit::InsertInline { at, inline } => insert_inline(model, at, inline),
         Edit::Wrap { from, to, wrapper, outside } => wrap(model, from, to, wrapper, *outside),
         Edit::InsertTable { story, para, after, table } => insert_table(model, story, *para, *after, table),
+        Edit::EditTable { from, to, change } => tables::edit_table(model, from, to, *change),
         Edit::InsertBlock { story, para, block } => insert_block(model, story, *para, block),
         Edit::WrapBlocks { story, para, count, wrapper } => wrap_blocks(model, story, *para, *count, wrapper),
         Edit::RemoveParagraph { story, para } => remove_paragraph(model, story, *para),

@@ -44,6 +44,14 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;backgrou
 .rtabs button:hover{color:#fff;background:rgba(255,255,255,.1)}
 .rtabs button.active{background:var(--rib);color:var(--txt);font-weight:500}
 .rtabs button.ftab{font-weight:600}
+.rtabs button.ctx{display:none;color:#FFE58F}
+.rtabs button.ctx.on{display:block}
+.rtabs button.ctx.active{color:var(--txt)}
+.ctxmenu{display:none;position:fixed;z-index:300;background:#fff;border:1px solid #ccc;border-radius:4px;padding:4px 0;box-shadow:0 4px 12px rgba(0,0,0,.2);min-width:180px;font-size:12px;color:#222}
+.ctxmenu.show{display:block}
+.ctxmenu button{display:block;width:100%;text-align:left;background:none;border:none;font:inherit;padding:5px 14px;cursor:pointer;color:inherit}
+.ctxmenu button:hover{background:#e8eef8}
+.ctxmenu .sep{height:1px;background:#ddd;margin:4px 0}
 
 /* File menu (Word-style dropdown) */
 .fmenu{display:none;position:absolute;top:26px;left:8px;z-index:300;background:#fff;border:1px solid #ccc;border-radius:0 0 6px 6px;box-shadow:0 6px 24px rgba(0,0,0,.25);min-width:250px;padding:6px;flex-direction:column}
@@ -208,6 +216,14 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
   <symbol id="i-ar" viewBox="0 0 16 16"><path fill="currentColor" d="M2 3h12v1.5H2V3zm6 3h6v1.5H8V6zm4 3h-6v1.5h8V9zM10 12h4v1.5H8V12z"/></symbol>
   <symbol id="i-aj" viewBox="0 0 16 16"><path fill="currentColor" d="M2 3h12v1.5H2V3zm0 3h12v1.5H2V6zm0 3h12v1.5H2V9zm0 3h12v1.5H2V12z"/></symbol>
   <symbol id="i-ls" viewBox="0 0 16 16"><path fill="currentColor" d="M6 3h8v1.5H6V3zm0 4h8v1.5H6V7zm0 4h8v1.5H6V11zM3.5 4l-2 2.5h1.5v3H1.5L3.5 12l2-2.5H4v-3h1.5L3.5 4z"/></symbol>
+  <symbol id="i-row-above" viewBox="0 0 16 16"><rect x="2" y="8" width="12" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="6" y1="8" x2="6" y2="14" stroke="currentColor"/><line x1="10" y1="8" x2="10" y2="14" stroke="currentColor"/><path d="M8 1v5M5.5 3.5h5" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-row-below" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="6" y1="2" x2="6" y2="8" stroke="currentColor"/><line x1="10" y1="2" x2="10" y2="8" stroke="currentColor"/><path d="M8 10v5M5.5 12.5h5" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-col-left" viewBox="0 0 16 16"><rect x="8" y="2" width="6" height="12" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="6" x2="14" y2="6" stroke="currentColor"/><line x1="8" y1="10" x2="14" y2="10" stroke="currentColor"/><path d="M1 8h5M3.5 5.5v5" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-col-right" viewBox="0 0 16 16"><rect x="2" y="2" width="6" height="12" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="6" x2="8" y2="6" stroke="currentColor"/><line x1="2" y1="10" x2="8" y2="10" stroke="currentColor"/><path d="M10 8h5M12.5 5.5v5" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-del-row" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 3l6 10M11 3L5 13" stroke="#C42B1C" stroke-width="1.4"/></symbol>
+  <symbol id="i-del-col" viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="12" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3 5l10 6M13 5L3 11" stroke="#C42B1C" stroke-width="1.4"/></symbol>
+  <symbol id="i-del-tbl" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor"/><line x1="8" y1="2" x2="8" y2="14" stroke="currentColor"/><path d="M4 4l8 8M12 4l-8 8" stroke="#C42B1C" stroke-width="1.4"/></symbol>
+  <symbol id="i-merge-cells" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 8h3M5.5 6.5L7 8 5.5 9.5M12 8H9M10.5 6.5L9 8l1.5 1.5" stroke="currentColor" stroke-width="1.1" fill="none"/></symbol>
   <symbol id="i-tbl" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="2" y1="6" x2="14" y2="6" stroke="currentColor"/><line x1="2" y1="10" x2="14" y2="10" stroke="currentColor"/><line x1="6" y1="2" x2="6" y2="14" stroke="currentColor"/><line x1="10" y1="2" x2="10" y2="14" stroke="currentColor"/></symbol>
   <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-fn" viewBox="0 0 16 16"><path d="M2 4h8M2 7h8M2 10h5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.5 13.5h4" stroke="currentColor" stroke-width="1"/><text x="10.5" y="7" font-size="7" font-family="sans-serif" fill="currentColor">1</text></symbol>
@@ -258,6 +274,8 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
   <button data-tab="layout" data-i18n="layout">Layout</button>
   <button data-tab="review" data-i18n="review">Review</button>
   <button data-tab="mailings" data-i18n="mailings">Mailings</button>
+  <!-- Shown while the caret is in a table, as Word's contextual tab is. -->
+  <button class="ctx" id="tabTable" data-tab="table" data-i18n="tableLayout">Table Layout</button>
   <!-- File menu (Word-style dropdown) -->
   <div class="fmenu" id="fileMenu">
     <button class="fm-item" id="fmNew"><span class="fi">&#128196;</span><span data-i18n="new">New</span></button>
@@ -405,6 +423,41 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
     <button class="rb lg active" id="mgNorm" data-i18n="normal">Normal</button>
     <button class="rb lg" id="mgNarrow" data-i18n="narrow">Narrow</button>
   </div><span class="rg-l" data-i18n="margins">Margins</span></div>
+</div>
+
+<!-- Table Layout ribbon (contextual) -->
+<div class="rib" id="ribTable" style="display:none">
+  <div class="rg"><div class="rr" style="gap:4px">
+    <button class="rb lg" id="tblRowAbove"><svg><use href="#i-row-above"/></svg> <span data-i18n="insertAbove">Insert Above</span></button>
+    <button class="rb lg" id="tblRowBelow"><svg><use href="#i-row-below"/></svg> <span data-i18n="insertBelow">Insert Below</span></button>
+    <button class="rb lg" id="tblColLeft"><svg><use href="#i-col-left"/></svg> <span data-i18n="insertLeft">Insert Left</span></button>
+    <button class="rb lg" id="tblColRight"><svg><use href="#i-col-right"/></svg> <span data-i18n="insertRight">Insert Right</span></button>
+  </div><span class="rg-l" data-i18n="rowsCols">Rows &amp; Columns</span></div>
+  <div class="rg"><div class="rr" style="gap:4px">
+    <button class="rb lg" id="tblDelRows"><svg><use href="#i-del-row"/></svg> <span data-i18n="deleteRows">Delete Rows</span></button>
+    <button class="rb lg" id="tblDelCols"><svg><use href="#i-del-col"/></svg> <span data-i18n="deleteCols">Delete Columns</span></button>
+    <button class="rb lg" id="tblDelTable"><svg><use href="#i-del-tbl"/></svg> <span data-i18n="deleteTable">Delete Table</span></button>
+  </div><span class="rg-l" data-i18n="tblDelete">Delete</span></div>
+  <div class="rg"><div class="rr" style="gap:4px">
+    <button class="rb lg" id="tblMerge"><svg><use href="#i-merge-cells"/></svg> <span data-i18n="mergeCells">Merge Cells</span></button>
+  </div><span class="rg-l" data-i18n="tblMergeGroup">Merge</span></div>
+</div>
+
+<!-- Right-click menu -->
+<div class="ctxmenu" id="ctxMenu">
+  <button data-cmd="cut" data-i18n="cut">Cut</button>
+  <button data-cmd="copy" data-i18n="copy">Copy</button>
+  <button data-cmd="paste" data-i18n="paste">Paste</button>
+  <div class="tbl-only sep"></div>
+  <button class="tbl-only" data-table="insert_rows_above" data-i18n="insertAbove">Insert Above</button>
+  <button class="tbl-only" data-table="insert_rows_below" data-i18n="insertBelow">Insert Below</button>
+  <button class="tbl-only" data-table="insert_columns_left" data-i18n="insertLeft">Insert Left</button>
+  <button class="tbl-only" data-table="insert_columns_right" data-i18n="insertRight">Insert Right</button>
+  <div class="tbl-only sep"></div>
+  <button class="tbl-only" data-table="delete_rows" data-i18n="deleteRows">Delete Rows</button>
+  <button class="tbl-only" data-table="delete_columns" data-i18n="deleteCols">Delete Columns</button>
+  <button class="tbl-only" data-table="delete_table" data-i18n="deleteTable">Delete Table</button>
+  <button class="tbl-only" data-table="merge_cells" data-i18n="mergeCells">Merge Cells</button>
 </div>
 
 <!-- Canvas document area -->
@@ -573,6 +626,7 @@ fontLoader.standIns = true;
 // ---- i18n ----
 const I18N = {
   en: {
+    tableLayout: 'Table Layout', rowsCols: 'Rows & Columns', insertAbove: 'Insert Above', insertBelow: 'Insert Below', insertLeft: 'Insert Left', insertRight: 'Insert Right', deleteRows: 'Delete Rows', deleteCols: 'Delete Columns', deleteTable: 'Delete Table', mergeCells: 'Merge Cells', tblMergeGroup: 'Merge', tblDelete: 'Delete',
     review: 'Review', newComment: 'New Comment', showComments: 'Show Comments', comments: 'Comments', cmNone: 'No comments in this document.', cmReply: 'Reply', cmReplyHint: 'Reply…', cmResolve: 'Resolve', cmReopen: 'Reopen', cmDelete: 'Delete', cmYou: 'You', cmNoAnchor: 'This comment is in a table; replies are not supported there yet.', picBad: 'Pictures can be PNG, JPEG, GIF or BMP.',
     mailMerge: 'Mail Merge', mailings: 'Mailings', mergeField: 'Field name', source: 'Source',
     find: 'Find', replaceWith: 'Replace with', replace: 'Replace', replaceAll: 'Replace all', findNone: 'No results', findOf: '{i} of {n}', replacedN: '{n} replaced',
@@ -607,6 +661,7 @@ const I18N = {
     exportFailed: 'PDF export failed', pasteFailed: 'Paste failed (clipboard access denied)', copied: 'Copied', crossParaUnsupported: 'Cross-paragraph delete is not supported yet',
   },
   ja: {
+    tableLayout: '表のレイアウト', rowsCols: '行と列', insertAbove: '上に行を挿入', insertBelow: '下に行を挿入', insertLeft: '左に列を挿入', insertRight: '右に列を挿入', deleteRows: '行の削除', deleteCols: '列の削除', deleteTable: '表の削除', mergeCells: 'セルの結合', tblMergeGroup: '結合', tblDelete: '削除',
     review: '校閲', newComment: '新しいコメント', showComments: 'コメントの表示', comments: 'コメント', cmNone: 'この文書にコメントはありません。', cmReply: '返信', cmReplyHint: '返信…', cmResolve: '解決', cmReopen: '再び開く', cmDelete: '削除', cmYou: 'あなた', cmNoAnchor: '表の中のコメントには、まだ返信できません。', picBad: '画像は PNG、JPEG、GIF、BMP が使えます。',
     mailMerge: '差し込み印刷', mailings: '差し込み文書', mergeField: 'フィールド名', source: 'ソース',
     find: '検索', replaceWith: '置換後の文字列', replace: '置換', replaceAll: 'すべて置換', findNone: '見つかりません', findOf: '{i} / {n} 件', replacedN: '{n} 件を置換しました',
@@ -641,6 +696,7 @@ const I18N = {
     exportFailed: 'PDF エクスポートに失敗しました', pasteFailed: '貼り付けできませんでした（クリップボードへのアクセスが拒否されました）', copied: 'コピーしました', crossParaUnsupported: '段落をまたぐ削除は未対応です',
   },
   de: {
+    tableLayout: 'Tabellenlayout', rowsCols: 'Zeilen und Spalten', insertAbove: 'Darüber einfügen', insertBelow: 'Darunter einfügen', insertLeft: 'Links einfügen', insertRight: 'Rechts einfügen', deleteRows: 'Zeilen löschen', deleteCols: 'Spalten löschen', deleteTable: 'Tabelle löschen', mergeCells: 'Zellen verbinden', tblMergeGroup: 'Zusammenführen', tblDelete: 'Löschen',
     new: 'Neu', newDoc: 'Neues Dokument',
     open: 'Öffnen', save: 'Speichern', undo: 'Rückgängig', redo: 'Wiederholen',
     home: 'Start', insert: 'Einfügen', layout: 'Layout',
@@ -661,6 +717,7 @@ const I18N = {
     exportFailed: 'PDF-Export fehlgeschlagen', pasteFailed: 'Einfügen fehlgeschlagen (Zwischenablage-Zugriff verweigert)', copied: 'Kopiert', crossParaUnsupported: 'Absatzübergreifendes Löschen wird noch nicht unterstützt',
   },
   fr: {
+    tableLayout: 'Disposition du tableau', rowsCols: 'Lignes et colonnes', insertAbove: 'Insérer au-dessus', insertBelow: 'Insérer en dessous', insertLeft: 'Insérer à gauche', insertRight: 'Insérer à droite', deleteRows: 'Supprimer les lignes', deleteCols: 'Supprimer les colonnes', deleteTable: 'Supprimer le tableau', mergeCells: 'Fusionner les cellules', tblMergeGroup: 'Fusionner', tblDelete: 'Supprimer',
     new: 'Nouveau', newDoc: 'Nouveau document',
     open: 'Ouvrir', save: 'Enregistrer', undo: 'Annuler', redo: 'Rétablir',
     home: 'Accueil', insert: 'Insertion', layout: 'Mise en page',
@@ -681,6 +738,7 @@ const I18N = {
     exportFailed: 'Échec de l’export PDF', pasteFailed: 'Échec du collage (accès au presse-papiers refusé)', copied: 'Copié', crossParaUnsupported: 'La suppression multi-paragraphes n’est pas encore prise en charge',
   },
   es: {
+    tableLayout: 'Presentación de tabla', rowsCols: 'Filas y columnas', insertAbove: 'Insertar arriba', insertBelow: 'Insertar debajo', insertLeft: 'Insertar a la izquierda', insertRight: 'Insertar a la derecha', deleteRows: 'Eliminar filas', deleteCols: 'Eliminar columnas', deleteTable: 'Eliminar tabla', mergeCells: 'Combinar celdas', tblMergeGroup: 'Combinar', tblDelete: 'Eliminar',
     new: 'Nuevo', newDoc: 'Nuevo documento',
     open: 'Abrir', save: 'Guardar', undo: 'Deshacer', redo: 'Rehacer',
     home: 'Inicio', insert: 'Insertar', layout: 'Diseño',
@@ -701,6 +759,7 @@ const I18N = {
     exportFailed: 'Error al exportar PDF', pasteFailed: 'Error al pegar (acceso al portapapeles denegado)', copied: 'Copiado', crossParaUnsupported: 'Eliminar entre párrafos aún no es compatible',
   },
   it: {
+    tableLayout: 'Layout tabella', rowsCols: 'Righe e colonne', insertAbove: 'Inserisci sopra', insertBelow: 'Inserisci sotto', insertLeft: 'Inserisci a sinistra', insertRight: 'Inserisci a destra', deleteRows: 'Elimina righe', deleteCols: 'Elimina colonne', deleteTable: 'Elimina tabella', mergeCells: 'Unisci celle', tblMergeGroup: 'Unisci', tblDelete: 'Elimina',
     new: 'Nuovo', newDoc: 'Nuovo documento',
     open: 'Apri', save: 'Salva', undo: 'Annulla', redo: 'Ripristina',
     home: 'Home', insert: 'Inserisci', layout: 'Layout',
@@ -721,6 +780,7 @@ const I18N = {
     exportFailed: 'Esportazione PDF non riuscita', pasteFailed: 'Incolla non riuscito (accesso agli appunti negato)', copied: 'Copiato', crossParaUnsupported: 'L’eliminazione tra paragrafi non è ancora supportata',
   },
   pt: {
+    tableLayout: 'Layout da tabela', rowsCols: 'Linhas e colunas', insertAbove: 'Inserir acima', insertBelow: 'Inserir abaixo', insertLeft: 'Inserir à esquerda', insertRight: 'Inserir à direita', deleteRows: 'Excluir linhas', deleteCols: 'Excluir colunas', deleteTable: 'Excluir tabela', mergeCells: 'Mesclar células', tblMergeGroup: 'Mesclar', tblDelete: 'Excluir',
     new: 'Novo', newDoc: 'Novo documento',
     open: 'Abrir', save: 'Salvar', undo: 'Desfazer', redo: 'Refazer',
     home: 'Início', insert: 'Inserir', layout: 'Layout',
@@ -741,6 +801,7 @@ const I18N = {
     exportFailed: 'Falha ao exportar PDF', pasteFailed: 'Falha ao colar (acesso à área de transferência negado)', copied: 'Copiado', crossParaUnsupported: 'Excluir entre parágrafos ainda não é suportado',
   },
   ko: {
+    tableLayout: '표 레이아웃', rowsCols: '행 및 열', insertAbove: '위에 삽입', insertBelow: '아래에 삽입', insertLeft: '왼쪽에 삽입', insertRight: '오른쪽에 삽입', deleteRows: '행 삭제', deleteCols: '열 삭제', deleteTable: '표 삭제', mergeCells: '셀 병합', tblMergeGroup: '병합', tblDelete: '삭제',
     new: '새로', newDoc: '새 문서',
     open: '열기', save: '저장', undo: '실행 취소', redo: '다시 실행',
     home: '홈', insert: '삽입', layout: '레이아웃',
@@ -761,6 +822,7 @@ const I18N = {
     exportFailed: 'PDF 내보내기 실패', pasteFailed: '붙여넣기 실패 (클립보드 접근 거부됨)', copied: '복사됨', crossParaUnsupported: '여러 단락에 걸친 삭제는 아직 지원되지 않습니다',
   },
   'zh-Hans': {
+    tableLayout: '表格布局', rowsCols: '行和列', insertAbove: '在上方插入', insertBelow: '在下方插入', insertLeft: '在左侧插入', insertRight: '在右侧插入', deleteRows: '删除行', deleteCols: '删除列', deleteTable: '删除表格', mergeCells: '合并单元格', tblMergeGroup: '合并', tblDelete: '删除',
     new: '新建', newDoc: '新建文档',
     open: '打开', save: '保存', undo: '撤销', redo: '重做',
     home: '开始', insert: '插入', layout: '布局',
@@ -781,6 +843,7 @@ const I18N = {
     exportFailed: 'PDF 导出失败', pasteFailed: '粘贴失败（剪贴板访问被拒绝）', copied: '已复制', crossParaUnsupported: '暂不支持跨段落删除',
   },
   'zh-Hant': {
+    tableLayout: '表格版面配置', rowsCols: '列與欄', insertAbove: '插入上方列', insertBelow: '插入下方列', insertLeft: '插入左方欄', insertRight: '插入右方欄', deleteRows: '刪除列', deleteCols: '刪除欄', deleteTable: '刪除表格', mergeCells: '合併儲存格', tblMergeGroup: '合併', tblDelete: '刪除',
     new: '新增', newDoc: '新建文件',
     open: '開啟', save: '儲存', undo: '復原', redo: '取消復原',
     home: '常用', insert: '插入', layout: '版面配置',
@@ -1429,6 +1492,11 @@ function onCanvasClick(e, pageIndex) {
   caretGoalX = null;
   const hit = hitTestText(e, pageIndex);
   if (!hit) return;
+  // A right click inside the selection keeps it, for the menu to act on.
+  if (e.button === 2) {
+    const rng = selectionRange();
+    if (rng && !before(hit, rng.a) && !before(rng.b, hit)) return;
+  }
   // As in Word, Ctrl+click (⌘+click) follows a link; a plain click edits it.
   if ((e.ctrlKey || e.metaKey) && e.detail === 1 && !e.shiftKey) {
     const link = linkAtHit(hit);
@@ -3564,6 +3632,83 @@ $('btnOL').addEventListener('click', () => modelListOrIndent('list', true));
 $('btnIndent').addEventListener('click', () => modelListOrIndent('indent', true));
 $('btnOutdent').addEventListener('click', () => modelListOrIndent('indent', false));
 
+// ---- Table Layout: rows, columns, delete, merge ----
+// The cells a table command acts on: the selection's, or the caret's.
+function tableRange() {
+  const sel = selectionModelRange();
+  if (sel) return sel;
+  const at = cursorModelPos();
+  return at ? { from: at, to: at } : null;
+}
+
+// Whether the caret (or the selection's start) is in a table cell.
+function caretInTable() {
+  const rng = selectionRange();
+  const el = rng ? layoutResult?.pages[rng.a.pageIndex]?.elements[rng.a.elemIndex] : cursorEl();
+  if (el) return el.cell_row_index != null;
+  // Nothing drawn at the caret (the pages are being laid out again, or it
+  // is in an empty cell): unknown.
+  return null;
+}
+
+// Word shows its Table Layout tab only while the caret is in a table.
+function showTableTab() {
+  const tab = $('tabTable');
+  const where = caretInTable();
+  if (!tab || where == null) return;
+  const on = !!modelDoc && where;
+  if (tab.classList.contains('on') === on) return;
+  tab.classList.toggle('on', on);
+  if (!on && tab.classList.contains('active')) document.querySelector('.rtabs button[data-tab="home"]').click();
+}
+
+/** Word's Layout › Rows & Columns, Delete and Merge Cells over the table
+    cells the selection (or the caret) is in. */
+function modelTableChange(change) {
+  if (!modelDoc) return false;
+  const r = tableRange();
+  if (!r) { $('statusText').textContent = t('noCursor'); return false; }
+  let plan;
+  try { plan = JSON.parse(modelDoc.table_change_edits(JSON.stringify(r.from), JSON.stringify(r.to), change)); }
+  catch (e) { $('statusText').textContent = String(e.message || e); return false; }
+  editKind = null;
+  return applyModelEdits(plan.edits, plan.cursor);
+}
+for (const [id, change] of [['tblRowAbove', 'insert_rows_above'], ['tblRowBelow', 'insert_rows_below'],
+    ['tblColLeft', 'insert_columns_left'], ['tblColRight', 'insert_columns_right'], ['tblDelRows', 'delete_rows'],
+    ['tblDelCols', 'delete_columns'], ['tblDelTable', 'delete_table'], ['tblMerge', 'merge_cells']]) {
+  $(id).addEventListener('click', () => modelTableChange(change));
+}
+
+// ---- Right-click menu ----
+const ctxMenu = $('ctxMenu');
+function hideCtxMenu() { ctxMenu.classList.remove('show'); }
+canvasArea.addEventListener('contextmenu', e => {
+  if (!layoutResult || !e.target.closest('canvas')) return;
+  e.preventDefault();
+  const where = caretInTable();
+  const inTable = !!modelDoc && (where ?? $('tabTable').classList.contains('on'));
+  ctxMenu.querySelectorAll('.tbl-only').forEach(b => { b.style.display = inTable ? '' : 'none'; });
+  ctxMenu.classList.add('show');
+  const w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
+  ctxMenu.style.left = Math.min(e.clientX, innerWidth - w - 4) + 'px';
+  ctxMenu.style.top = Math.min(e.clientY, innerHeight - h - 4) + 'px';
+});
+ctxMenu.addEventListener('mousedown', e => e.preventDefault());
+ctxMenu.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  hideCtxMenu();
+  if (b.dataset.table) modelTableChange(b.dataset.table);
+  else if (b.dataset.cmd === 'cut') $('btnCut').click();
+  else if (b.dataset.cmd === 'copy') $('btnCopy').click();
+  else if (b.dataset.cmd === 'paste') $('btnPaste').click();
+  hiddenInput.focus();
+});
+document.addEventListener('mousedown', e => { if (!ctxMenu.contains(e.target)) hideCtxMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtxMenu(); });
+window.addEventListener('blur', hideCtxMenu);
+
 // ---- Find and replace ----
 // Over the body's text as the model holds it: a field's code (between its
 // begin and separator marks) is not searched, its result is. A match is
@@ -3802,7 +3947,7 @@ $('zOut').addEventListener('click', () => applyZoom(zoomLevel - 10));
 $('zIn').addEventListener('click', () => applyZoom(zoomLevel + 10));
 
 // ---- Ribbon tabs ----
-const ribs = { home: 'ribHome', insert: 'ribInsert', layout: 'ribLayout', review: 'ribReview', mailings: 'ribMailings' };
+const ribs = { home: 'ribHome', insert: 'ribInsert', layout: 'ribLayout', review: 'ribReview', mailings: 'ribMailings', table: 'ribTable' };
 document.querySelectorAll('.rtabs button').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('.rtabs button').forEach(x => x.classList.remove('active'));
@@ -3938,6 +4083,7 @@ function ribbonElements() {
 // font and size boxes show a value only when all of the text shares it
 // (blank when it is mixed).
 function syncRibbonFromCursor() {
+  showTableTab();
   const els = ribbonElements();
   if (!els.length) return;
   const all = k => els.every(e => !!e[k]);
