@@ -34,8 +34,10 @@ use crate::package::DocxModel;
 use crate::props::Props;
 use crate::xml::{Element, Node};
 
+mod format;
 mod review;
 mod tables;
+pub use format::{clear_formatting_edits, paragraph_format, paragraph_styles, spacing_edits, style_edits, vert_align_in, ParagraphFormat, StyleInfo};
 pub use review::{revision_marks, revisions_in, track_edits, RevisionMark};
 pub use tables::{table_change_edits, TableChange};
 
