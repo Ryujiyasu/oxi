@@ -923,9 +923,16 @@ impl<'a> LineBreaker<'a> {
         //   (12 gaps with ')': 10.08; 10.5pt: 8.76 = 5.25 + 3.47).
         // doNotCompress (flip at natural) and compat 15 jc=left (flip at
         // natural) do not squeeze; compat-15 justified lines are S1585's.
+        // OXI_LEGACY_SQUEEZE_UNDECLARED (2026-12-01, default ON, opt-out _DISABLE): a document
+        // that declares no compatibility mode squeezes like compat 14. `_pb_oikomi_lines_gen.py`
+        // (lines grid, jc left, compressPunctuation, 20 国 + mark + 19 国 + «2）», overflow swept
+        // 0.25pt): compat absent = compat 14 exactly («2» kept up to 2.5 with 」 or 、, never with
+        // ！ or no mark); compat 15 keeps nothing. devQ ja/educational__011ca0c4 p2 «…（図2）»
+        // (no compat): Word keeps «2», Oxi wrapped it and ran two pages long.
         let legacy_gap_on = !crate::env_flag!("OXI_LEGACY_GAP_SQUEEZE_DISABLE")
             && self.compress_punctuation
-            && self.compat_mode <= 14
+            && (self.compat_mode <= 14
+                || (!self.compat_mode_explicit && !crate::env_flag!("OXI_LEGACY_SQUEEZE_UNDECLARED_DISABLE")))
             && s476_body
             && !vertical_hz
             && !lines_and_chars
@@ -1092,7 +1099,9 @@ impl<'a> LineBreaker<'a> {
                             .flat_map(|f| gap_view(&f.text, &f.style)).chain(word.chars()).collect();
                         let punct = current_line.fragments.iter()
                             .flat_map(|f| f.text.chars())
-                            .filter(|&c| kinsoku::is_cjk_compressible(c))
+                            // ！ / ？ lend nothing (the same probe: an ！ arm keeps no overflow).
+                            .filter(|&c| kinsoku::is_cjk_compressible(c)
+                                && (!matches!(c, '！' | '？') || crate::env_flag!("OXI_LEGACY_SQUEEZE_EXCL_DISABLE")))
                             .count() as f32 * fs / 2.0;
                         pt_to_tw(legacy_gap_floor(&line_chars, fs) + punct)
                     } else { 0 });
