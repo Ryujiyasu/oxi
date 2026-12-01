@@ -14247,9 +14247,20 @@ cells={} pitch={:.2} text={:?}",
                     // jc=center → Word reserves dist+line; jc removed / left /
                     // moved into the style → it does not. 5-arm Word PDF probe,
                     // tests/fixtures/ftr_jc).
+                    // OXI_FTR_PPR_TOUCH (2026-12-01, default ON, opt-out _DISABLE): direct
+                    // spacing or any other direct pPr child touches the footer too, as
+                    // S1649 found for the header. ja/forms__0016d88a's footer = one blank
+                    // Footer paragraph with direct kinsoku/wordWrap/autoSpace/adjustRightInd,
+                    // exact 272 and textAlignment baseline: Word reserves dist + 13.6 and
+                    // moves the body's last blank line to page 2 (Oxi kept it, heading
+                    // -15.6pt). `_pb_0016_ftr_gen.py`: keeping only the spacing, only the
+                    // toggles or only the textAlignment pushes alike; all stripped, a
+                    // footer position of 300 or exact 100 does not.
                     Block::Paragraph(p) => p.style.has_direct_tabs_or_ind
                         || (p.style.has_direct_alignment_off_style
-                            && !crate::env_flag!("OXI_S1525_DISABLE")),
+                            && !crate::env_flag!("OXI_S1525_DISABLE"))
+                        || ((p.style.has_direct_spacing || p.style.has_direct_ppr_other)
+                            && !crate::env_flag!("OXI_FTR_PPR_TOUCH_DISABLE")),
                     _ => false,
                 });
             if crate::env_flag!("OXI_DBG_FTR") {
