@@ -173,6 +173,8 @@ const vbaProjectApi = {spreadsheet_font_metadata(name) {
 const cellAt = () => null;
 const tableNow = () => null;
 const describeCell = () => {};
+// Telling an open add-in what moved; no add-in is open here.
+const tellAddin = () => {};
 const columnName = (n) => String.fromCharCode(65 + n);
 const extent = () => ({ rows: 500, cols: 50 });
 ${lifted}

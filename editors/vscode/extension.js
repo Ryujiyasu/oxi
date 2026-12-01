@@ -378,8 +378,9 @@ function withWebviewHead(html, webview, mediaRoot, page) {
     ]
     : page === 'xlsx-demo.html'
       // The site's name and lede (a link away from the editor), the sample,
-      // new and open buttons, and the drop sign.
-      ? ['header > .name', 'header > .what', '#reset', '#fresh', 'header label.file', '#drop']
+      // new and open buttons, and the drop sign. Add-ins too: their page is a
+      // frame from the web, which the webview's policy does not load.
+      ? ['header > .name', 'header > .what', '#reset', '#fresh', 'header label.file', '#drop', '#addins']
       : ['#landingHeader', '#dropZone', '#sampleButtons', '.side-door', '#toolbar']
   ).join(', ');
 
