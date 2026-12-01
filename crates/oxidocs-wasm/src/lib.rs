@@ -1824,6 +1824,37 @@ pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError
     Ok(bytes)
 }
 
+/// Design › Themes and Variants: the deck with its slide masters' theme
+/// colours and fonts swapped. `choice` is `{ colors?: name, fonts?: name }`,
+/// names from `pptx_theme_presets()`; every other part keeps its bytes.
+#[cfg(any(feature = "suite", feature = "slides"))]
+#[wasm_bindgen]
+pub fn set_pptx_theme(data: &[u8], choice: JsValue) -> Result<Vec<u8>, JsError> {
+    let choice: oxislides_core::theme::ThemeChoice = serde_wasm_bindgen::from_value(choice)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    oxislides_core::theme::set_theme(data, &choice).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The galleries `set_pptx_theme` takes names from: `{ themes, colors, fonts }`.
+/// Each colour scheme carries its twelve RRGGBB values (dk1, lt1, dk2, lt2,
+/// accent1-6, hlink, folHlink), so the page can draw the swatches.
+#[cfg(any(feature = "suite", feature = "slides"))]
+#[wasm_bindgen]
+pub fn pptx_theme_presets() -> Result<JsValue, JsError> {
+    #[derive(serde::Serialize)]
+    struct Presets {
+        themes: &'static [oxislides_core::theme::ThemePreset],
+        colors: &'static [oxislides_core::theme::ColorScheme],
+        fonts: &'static [oxislides_core::theme::FontScheme],
+    }
+    let presets = Presets {
+        themes: oxislides_core::theme::THEME_PRESETS,
+        colors: oxislides_core::theme::COLOR_SCHEMES,
+        fonts: oxislides_core::theme::FONT_SCHEMES,
+    };
+    serde_wasm_bindgen::to_value(&presets).map_err(|e| JsError::new(&e.to_string()))
+}
+
 /// Edit a .pptx file and return the modified bytes.
 #[cfg(any(feature = "suite", feature = "slides"))]
 #[wasm_bindgen]

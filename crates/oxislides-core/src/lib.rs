@@ -10,6 +10,7 @@ pub mod layout;
 mod normalize;
 pub mod parser;
 pub mod structure;
+pub mod theme;
 
 pub use editor::PptxEditor;
 pub use parser::parse_pptx;

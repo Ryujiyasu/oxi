@@ -1098,6 +1098,26 @@ input[type="file"] { display: none; }
 .vba-compatibility label { display: block; margin-top: 8px; }
 .vba-compatibility select, .vba-compatibility input { width: 100%; box-sizing: border-box; font: inherit; }
 .vba-compatibility p { font-size: 12px; margin: 8px 0; }
+/* Design › Themes / Variants gallery */
+.theme-gallery { position: fixed; z-index: 1000; width: 420px; max-width: calc(100vw - 16px); overflow: auto;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.22); padding: 8px 10px 10px; font-size: 12px; }
+.theme-gallery-heading { font-weight: 600; margin: 6px 2px 6px; opacity: .8; }
+.theme-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.theme-card { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 2px solid transparent;
+    border-radius: 6px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.theme-card:hover, .theme-row:hover { background: rgba(127,127,127,.12); }
+.theme-card.current, .theme-row.current { border-color: var(--oxi-primary, #C43E1C); }
+.theme-card-face { position: relative; display: block; height: 64px; border: 1px solid var(--border);
+    border-radius: 4px; padding: 8px 10px; font-size: 20px; line-height: 1.2; overflow: hidden; }
+.theme-card-face .theme-swatches { position: absolute; left: 10px; right: 10px; bottom: 8px; }
+.theme-card-name { padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme-swatches { display: flex; gap: 2px; }
+.theme-swatches span { display: block; width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.12); }
+.theme-list { display: flex; flex-direction: column; gap: 2px; }
+.theme-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border: 2px solid transparent;
+    border-radius: 4px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.theme-font-sample { width: 64px; font-size: 18px; }
 </style>
 </head>
 <body>
@@ -1268,6 +1288,8 @@ const I18N = {
         engineStarting: 'Starting the engine...',
         unsupported: 'Supported formats: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: 'No changes to save',
+        themeColors: 'Colors', themeFonts: 'Fonts', themeAll: 'Themes',
+        themeApplied: (name) => `Applied the ${name} theme`, themeUndone: 'Theme change undone',
         noMatches: 'No matches found',
         matchOf: (cur, total) => `${cur} of ${total} matches`,
         replaced: (n) => `Replaced ${n} occurrence(s)`,
@@ -1321,6 +1343,8 @@ const I18N = {
         engineStarting: 'エンジンを起動中...',
         unsupported: '対応形式: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: '変更がありません',
+        themeColors: '配色', themeFonts: 'フォント', themeAll: 'テーマ',
+        themeApplied: (name) => `テーマ「${name}」を適用しました`, themeUndone: 'テーマの変更を元に戻しました',
         noMatches: '一致なし',
         matchOf: (cur, total) => `${total}件中 ${cur}件目`,
         replaced: (n) => `${n}件を置換しました`,
@@ -1650,7 +1674,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 
 <script type="module">
-import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
+import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
 import { collectAdvances, familyPresent } from './face-metrics.js';
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, getVbaObjectReferences, releaseAllVbaObjectsInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
 import { bindVbaEditorSettings, preferredVbaProcedure } from './vba-editor-settings.js';
@@ -1925,6 +1949,7 @@ function buildRibbon(format) {
     // Ribbon button action: execCommand for formatting, or custom handler
     function ribbonAction(cmd) {
         return () => {
+            if (cmd === 'undo' && undoPptxThemeIfNothingElse()) return;
             if (['bold', 'italic', 'underline', 'strikeThrough',
                  'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
                  'copy', 'cut', 'paste', 'undo', 'redo'].includes(cmd)) {
@@ -2211,7 +2236,8 @@ function buildRibbon(format) {
             ]},
             { name: 'Design', groups: [
                 { label: 'Themes', items: [
-                    { text: '🎨', title: 'Themes' }, { text: '🖌', title: 'Variants' },
+                    { text: '🎨', title: 'Themes', action: (e) => openThemeGallery(e.currentTarget, 'themes') },
+                    { text: '🖌', title: 'Variants', action: (e) => openThemeGallery(e.currentTarget, 'variants') },
                 ]},
             ]},
             { name: 'Transitions', groups: [
@@ -2338,6 +2364,7 @@ document.addEventListener('keydown', (e) => {
         else if (e.key === 'i') { e.preventDefault(); document.execCommand('italic'); }
         else if (e.key === 'u') { e.preventDefault(); document.execCommand('underline'); }
         else if (e.key === 'h' || e.key === 'f') { e.preventDefault(); toggleFindReplace(); }
+        else if (e.key === 'z' && !e.shiftKey && undoPptxThemeIfNothingElse()) { e.preventDefault(); }
     }
     if (e.key === 'Escape') {
         const dlg = document.getElementById('findReplaceDialog');
@@ -3198,6 +3225,210 @@ function collectPptxEdits() {
     return edits;
 }
 
+/**
+ * Design › Themes and Variants. A theme change rewrites the deck's theme part
+ * (its colour scheme and fonts) in the engine and the deck is drawn again from
+ * the result, which becomes the bytes later text edits and the save start
+ * from. Text typed before the change is written into those bytes first, so it
+ * survives the redraw.
+ */
+let pptxPackageEdited = false;      // the package changed beyond text edits
+const pptxThemeHistory = [];        // { bytes, packageEdited, edits } before each change
+let pptxThemePresetsCache = null;
+
+const THEME_NAMES_JA = {
+    'Grayscale': 'グレースケール', 'Blue Warm': '青 (暖色)', 'Blue': '青', 'Blue II': '青 II',
+    'Blue Green': '青緑', 'Green': '緑', 'Yellow': '黄', 'Orange': 'オレンジ', 'Orange Red': 'オレンジ/赤',
+    'Red Orange': '赤/オレンジ', 'Red': '赤', 'Red Violet': '赤紫', 'Violet': '紫', 'Violet II': '紫 II',
+    'Median': 'メディアン', 'Paper': 'ペーパー', 'Marquee': 'マーキー', 'Slipstream': 'スリップストリーム',
+    'Aspect': 'アスペクト', 'Meiryo': 'メイリオ', 'Yu Mincho': '游明朝',
+};
+function themeName(name) { return currentLang === 'ja' && THEME_NAMES_JA[name] || name; }
+
+function pptxThemePresets() {
+    if (!pptxThemePresetsCache) pptxThemePresetsCache = pptx_theme_presets();
+    return pptxThemePresetsCache;
+}
+
+/** Draw the deck again from `bytes`, keeping (or moving to) a slide. */
+function redrawPptxFrom(bytes, showSlide = currentSlideIndex) {
+    currentFileBytes = bytes.slice().buffer;
+    currentDocIR = parse_presentation(new Uint8Array(currentFileBytes));
+    renderEditablePptx(currentDocIR);
+    const thumbs = document.querySelectorAll('.slide-thumb');
+    if (showSlide > 0 && thumbs.length) thumbs[Math.min(showSlide, thumbs.length - 1)].click();
+    // Hosts (the VS Code extension) count an edit from an input event in the
+    // document: this change is one too.
+    document.getElementById('pages-container').dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function applyPptxTheme(choice, label) {
+    if (currentFileType !== 'pptx' || !currentFileBytes) return;
+    try {
+        const base = new Uint8Array(currentFileBytes);
+        const edits = collectPptxEdits();
+        const withText = edits.length ? edit_pptx(base, edits) : base;
+        const themed = set_pptx_theme(withText, choice);
+        pptxThemeHistory.push({ bytes: base.slice(), packageEdited: pptxPackageEdited, edits });
+        pptxPackageEdited = true;
+        redrawPptxFrom(themed);
+        showStatus(t('themeApplied')(themeName(label)), 'info');
+    } catch (error) {
+        showStatus('Theme error: ' + (error?.message || error), 'error');
+        console.error(error);
+    }
+}
+
+/**
+ * Undo the last theme change, when the text has nothing left to undo: the
+ * redraw starts the editor's own undo history afresh, so a theme change is
+ * the next thing back once the typing since it has been undone.
+ */
+function undoPptxThemeIfNothingElse() {
+    if (currentFileType !== 'pptx' || !pptxThemeHistory.length) return false;
+    if (collectPptxEdits().length) return false;
+    const last = pptxThemeHistory.pop();
+    pptxPackageEdited = last.packageEdited;
+    redrawPptxFrom(last.bytes);
+    // Text typed before the change was written into the themed bytes; put it
+    // back as typing on top of the restored ones.
+    for (const e of last.edits) {
+        const el = document.querySelector(`.edit-slide-run[data-slide="${e.slide_index}"][data-shape="${e.shape_index}"][data-para="${e.paragraph_index}"][data-run="${e.run_index}"]`);
+        if (el) el.textContent = e.new_text;
+    }
+    showStatus(t('themeUndone'), 'info');
+    return true;
+}
+
+function closeThemeGallery() {
+    document.querySelector('.theme-gallery')?.remove();
+    document.removeEventListener('mousedown', themeGalleryOutside, true);
+    document.removeEventListener('keydown', themeGalleryEscape, true);
+}
+function themeGalleryOutside(e) {
+    if (!e.target.closest('.theme-gallery')) closeThemeGallery();
+}
+function themeGalleryEscape(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); closeThemeGallery(); }
+}
+
+/** The swatch row PowerPoint shows for a colour scheme: dk2, lt2, accents 1-6. */
+function themeSwatches(colors) {
+    const row = document.createElement('span');
+    row.className = 'theme-swatches';
+    for (const i of [2, 3, 4, 5, 6, 7, 8, 9]) {
+        const cell = document.createElement('span');
+        cell.style.background = '#' + colors[i];
+        row.appendChild(cell);
+    }
+    return row;
+}
+
+/** `kind` 'themes': colours and fonts together; 'variants': colours, then fonts. */
+function openThemeGallery(anchor, kind) {
+    const wasOpen = document.querySelector('.theme-gallery')?.dataset.kind === kind;
+    closeThemeGallery();
+    if (wasOpen || currentFileType !== 'pptx') return;
+    let presets;
+    try { presets = pptxThemePresets(); } catch (error) {
+        showStatus('Theme error: ' + (error?.message || error), 'error');
+        return;
+    }
+    const byName = Object.fromEntries(presets.colors.map(c => [c.name, c]));
+    const fontsByName = Object.fromEntries(presets.fonts.map(f => [f.name, f]));
+    const current = currentDocIR?.theme_colors || {};
+    const isCurrent = (colors) => ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
+        .every((slot, i) => (current[slot] || '').toUpperCase() === colors[4 + i]);
+
+    const box = document.createElement('div');
+    box.className = 'theme-gallery';
+    box.dataset.kind = kind;
+    box.setAttribute('role', 'dialog');
+    const heading = (text) => {
+        const h = document.createElement('div');
+        h.className = 'theme-gallery-heading';
+        h.textContent = text;
+        box.appendChild(h);
+    };
+    if (kind === 'themes') {
+        heading(t('themeAll'));
+        const grid = document.createElement('div');
+        grid.className = 'theme-cards';
+        for (const preset of presets.themes) {
+            const colors = byName[preset.colors].colors;
+            const fonts = fontsByName[preset.fonts];
+            const card = document.createElement('button');
+            card.className = 'theme-card' + (isCurrent(colors) ? ' current' : '');
+            card.title = `${themeName(preset.name)} — ${themeName(preset.colors)} / ${themeName(preset.fonts)}`;
+            const face = document.createElement('span');
+            face.className = 'theme-card-face';
+            face.style.background = '#' + colors[1];
+            face.style.color = '#' + colors[2];
+            face.style.fontFamily = `"${fonts.major_latin}", "${fonts.major_ea}", sans-serif`;
+            face.textContent = 'Aa 亜';
+            face.appendChild(themeSwatches(colors));
+            const name = document.createElement('span');
+            name.className = 'theme-card-name';
+            name.textContent = themeName(preset.name);
+            card.append(face, name);
+            card.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ colors: preset.colors, fonts: preset.fonts }, preset.name);
+            });
+            grid.appendChild(card);
+        }
+        box.appendChild(grid);
+    } else {
+        heading(t('themeColors'));
+        const list = document.createElement('div');
+        list.className = 'theme-list';
+        for (const scheme of presets.colors) {
+            const item = document.createElement('button');
+            item.className = 'theme-row' + (isCurrent(scheme.colors) ? ' current' : '');
+            item.appendChild(themeSwatches(scheme.colors));
+            const name = document.createElement('span');
+            name.textContent = themeName(scheme.name);
+            item.appendChild(name);
+            item.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ colors: scheme.name }, scheme.name);
+            });
+            list.appendChild(item);
+        }
+        box.appendChild(list);
+        heading(t('themeFonts'));
+        const fontList = document.createElement('div');
+        fontList.className = 'theme-list';
+        for (const fonts of presets.fonts) {
+            const item = document.createElement('button');
+            item.className = 'theme-row theme-font-row';
+            const sample = document.createElement('span');
+            sample.className = 'theme-font-sample';
+            sample.style.fontFamily = `"${fonts.major_latin}", "${fonts.major_ea}", sans-serif`;
+            sample.textContent = 'Aa 亜';
+            const name = document.createElement('span');
+            name.textContent = `${themeName(fonts.name)}  ·  ${fonts.major_latin} / ${fonts.minor_ea}`;
+            item.append(sample, name);
+            item.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ fonts: fonts.name }, fonts.name);
+            });
+            fontList.appendChild(item);
+        }
+        box.appendChild(fontList);
+    }
+    document.body.appendChild(box);
+    const r = anchor.getBoundingClientRect();
+    const width = box.offsetWidth;
+    box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + 'px';
+    box.style.top = (r.bottom + 4) + 'px';
+    box.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 16) + 'px';
+    setTimeout(() => {
+        document.addEventListener('mousedown', themeGalleryOutside, true);
+        document.addEventListener('keydown', themeGalleryEscape, true);
+    });
+}
+
 const MIME_TYPES = {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -3225,7 +3456,8 @@ async function buildEditedFile() {
     let wholeWorkbook = currentFileType === 'xlsx' && (needsInitialSave || xlsxWorkbookChanged || xlsxVbaSourceDirty
         || (currentDocIR.calculation?.mode ?? 'auto') !== currentXlsxSavedCalculation.mode
         || (currentDocIR.calculation?.on_save ?? true) !== currentXlsxSavedCalculation.on_save);
-    if (edits.length === 0 && !wholeWorkbook && !(currentFileType === 'xlsx' && xlsxEditRevision)) return null;
+    if (edits.length === 0 && !wholeWorkbook && !(currentFileType === 'xlsx' && xlsxEditRevision)
+        && !(currentFileType === 'pptx' && pptxPackageEdited)) return null;
     let endVbaOperation;
     const grid = document.getElementById('pages-container');
     const gridWasInert = grid?.inert;
@@ -3260,7 +3492,7 @@ async function buildEditedFile() {
         } else if (currentFileType === 'docx') editedBytes = edit_docx_advanced(data, edits);
         else if (wholeWorkbook) editedBytes = edit_xlsx_from_workbook(data, currentDocIR);
         else if (currentFileType === 'xlsx') editedBytes = edit_xlsx(data, edits);
-        else editedBytes = edit_pptx(data, edits);
+        else editedBytes = edits.length ? edit_pptx(data, edits) : data;
         return {
             bytes: editedBytes,
             extension: savedExtension,
@@ -5312,6 +5544,8 @@ async function handleFile(file) {
     try {
         const buffer = await file.arrayBuffer();
         currentFileBytes = buffer;
+        pptxPackageEdited = false;
+        pptxThemeHistory.length = 0;
         const data = new Uint8Array(buffer);
         const t0 = performance.now();
 
