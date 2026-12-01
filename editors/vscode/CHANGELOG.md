@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.9.14
+
+Word documents get much more of Word's editing:
+- **Lists and indents.** The Bullets, Numbering and Increase / Decrease
+  Indent buttons work (before, they did nothing). Tab and Shift+Tab at the
+  start of a list item change its level.
+- **Word's keys.** Home / End, Ctrl+←/→ by word, Ctrl+Home / End, Ctrl+A,
+  Ctrl+E/L/R/J to align, Shift+Enter for a line break and Ctrl+Enter for a
+  page break; on macOS, ⌘ and ⌥ with the arrows. Tab moves between table
+  cells. Keys pressed while the pages are laid out again are no longer lost.
+- **Paste and selection.** Text of several lines pastes as paragraphs
+  (before, nothing was pasted). A selection can run over several pages.
+- **Tables.** A Table Layout tab appears while the caret is in a table:
+  insert rows and columns above, below, left or right, delete rows, columns
+  or the table, and merge cells. Right-click for Cut, Copy, Paste and the
+  table commands.
+- **Track Changes.** The Review tab's Track Changes button records typing,
+  deleting and Enter as revisions; Accept, Reject, Accept All, Reject All,
+  Previous and Next work.
+- **Styles and formatting.** The Styles gallery lists the document's styles
+  and Word's built-in Normal, Heading 1–3 and Title, drawn in their own look;
+  headings now take in new and Japanese documents. Superscript, subscript
+  and Clear All Formatting buttons; strikethrough is saved correctly.
+  Spacing before and after a paragraph is in the line-spacing menu and on the
+  Layout tab. Ctrl+Shift+= / Ctrl+= for superscript / subscript,
+  Ctrl+Alt+1/2/3 for headings, Ctrl+Shift+N for Normal.
+
+Japanese lines are squeezed and justified closer to Word, so more pages break
+where Word breaks them.
+
+Excel workbooks: every cell of a shared formula (Excel's way of saving one
+formula filled down a column) is read, recalculated and saved; before, only
+the first cell of each group kept its formula. Cell text stops at the next
+filled cell, and the inspector panel stays hidden unless asked for.
+
+## 0.9.13
+
+Excel workbooks open in the spreadsheet editor. Its ribbon buttons (bold,
+fill, borders, number formats, merge, insert and delete rows and columns,
+freeze panes, find, VBA macros) now work. Ctrl / ⌘ + S saves through VS Code, and the tab shows as
+modified once a cell changes. Before, the Excel ribbon was a placeholder and
+its buttons did nothing.
+
+Word documents:
+- Mail merge (Mailings › Mail Merge): open a CSV or Excel list of recipients,
+  insert its fields where the caret is, preview each record, and save the
+  merge as one .docx, a PDF to print, or a .zip with a file per record.
+- Find and replace (Ctrl+F, Ctrl+H).
+- Ctrl+click (⌘+click) a link to open it, as in Word.
+- PDF export and the mail-merge results are saved through VS Code's save
+  dialog.
+- A blank table cell can be clicked into and typed in.
+- Insert pictures (Insert › Picture), and show the document's comments
+  beside the page: reply, resolve and delete them.
+- On a touch screen, pinch to zoom the pages and double-tap to fit them to
+  the pane.
+
+In a numbered or bulleted list, the caret no longer lands on
+the list number. Backspace in an empty item removes it again. Tables split
+across pages draw their outer borders on the break, each side keeps its own
+line style, and two cells that share an edge draw one rule. Identical
+paragraph borders in headers and footers merge into one box, and text boxes
+break at their own edge.
+
+.docx, .xlsx and .pptx files get Oxidocs icons in the Explorer. A file icon
+theme that has its own icon for a type still wins: under Seti, only .pptx
+changes.
+
+The extension and the .wasm it ships declare their licences as
+"(MIT OR Apache-2.0) AND MPL-2.0 AND OFL-1.1", and the MPL text ships with
+them.
+
+## 0.9.12
+
+Zoom in Word documents works when the editor pane is narrow (split beside an
+agent, for instance): the page opens fitted to the pane and then follows the
+zoom slider and buttons. Ctrl / ⌘ + wheel and a trackpad pinch zoom the pages,
+and the view re-renders once the zoom comes to rest, keeping your place. The
+Marketplace page now calls the extension Oxidocs.
+
 ## 0.9.11
 
 Japanese text in a font the machine does not have (drawn in Oxi's stand-in
