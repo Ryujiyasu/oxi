@@ -11659,7 +11659,11 @@ fn parse_drawing_inner(
     // adj 49898 / 80965) was not drawn at all; Word's PDF fills both.
     let dml_outline: Vec<crate::ir::PathSeg> = {
         use crate::ir::PathSeg::{C, L, M, Z};
-        let ok = !behind_doc
+        // OXI_DML_FILLED_BEHIND (2026-12-01, default ON, opt-out _DISABLE): a behindDoc
+        // shape is filled too -- S918 paints it under the body. devR ja/correspondence__00c8fd92's
+        // masthead ellipse (pattFill pct20, behindDoc) was a bare outline; with behindDoc=0 the
+        // same shape filled (0xCCCCCC), Word's PDF paints the grey under the title.
+        let ok = (!behind_doc || !crate::env_flag!("OXI_DML_FILLED_BEHIND_DISABLE"))
             && shape_text_blocks.is_empty()
             && !has_no_fill
             && shape_fill.is_some()
