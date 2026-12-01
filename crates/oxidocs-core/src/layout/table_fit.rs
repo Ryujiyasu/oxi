@@ -8231,14 +8231,28 @@ impl<'a> TableFitLayouter<'a> {
                                                     // opportunity -> not a token boundary.
                                                     let p_hyphen = |c: char| !is_break_space(c) && !s1600_cell_break_after_dash(c);
                                                     let p_token = |c: char| !is_break_space(c);
+                                                    // OXI_CELL_URL_HYPHEN (2026-12-01, default ON, opt-out _DISABLE): in a CJK
+                                                    // document an overflowing ASCII token in a cell also backs up to its last
+                                                    // hyphen first (only a break right after a '-' is taken), as the Latin
+                                                    // path does; '/' and '.' are no break. devR ja/reference__3de85ac1 p2 cell
+                                                    // «https://www.ndis.gov.au/providers/working-provider/delivering-…»: Word
+                                                    // «…/working-» / «provider/delivering-…-employment-» / «assistance», Oxi
+                                                    // broke at «provider/» (row 32pt short). Body arms of the same token
+                                                    // (`_pb_urlbreak_gen.py`) already matched Word 16/16.
+                                                    let url_hyphen = !s818_cell && !crate::env_flag!("OXI_CELL_URL_HYPHEN_DISABLE");
+                                                    let p_hyphen_ascii = |c: char| c.is_ascii() && !is_break_space(c) && !c.is_ascii_whitespace()
+                                                        && !s1600_cell_break_after_dash(c);
                                                     let preds: &[&dyn Fn(char) -> bool] =
                                                         if s818_cell {
                                                             &[&p_hyphen, &p_token]
+                                                        } else if url_hyphen {
+                                                            &[&p_hyphen_ascii, &p_alnum]
                                                         } else {
                                                             &[&p_alnum]
                                                         };
                                                     let mut consumed = false;
-                                                    for pred in preds {
+                                                    for (pred_i, pred) in preds.iter().enumerate() {
+                                                        let hyphen_only = url_hyphen && pred_i == 0;
                                                         let ch_ctx = crate::layout::jc_both_compress::CharContext { ch, natural_advance: cw, font_size };
                                                         let mut carry: Vec<crate::layout::jc_both_compress::CharContext> = vec![ch_ctx];
                                                         let mut hit_boundary = false;
@@ -8320,7 +8334,8 @@ impl<'a> TableFitLayouter<'a> {
                                                         // on the line, so only the overflowing character moves.
                                                         let after_hyphen = buf.chars().last().or_else(||
                                                             current_line.last().and_then(|f| f.0.chars().last())).map_or(false, s1600_cell_break_after_dash);
-                                                        if hit_boundary && (carry.len() >= 2 || (s818_cell && after_hyphen)) {
+                                                        if hit_boundary && (carry.len() >= 2 || (s818_cell && after_hyphen))
+                                                            && (!hyphen_only || after_hyphen) {
                                                             if !buf.is_empty() {
                                                                 current_line.push((
                                                                     buf.clone(),
