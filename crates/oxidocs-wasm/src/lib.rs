@@ -1789,6 +1789,8 @@ pub fn edit_pptx_with_splits(
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum JsSlideStructOp {
+    /// A new slide after `after` (first when null), on that slide's layout.
+    NewSlide { after: Option<usize> },
     DuplicateSlide { slide: usize },
     DeleteSlide { slide: usize },
     MoveSlide { from: usize, to: usize },
@@ -1797,8 +1799,8 @@ enum JsSlideStructOp {
     SetShapeFill { slide: usize, shape: usize, color: Option<String> },
 }
 
-/// Apply structural edits (slides: duplicate / delete / move; shapes: add a
-/// text box / delete / fill colour) in order, returning the modified bytes.
+/// Apply structural edits (slides: new / duplicate / delete / move; shapes:
+/// add a text box / delete / fill colour) in order, returning the modified bytes.
 #[cfg(any(feature = "suite", feature = "slides"))]
 #[wasm_bindgen]
 pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError> {
@@ -1808,6 +1810,7 @@ pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError
     let mut bytes = data.to_vec();
     for op in ops {
         let r = match op {
+            JsSlideStructOp::NewSlide { after } => st::new_slide(&bytes, after).map(|(b, _)| b),
             JsSlideStructOp::DuplicateSlide { slide } => st::duplicate_slide(&bytes, slide),
             JsSlideStructOp::DeleteSlide { slide } => st::delete_slide(&bytes, slide),
             JsSlideStructOp::MoveSlide { from, to } => st::move_slide(&bytes, from, to),
@@ -1822,6 +1825,38 @@ pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError
         bytes = r.map_err(|e| JsError::new(&e.to_string()))?;
     }
     Ok(bytes)
+}
+
+/// Paste slide `slide` of the deck `source` into `data` at position `at`:
+/// Copy and Paste of slides, within one deck (`source` is the deck as it was
+/// when the slide was copied or cut) or from another.
+#[cfg(any(feature = "suite", feature = "slides"))]
+#[wasm_bindgen]
+pub fn paste_pptx_slide(data: &[u8], source: &[u8], slide: usize, at: usize) -> Result<Vec<u8>, JsError> {
+    oxislides_core::structure::insert_slide_from(data, source, slide, at)
+        .map(|(bytes, _)| bytes)
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Insert › Picture: `image` (png, jpeg, gif, bmp or tiff, named by `ext`) on
+/// slide `slide`, its frame in points.
+#[cfg(any(feature = "suite", feature = "slides"))]
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn add_pptx_picture(
+    data: &[u8],
+    slide: usize,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    image: &[u8],
+    ext: &str,
+    name: Option<String>,
+) -> Result<Vec<u8>, JsError> {
+    oxislides_core::structure::add_picture(data, slide, x, y, width, height, image, ext, name.as_deref())
+        .map(|(bytes, _)| bytes)
+        .map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// Design › Themes and Variants: the deck with its slide masters' theme
