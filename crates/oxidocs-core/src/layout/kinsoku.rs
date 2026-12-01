@@ -110,8 +110,28 @@ fn kinsoku_standard_on() -> bool {
     *ON.get_or_init(|| !crate::env_flag!("OXI_KINSOKU_STANDARD_DISABLE"))
 }
 
+fn ellipsis_start_ok() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| !crate::env_flag!("OXI_ELLIPSIS_START_OK_DISABLE"))
+}
+
+/// OXI_ELLIPSIS_START_OK: a run of «……» / «‥‥» is not split -- devQ ja/creative__7a208f92
+/// «…なってきた。¶……» moves both dots to the next line in Word.
+pub fn is_inseparable(prev: char, next: char) -> bool {
+    ellipsis_start_ok() && !kinsoku_off() && matches!(prev, '…' | '‥') && prev == next
+}
+
 /// Check if a character is prohibited at the start of a line
 pub fn is_line_start_prohibited(ch: char) -> bool {
+    // OXI_ELLIPSIS_START_OK (2026-12-01, default ON, opt-out _DISABLE): «…» and «‥» may
+    // start a line -- they are not in the 標準 start list (see LINE_START_PROHIBITED_STANDARD).
+    // `_pb_oikomi_cap_gen.py` PB_TAIL=… (ＭＳ 明朝 10.5, 40 cells with four 、): Word keeps
+    // the overflowing «…» only up to 5.25 (= a plain glyph) at no compat / 14 / 15, where a
+    // prohibited glyph keeps 15.75; devQ ja/creative__7a208f92 sets «……» at a line start.
+    if matches!(ch, '…' | '‥') && ellipsis_start_ok() {
+        return false;
+    }
     !kinsoku_off() && LINE_START_PROHIBITED.contains(&ch)
         || (!kinsoku_off() && kinsoku_standard_on() && LINE_START_PROHIBITED_STANDARD.contains(&ch))
 }

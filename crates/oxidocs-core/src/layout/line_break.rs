@@ -6851,6 +6851,62 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                             overflow_tw = 0;
                         }
                     }
+                    // OXI_LEGACY_KINSOKU_OIKOMI (2026-12-01, default ON, opt-out _DISABLE): at
+                    // compat <= 14 (or undeclared) a line-start-prohibited glyph that would open
+                    // the next line is pulled in while the line's marks give it room at half an
+                    // em each, up to the width of what pushing out would move less half an em
+                    // (the glyph and the prohibited run before it, back to a breakable one).
+                    // `_pb_oikomi_cap_gen.py` (ＭＳ 明朝 10.5 compat 14 jc both, «々» after 40
+                    // cells, 0.25pt sweep): k lone 、 keep 5.25 / 10.5 / 15.75 and stop at
+                    // 15.75 (= 2 cells pushed - 0.5) for k = 4..6, 「」 pairs alike; a 、 right
+                    // before «々» (3 cells pushed) lifts the stop to 26.25; «ー々» stays at 15.75;
+                    // no compat / 11 / 14 and jc left / both agree, «！» as «々». A plain glyph
+                    // (1 cell pushed) keeps the 0.5-em the other rules give. 12pt «！» arms and
+                    // ja/correspondence__0022e7ab p3 «…始めてみましょう！» (Word keeps it with
+                    // 、「」、 at 6.48; Oxi pushed «う！», one line and a page over) agree.
+                    if overflow_tw > 0 && legacy_gap_on
+                        && IN_TABLE_LAYOUT.with(|c| c.get()) == 0
+                        && kinsoku::is_line_start_prohibited(ch)
+                        // a mark that may hang (、。」） …) is the hanging rules' case: the
+                        // sweeps above are the non-hanging ！/々; jablindC50 creative__25b9ec89
+                        // (tbRl) pulled a column-end 。 in here and set one line more a page
+                        // (a mark followed by another prohibited glyph cannot hang -- c4 «…、！»
+                        // squeezes all four marks in Word)
+                        && (!kinsoku::is_hangable_punct(ch)
+                            || chars_vec.get(char_index + 1).is_some_and(|&n| kinsoku::is_line_start_prohibited(n)))
+                        && !crate::env_flag!("OXI_LEGACY_KINSOKU_OIKOMI_DISABLE")
+                    {
+                        let line_chars: Vec<char> = current_line.fragments.iter()
+                            .flat_map(|f| f.text.chars()).chain(word.chars()).collect();
+                        let is_mark = |c: char| matches!(c, '、' | '。' | '，' | '．' | '・' | '：' | '；')
+                            || kinsoku::is_yakumono_opening(c) || kinsoku::is_yakumono_closing(c);
+                        // elective halves: a lone mark gives one, a run of k adjacent marks k - 1
+                        // (one member of a pair is already set half at natural width)
+                        let (mut halves, mut run) = (0i32, 0i32);
+                        for &c in &line_chars {
+                            if is_mark(c) { run += 1; } else { halves += if run == 1 { 1 } else { (run - 1).max(0) }; run = 0; }
+                        }
+                        halves += if run == 1 { 1 } else { (run - 1).max(0) };
+                        if line_chars.first().is_some_and(|&c| kinsoku::is_yakumono_opening(c))
+                            && !line_chars.get(1).is_some_and(|&c| is_mark(c))
+                        {
+                            halves = (halves - 1).max(0);
+                        }
+                        // cells that pushing out would move: the glyph, the prohibited run
+                        // before it and the breakable glyph that would lead the next line
+                        let mut pushed = 1usize;
+                        for &c in line_chars.iter().rev() {
+                            pushed += 1;
+                            if !kinsoku::is_line_start_prohibited(c) { break; }
+                        }
+                        let cap_tw = pt_to_tw((halves as f32 * 0.5).min(pushed as f32 - 0.5) * font_size);
+                        // measured from the natural line: a glyph earlier taken in by its own
+                        // half-em squeeze has already spent part of the same marks
+                        let natural_over = current_width_tw.max(current_capw_tw) + s1317_cw_tw - available_tw;
+                        if halves > 0 && pushed >= 2 && natural_over <= cap_tw {
+                            overflow_tw = 0;
+                        }
+                    }
                     if overflow_tw > 0 && s476_body && is_justified
                         && !vertical_hz && !lines_and_chars
                         && kinsoku::is_line_start_prohibited(ch)
@@ -7645,7 +7701,8 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                             };
                             let bad = !ea_nokinsoku
                                 && (kinsoku::is_line_start_prohibited(next_first)
-                                    || last_of_curr.map_or(false, kinsoku::is_line_end_prohibited));
+                                    || last_of_curr.map_or(false, kinsoku::is_line_end_prohibited)
+                                    || last_of_curr.is_some_and(|c| kinsoku::is_inseparable(c, next_first)));
                             if !bad {
                                 break;
                             }
