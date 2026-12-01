@@ -9158,13 +9158,21 @@ impl LayoutEngine {
         // 20.8 inside a paragraph and 28.9 between paragraphs, 9 articles a page;
         // Oxi stepped 20.85 everywhere and packed 11.
         let vert_spacing = !crate::env_flag!("OXI_VERT_PARA_SPACING_DISABLE");
+        // OXI_VERT_AUTOSP (2026-12-01, default ON, opt-out _DISABLE): before/afterAutospacing
+        // gives the flat 14pt in tbRl as in horizontal text (S901/S907), one 14 when both sides
+        // are auto. devR ja/reference__27e6d20d «【講評】¶小泉八雲が…» (before 100 + auto, exact
+        // 20): Word's column step 32.15 = 8.15 + 14 + 10; Oxi took the written 5 (23).
+        let vert_autosp = !crate::env_flag!("OXI_VERT_AUTOSP_DISABLE");
         let mut prev_after: Option<f32> = None;
+        let mut prev_after_auto = false;
 
         for block_idx in run_start..run_end {
             if vert_spacing {
                 if let Block::Paragraph(next) = &page.blocks[block_idx] {
                     if let Some(after) = prev_after.take() {
-                        let gap = after + next.style.space_before.unwrap_or(0.0).max(0.0);
+                        let next_auto = vert_autosp && next.style.before_autospacing;
+                        let before = if next_auto { 14.0 } else { next.style.space_before.unwrap_or(0.0).max(0.0) };
+                        let gap = if next_auto && prev_after_auto { 14.0 } else { after + before };
                         if gap > 0.01 && !cols.is_empty() {
                             let recipe = cols.last().map(|c| c.recipe).unwrap_or(0);
                             cols.push(VertColumn {
@@ -9181,7 +9189,8 @@ impl LayoutEngine {
                             });
                         }
                     }
-                    prev_after = Some(next.style.space_after.unwrap_or(0.0).max(0.0));
+                    prev_after_auto = vert_autosp && next.style.after_autospacing;
+                    prev_after = Some(if prev_after_auto { 14.0 } else { next.style.space_after.unwrap_or(0.0).max(0.0) });
                 } else {
                     prev_after = None;
                 }
