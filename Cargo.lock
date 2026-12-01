@@ -739,6 +739,7 @@ dependencies = [
 name = "oxicells-core"
 version = "0.9.0"
 dependencies = [
+ "encoding_rs",
  "log",
  "oxicells-calc",
  "oxidocs-common",

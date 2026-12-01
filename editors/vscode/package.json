@@ -60,6 +60,22 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "oxi.csvEditor",
+        "displayName": "Oxidocs spreadsheet (CSV / TSV)",
+        "selector": [
+          {
+            "filenamePattern": "*.csv"
+          },
+          {
+            "filenamePattern": "*.tsv"
+          },
+          {
+            "filenamePattern": "*.tab"
+          }
+        ],
+        "priority": "option"
       }
     ],
     "languages": [
@@ -107,8 +123,35 @@
       {
         "command": "oxi.openWithDefaultEditor",
         "title": "Oxidocs: Reopen this file with VS Code's default editor"
+      },
+      {
+        "command": "oxi.openAsSpreadsheet",
+        "title": "Oxidocs: Open as spreadsheet",
+        "icon": "$(table)"
       }
-    ]
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "oxi.openAsSpreadsheet",
+          "when": "resourceExtname =~ /^\\.(csv|tsv|tab)$/i && activeEditor == workbench.editors.files.textFileEditor",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "oxi.openAsSpreadsheet",
+          "when": "resourceExtname =~ /^\\.(csv|tsv|tab)$/i",
+          "group": "navigation@9"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "oxi.openAsSpreadsheet",
+          "when": "resourceExtname =~ /^\\.(csv|tsv|tab)$/i"
+        }
+      ]
+    }
   },
   "scripts": {
     "sync-web": "node scripts/sync-web.js",

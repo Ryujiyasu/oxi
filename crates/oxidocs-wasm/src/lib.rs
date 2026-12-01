@@ -1302,6 +1302,40 @@ pub fn edit_xlsx_from_workbook(data: &[u8], workbook: JsValue) -> Result<Vec<u8>
     } else { Ok(bytes) }
 }
 
+/// Open CSV or TSV text as a one-sheet workbook, named after the file as Excel
+/// names it. Returns `{ xlsx, dialect }`: the package to open, and how the text
+/// was written (encoding, delimiter, line ending, quoting), for `xlsx_to_csv`
+/// to write it back the same way. A `.tsv` or `.tab` name means tabs; any other
+/// name lets the first line decide.
+#[cfg(feature = "suite")]
+#[wasm_bindgen]
+pub fn csv_to_xlsx(data: &[u8], name: &str) -> Result<JsValue, JsError> {
+    let lower = name.to_ascii_lowercase();
+    let delimiter = (lower.ends_with(".tsv") || lower.ends_with(".tab")).then_some('\t');
+    let (xlsx, dialect) = oxicells_core::csv::csv_to_xlsx(data, name, delimiter)
+        .map_err(|error| JsError::new(&error.to_string()))?;
+    let out = js_sys::Object::new();
+    js_sys::Reflect::set(&out, &"xlsx".into(), &js_sys::Uint8Array::from(xlsx.as_slice()).into())
+        .map_err(|_| JsError::new("could not build the result"))?;
+    let dialect = serde_wasm_bindgen::to_value(&dialect).map_err(|e| JsError::new(&e.to_string()))?;
+    js_sys::Reflect::set(&out, &"dialect".into(), &dialect)
+        .map_err(|_| JsError::new("could not build the result"))?;
+    Ok(out.into())
+}
+
+/// Write one sheet of a workbook package back as CSV text in the dialect
+/// `csv_to_xlsx` reported: what the cells show, as Excel saves CSV.
+#[cfg(feature = "suite")]
+#[wasm_bindgen]
+pub fn xlsx_to_csv(xlsx: &[u8], sheet: usize, dialect: JsValue) -> Result<Vec<u8>, JsError> {
+    let dialect: oxicells_core::csv::CsvDialect = if dialect.is_undefined() || dialect.is_null() {
+        Default::default()
+    } else {
+        serde_wasm_bindgen::from_value(dialect).map_err(|e| JsError::new(&e.to_string()))?
+    };
+    oxicells_core::csv::xlsx_sheet_to_csv(xlsx, sheet, &dialect).map_err(|error| JsError::new(&error))
+}
+
 /// Which cells one sheet's conditional rules catch, and the look each puts on.
 ///
 /// Worked out here rather than on the page because over half of the rules in a

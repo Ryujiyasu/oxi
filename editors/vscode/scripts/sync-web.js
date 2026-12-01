@@ -362,6 +362,9 @@ if (__oxiVscode) {
         }
     };
 
+    // Set while the open file is CSV or TSV text: { xlsx, dialect }.
+    let __oxiCsv = null;
+
     // The download save() starts is caught and becomes the bytes VS Code writes.
     let __oxiCapture = null;
     const __oxiBlobs = new Map();
@@ -407,8 +410,19 @@ if (__oxiVscode) {
             __oxiBlobs.clear();
         }
         if (blob) {
+            let bytes = new Uint8Array(await blob.arrayBuffer());
+            if (__oxiCsv) {
+                // A CSV file is written back as the text it was, from the
+                // sheet showing, as Excel saves the active sheet.
+                try {
+                    bytes = xlsx_to_csv(bytes, shown, __oxiCsv.dialect);
+                } catch (err) {
+                    __oxiVscode.postMessage({ type: 'oxi:saved', id, error: String((err && err.message) || err) });
+                    return;
+                }
+            }
             __oxiEdited = false;
-            __oxiVscode.postMessage({ type: 'oxi:saved', id, data: __oxiToBase64(new Uint8Array(await blob.arrayBuffer())) });
+            __oxiVscode.postMessage({ type: 'oxi:saved', id, data: __oxiToBase64(bytes) });
             return;
         }
         // No file was built. With nothing to save, VS Code writes the bytes it
@@ -459,7 +473,18 @@ if (__oxiVscode) {
         try {
             // The same file, changed on disk: come back to the sheet that was showing.
             const sheet = msg.reload ? shown : 0;
-            await open(__oxiFromBase64(msg.data), msg.name);
+            let bytes = __oxiFromBase64(msg.data);
+            let name = msg.name;
+            // CSV and TSV text opens as a one-sheet workbook; the dialect it
+            // was written in (encoding, delimiter, line ending, quoting) is
+            // kept to write it back the same way.
+            __oxiCsv = null;
+            if (/\\.(csv|tsv|tab)$/i.test(name)) {
+                __oxiCsv = csv_to_xlsx(bytes, name);
+                bytes = __oxiCsv.xlsx;
+                name = name.replace(/\\.[^.]+$/, '') + '.xlsx';
+            }
+            await open(bytes, name);
             __oxiEdited = false;
             const tabs = [...tabsBox.querySelectorAll('button')];
             if (sheet > 0 && tabs.length) tabs[Math.min(sheet, tabs.length - 1)].click();

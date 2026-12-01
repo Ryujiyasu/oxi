@@ -630,7 +630,8 @@ import init, { parse_spreadsheet, format_cell_number, edit_xlsx,
                translate_formula, shift_band, rename_sheet,
                list_spreadsheet_vba_procedures, conditional_formats,
                row_height_px, spreadsheet_vba_source,
-               list_xlsx_pivots, add_xlsx_pivot, refresh_xlsx_pivots, solve_xlsx } from './oxidocs_wasm.js';
+               list_xlsx_pivots, add_xlsx_pivot, refresh_xlsx_pivots, solve_xlsx,
+               csv_to_xlsx, xlsx_to_csv } from './oxidocs_wasm.js';
 // A macro runs in a worker: the interpreter is free to take as long as the
 // macro asks for without the grid stopping being drawable meanwhile.
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
