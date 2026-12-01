@@ -1470,6 +1470,25 @@ function caretStop(el) {
   return el.kind === 'text' && el.paragraph_index != null && typeof el.text === 'string';
 }
 
+// Vertical text (縦書き: a tbRl section, or a table cell's text direction) is
+// drawn one character under the other, each `vertAdvance` further down the
+// column (docs/vertical-text.js). Its element can say less: a cell's column
+// label 「プロダクトの優位性」 comes as one element one character high, so a
+// click anywhere below its first character missed it, and the caret was put
+// across the column as if the characters ran sideways. The caret, the click
+// and the selection measure vertical text down the column instead.
+function vertAdvance(el) { return (el.font_size || 11) + (el.character_spacing || 0); }
+function vertSpan(el) { return Math.max(el.height || 0, [...(el.text || '')].length * vertAdvance(el)); }
+function elemSpan(el) { return el.is_vertical ? vertSpan(el) : (el.height || el.font_size || 11); }
+// The UTF-16 offset before the `k`th character of a vertical element, and
+// back: the column holds one character per code point.
+function vertUnits(el, k) {
+  let units = 0, n = 0;
+  for (const ch of el.text || '') { if (n++ >= k) break; units += ch.length; }
+  return units;
+}
+function vertIndex(el, units) { return [...(el.text || '').substring(0, units)].length; }
+
 function hitTestText(e, pageIndex) {
   const canvas = e.target;
   const rect = canvas.getBoundingClientRect();
@@ -1485,7 +1504,7 @@ function hitTestText(e, pageIndex) {
     const el = page.elements[i];
     if (!caretStop(el)) continue;
     // Check if click is within element's vertical band (with some tolerance)
-    const ey = el.y, eh = el.height || el.font_size || 11;
+    const ey = el.y, eh = elemSpan(el);
     if (y >= ey - 2 && y <= ey + eh + 2) {
       // Horizontal distance
       const ex = el.x, ew = el.width || 0;
@@ -1505,7 +1524,7 @@ function hitTestText(e, pageIndex) {
     for (let i = 0; i < page.elements.length; i++) {
       const el = page.elements[i];
       if (!caretStop(el)) continue;
-      const eh = el.height || el.font_size || 11;
+      const eh = elemSpan(el);
       const cy = el.y + eh / 2, cx = el.x + (el.width || 0) / 2;
       const dist = Math.abs(cx - x) + Math.abs(cy - y) * 2;
       if (dist < bestDist) { bestDist = dist; bestElem = el; bestIdx = i; }
@@ -1513,7 +1532,7 @@ function hitTestText(e, pageIndex) {
   }
 
   if (!bestElem) return null;
-  return { pageIndex, elemIndex: bestIdx, charOffset: getCharOffset(bestElem, x) };
+  return { pageIndex, elemIndex: bestIdx, charOffset: getCharOffset(bestElem, x, y) };
 }
 
 // The link at a model position: what the HYPERLINK field whose result holds
@@ -1707,7 +1726,14 @@ function setSelection(anchor, focus, wholeParagraph = false) {
   syncRibbonFromCursor();
 }
 
-function getCharOffset(elem, clickX) {
+function getCharOffset(elem, clickX, clickY) {
+  // Down a vertical column: the upper half of a character puts the caret
+  // before it, the lower half after.
+  if (elem.is_vertical && clickY != null) {
+    const n = [...(elem.text || '')].length;
+    const k = Math.round((clickY - elem.y) / vertAdvance(elem));
+    return vertUnits(elem, Math.max(0, Math.min(n, k)));
+  }
   const offscreen = document.createElement('canvas').getContext('2d');
   const fs = elem.font_size || 11;
   const fam = elem.font_family || 'Calibri, sans-serif';
@@ -1731,6 +1757,13 @@ function getCursorXY(pos = cursorPos) {
   if (!page) return null;
   const el = page.elements[pos.elemIndex];
   if (!el) return null;
+
+  // In vertical text the caret lies across the column, under the character
+  // before it, as Word draws it.
+  if (el.is_vertical) {
+    const cy = el.y + vertIndex(el, pos.charOffset) * vertAdvance(el);
+    return { x: el.x, y: cy, h: vertAdvance(el), w: el.width || el.font_size || 11, vertical: true, pageIndex: pos.pageIndex };
+  }
 
   const offscreen = document.createElement('canvas').getContext('2d');
   const fs = el.font_size || 11;
@@ -1809,6 +1842,11 @@ function drawSelectionOverlay() {
     ctx.fillStyle = 'rgba(24,90,189,0.22)';
     for (const { el, s, e } of list) {
       if (!el.text || e <= s) continue;
+      if (el.is_vertical) {
+        const adv = vertAdvance(el), y0 = el.y + vertIndex(el, s) * adv;
+        ctx.fillRect(el.x, y0, el.width || el.font_size || 11, (vertIndex(el, e) - vertIndex(el, s)) * adv);
+        continue;
+      }
       const fs = el.font_size || 11;
       meas.font = `${el.italic ? 'italic ' : ''}${el.bold ? 'bold ' : ''}${fs}px ${el.font_family || 'Calibri, sans-serif'}`;
       const x0 = el.x + meas.measureText(el.text.substring(0, s)).width;
@@ -1903,7 +1941,8 @@ function drawCursor() {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pos.x, pos.y);
-  ctx.lineTo(pos.x, pos.y + pos.h);
+  if (pos.vertical) ctx.lineTo(pos.x + pos.w, pos.y);
+  else ctx.lineTo(pos.x, pos.y + pos.h);
   ctx.stroke();
 
   pageCanvas.parentElement.style.position = 'relative';
@@ -2327,9 +2366,12 @@ hiddenInput.addEventListener('keydown', e => {
     e.preventDefault();
     if (selectionRange()) deleteSelection();
     else deleteChar(1);
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+      // In vertical text up and down go along the column, a character at a time.
+      || ((e.key === 'ArrowUp' || e.key === 'ArrowDown')
+        && cursorPos && layoutResult?.pages[cursorPos.pageIndex]?.elements[cursorPos.elemIndex]?.is_vertical)) {
     e.preventDefault();
-    const dir = e.key === 'ArrowLeft' ? -1 : 1;
+    const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
     if (e.shiftKey && cursorPos) {
       // Shift+arrow grows or shrinks the selection from where it began.
       const anchor = selAnchor && selFocus ? selAnchor : { ...cursorPos };

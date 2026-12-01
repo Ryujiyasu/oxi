@@ -40,7 +40,8 @@ function fn(name) {
 function editor(layoutResult, modelDoc) {
   const env = { layoutResult, modelDoc, cursorPos: null };
   const document = { createElement: () => ({ getContext: () => ({ measureText: t => ({ width: t.length * 5 }) }) }) };
-  const body = ['caretStop', 'hitTestText', 'getCharOffset', 'moveCursor', 'elCells', 'modelPosAt']
+  const body = ['caretStop', 'vertAdvance', 'vertSpan', 'elemSpan', 'vertUnits', 'vertIndex', 'hitTestText',
+    'getCharOffset', 'moveCursor', 'elCells', 'modelPosAt']
     .map(fn).join('\n') + `
     return {
       hit: (x, y) => hitTestText({ clientX: x, clientY: y, target: canvas }, 0),
