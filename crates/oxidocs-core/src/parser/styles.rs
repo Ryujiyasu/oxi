@@ -27,6 +27,26 @@ thread_local! {
     pub static S1397_IN_RPR_DEFAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// OXI_DNHTML_AUTOSP: the document's compat `doNotUseHTMLParagraphAutoSpacing`,
+    /// set by `OoxmlParser::parse` before any style or paragraph is read.
+    pub(crate) static NO_HTML_AUTOSP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// OXI_DNHTML_AUTOSP (2026-12-01, default ON, opt-out _DISABLE): with the compat
+/// option `doNotUseHTMLParagraphAutoSpacing` Word ignores before/afterAutospacing
+/// and spaces the paragraph by its written before/after values. Self-authored
+/// repro `_pb_dnhtml_min.py` (compat 14 and 15, MS Mincho 10.5): with the option,
+/// before 0/100/300 + beforeAutospacing step 13.6 / 18.6 / 28.6 (= line + the
+/// written value, also above the first paragraph) and after 200 + afterAutospacing
+/// steps 23.6; without it every arm steps 27.6 (line + the flat 14). Real docs:
+/// ja/forms__0016d88a (exact-212 bullets, before 100: 15.6 in Word, 24.6 in Oxi,
+/// one page too many) and ja/forms__0128f849 (cell paragraph; the written before
+/// 0/100/300 moves it in Word, removing the autospacing changes nothing).
+pub(crate) fn html_autosp(on: bool) -> bool {
+    on && !NO_HTML_AUTOSP.with(|c| c.get())
+}
+
 pub fn s1397_minor_ea_styles(theme: &ThemeColors, theme_val: &str) -> Option<String> {
     let stand_in = theme.minor_font_ea.clone().or_else(|| theme.minor_font.clone());
     // Only a real `minorEastAsia` reference is the empty-ea case; `minorHAnsi`
@@ -1233,10 +1253,10 @@ fn apply_para_property_empty(e: &quick_xml::events::BytesStart, style: &mut Para
                     // S864: retain style-level HTML autospacing for the table-cell
                     // parser. Body paragraphs still intentionally ignore it (S675).
                     "beforeAutospacing" if crate::layout::s864_part("F") => {
-                        style.before_autospacing = val == "1" || val == "true" || val == "on";
+                        style.before_autospacing = html_autosp(val == "1" || val == "true" || val == "on");
                     }
                     "afterAutospacing" if crate::layout::s864_part("F") => {
-                        style.after_autospacing = val == "1" || val == "true" || val == "on";
+                        style.after_autospacing = html_autosp(val == "1" || val == "true" || val == "on");
                     }
                     "line" => {
                         line_val = val.parse::<f32>().ok();
@@ -1984,11 +2004,11 @@ fn parse_style_definition(
                                     // table-cell parser; body inheritance stays off.
                                     "beforeAutospacing" if crate::layout::s864_part("F") => {
                                         style.before_autospacing =
-                                            val == "1" || val == "true" || val == "on";
+                                            html_autosp(val == "1" || val == "true" || val == "on");
                                     }
                                     "afterAutospacing" if crate::layout::s864_part("F") => {
                                         style.after_autospacing =
-                                            val == "1" || val == "true" || val == "on";
+                                            html_autosp(val == "1" || val == "true" || val == "on");
                                     }
                                     "line" => {
                                         line_val = val.parse::<f32>().ok();
@@ -2420,11 +2440,11 @@ fn parse_table_style_definition(reader: &mut Reader<&[u8]>, theme: &ThemeColors)
                                                     // tsas_probe derivation (001b0c6e EDU-Basic).
                                                     "beforeAutospacing" => {
                                                         ps.before_autospacing =
-                                                            val == "1" || val == "true" || val == "on";
+                                                            html_autosp(val == "1" || val == "true" || val == "on");
                                                     }
                                                     "afterAutospacing" => {
                                                         ps.after_autospacing =
-                                                            val == "1" || val == "true" || val == "on";
+                                                            html_autosp(val == "1" || val == "true" || val == "on");
                                                     }
                                                     _ => {}
                                                 }

@@ -928,6 +928,8 @@ impl OoxmlParser {
 
     pub fn parse(mut self) -> Result<Document, ParseError> {
         let math_settings = self.read_part("word/settings.xml").ok();
+        super::styles::NO_HTML_AUTOSP.with(|c| c.set(!crate::env_flag!("OXI_DNHTML_AUTOSP_DISABLE")
+            && math_settings.as_deref().is_some_and(|s| s.contains("doNotUseHTMLParagraphAutoSpacing"))));
         let _fraction_settings = super::omml::fraction_settings(math_settings.as_deref());
         // S1425 (2026-09-16, default ON, opt-out OXI_S1425_DISABLE): a document
         // with `<w:linkStyles/>` and no `<w:attachedTemplate>` is updated from
@@ -6772,14 +6774,14 @@ fn parse_paragraph_properties(
                                 "beforeAutospacing" => {
                                     // CT_OnOff attr: "1"/"true"/"on" => true (S675)
                                     let v = val.as_ref();
-                                    style.before_autospacing = v == "1" || v == "true" || v == "on";
+                                    style.before_autospacing = super::styles::html_autosp(v == "1" || v == "true" || v == "on");
                                     style.before_autospacing_off = !style.before_autospacing; // S1551
                                     style.has_direct_before_after = true;
                                     style.has_direct_before = true;
                                 }
                                 "afterAutospacing" => {
                                     let v = val.as_ref();
-                                    style.after_autospacing = v == "1" || v == "true" || v == "on";
+                                    style.after_autospacing = super::styles::html_autosp(v == "1" || v == "true" || v == "on");
                                     style.after_autospacing_off = !style.after_autospacing; // S1551
                                     style.has_direct_before_after = true;
                                     style.has_direct_after = true;
@@ -7001,14 +7003,14 @@ fn parse_paragraph_properties(
                                 "beforeAutospacing" => {
                                     // CT_OnOff attr: "1"/"true"/"on" => true (S675)
                                     let v = val.as_ref();
-                                    style.before_autospacing = v == "1" || v == "true" || v == "on";
+                                    style.before_autospacing = super::styles::html_autosp(v == "1" || v == "true" || v == "on");
                                     style.before_autospacing_off = !style.before_autospacing; // S1551
                                     style.has_direct_before_after = true;
                                     style.has_direct_before = true;
                                 }
                                 "afterAutospacing" => {
                                     let v = val.as_ref();
-                                    style.after_autospacing = v == "1" || v == "true" || v == "on";
+                                    style.after_autospacing = super::styles::html_autosp(v == "1" || v == "true" || v == "on");
                                     style.after_autospacing_off = !style.after_autospacing; // S1551
                                     style.has_direct_before_after = true;
                                     style.has_direct_after = true;
