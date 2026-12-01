@@ -72,6 +72,31 @@ header input[type=file] { display: none; }
 header .langs { display: inline-flex; gap: 4px; }
 header .langs button { padding: 5px 8px; opacity: .7; }
 header .langs button.on { opacity: 1; background: rgba(255, 255, 255, .34); }
+/* On a phone the wrapped bar grew to nine rows and pushed the sheet into the
+   bottom half of the screen. There it becomes a single row the thumb scrolls
+   sideways, the way a phone's own apps carry a toolbar: every control is still
+   there, one swipe away, and the sheet keeps the screen. Opening a file and
+   the sample, the first things anyone does on arrival, come first. */
+@media (max-width: 720px) {
+  header {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  header::-webkit-scrollbar { display: none; }
+  header > * { flex: none; }
+  header .what, header .spacer { display: none; }
+  header label.file, header #reset, header #fresh { order: -1; }
+  header .name { order: -2; margin-right: 4px; }
+  header button, header label.file { padding: 6px 10px; white-space: nowrap; }
+  header #find { width: 7em; }
+  header #face { width: 8em; }
+  header #points { width: 3.5em; }
+  header #numfmt { width: 6.5em; }
+}
 html[data-host="desktop"] aside { display: none; }
 html[data-host="desktop"] #reset { display: none; }
 html[data-host="desktop"] #fresh { display: inline-block; }
