@@ -35,8 +35,12 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;backgrou
 .tb .qat button svg,.tb .ra button svg{width:16px;height:16px;vertical-align:middle}
 .tb .qat button,.tb .ra button{background:none;border:none;color:rgba(255,255,255,.9);cursor:pointer;padding:3px 7px;border-radius:3px;font-size:13px}
 .tb .qat button:hover,.tb .ra button:hover{background:rgba(255,255,255,.18)}
-.tb .dn{flex:1;text-align:center;opacity:.95}
-.tb .ra{display:flex;gap:4px}
+.tb .dn{flex:1;text-align:center;opacity:.95;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The name gives way first: on a phone the buttons beside it kept their room
+   and the name broke into one character per line down the bar, and so did the
+   buttons' own labels. */
+.tb .ra{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.tb .ra>*{white-space:nowrap}
 
 /* Ribbon tabs */
 .rtabs{display:flex;align-items:flex-end;background:var(--accent);padding:0 8px;flex-shrink:0;height:26px;position:relative}
@@ -118,6 +122,8 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;backgrou
 /* Status bar */
 .sb{display:flex;align-items:center;height:22px;background:var(--accent);color:#fff;padding:0 14px;font-size:11px;flex-shrink:0;gap:16px}
 .sb .sep{opacity:.3}
+.sb>span{white-space:nowrap}
+.sb #statusText{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sb .zg{margin-left:auto;display:flex;align-items:center;gap:6px}
 .sb input[type="range"]{width:90px;accent-color:#fff;height:4px}
 
@@ -146,7 +152,8 @@ input[type="file"]{display:none}
   .rtabs,.rib{display:none!important}
   .mbar{display:block}
   .tb{height:44px;padding:0 8px}
-  .tb .qat button,.tb .ra button{padding:6px 8px;font-size:14px}
+  .tb .qat{margin-right:6px}
+  .tb .qat button,.tb .ra button{padding:6px 6px;font-size:14px}
   .tb .logo{font-size:14px}
   .sb{height:28px;font-size:12px}
 }
