@@ -138,7 +138,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 20px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-decoration: none; color: var(--text); display: block; transition: box-shadow .15s, transform .15s; }
 .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.10); transform: translateY(-2px); }
-.card .tag { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 9px; color: #fff; font-weight: 800; font-size: 19px; margin-bottom: 10px; }
+.card .tag { display: block; width: 40px; height: 40px; margin-bottom: 10px; }
 .card h3 { margin: 0 0 6px; }
 .card p { font-size: 14px; color: var(--text2); margin: 0; }
 .tag.docs { background: var(--docs); } .tag.cells { background: var(--cells); }
@@ -217,21 +217,21 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
         <a class="card" href="../docs.html">
           <img src="../img/oxi-docs.gif" alt=".docx を Oxidocs で開き、送り、タイトルの語を打ち替える" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag docs">W</span>
+          <img class="tag" src="../img/icon-docx.svg" alt="" width="40" height="40">
           <h3>Oxidocs — Word (.docx) ビューア / エディタ</h3>
           <p>.docx を開くと、下のグラフで実測しているのと同じレイアウトエンジンがその場で描画します。編集して保存しても元のファイル構造はそのまま。変更した箇所だけを書き換えます。</p>
         </a>
         <a class="card" href="../sheets.html">
           <img src="../img/oxi-cells.gif" alt="ブックを Oxicells で開き、空セルに書いた数式がシート自身の合計と一致する" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag cells">X</span>
+          <img class="tag" src="../img/icon-xlsx.svg" alt="" width="40" height="40">
           <h3>Oxicells — Excel (.xlsx) ビューア / エディタ</h3>
           <p>.xlsx を開くと、Excel が描くとおりにシートが出ます。列幅、Excel が各行に与える高さ、折り返しの改行位置、結合セル、罫線、表示形式、図形まで、Excel 自身の出力とセル単位で比較して実測したエンジンが解決します。編集、再計算、ブック内の VBA 実行まで行い、.xlsx として保存できます。</p>
         </a>
         <a class="card" href="../slides.html">
           <img src="../img/oxi-slides.gif" alt=".pptx を Oxislides で開き、スライドを送り、タイトルを打ち替えて右寄せにする" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag slides">P</span>
+          <img class="tag" src="../img/icon-pptx.svg" alt="" width="40" height="40">
           <h3>Oxislides — PowerPoint (.pptx) ビューア / エディタ</h3>
           <p>.pptx を開いて順に送れます。テーマ色、プレースホルダの継承、グラデーションと画像の背景、図形の塗り、回転、文字の蛍光ペンまで、PowerPoint 自身の書き出しとスライド単位で比較して実測したエンジンが解決します。編集、再計算、ブック内の VBA 実行まで行い、.xlsx として保存できます。</p>
         </a>
