@@ -5372,6 +5372,9 @@ fn parse_worksheet(
 
     // Cell state
     let mut cell_col: u32 = 0;
+    // Where a cell without an `r` reference sits: the column after the one
+    // before it in the row, as Excel reads such a file.
+    let mut next_col: u32 = 0;
     let mut cell_type: Option<String> = None;
     let mut cell_style_index: Option<usize> = None;
     let mut in_cell = false;
@@ -5490,6 +5493,7 @@ fn parse_worksheet(
                     "row" => {
                         in_row = true;
                         current_cells.clear();
+                        next_col = 0;
                         let row_num = get_attr(&e, "r")
                             .and_then(|v| v.parse::<u32>().ok())
                             .unwrap_or(current_row_index + 1);
@@ -5528,8 +5532,8 @@ fn parse_worksheet(
                         cell_type = get_attr(&e, "t");
                         cell_style_index =
                             get_attr(&e, "s").and_then(|v| v.parse::<usize>().ok());
-                        let cell_ref = get_attr(&e, "r").unwrap_or_default();
-                        let (col, _) = parse_cell_ref(&cell_ref);
+                        let col = get_attr(&e, "r").map_or(next_col, |cell_ref| parse_cell_ref(&cell_ref).0);
+                        next_col = col + 1;
                         cell_col = col;
                         if col + 1 > max_col {
                             max_col = col + 1;
@@ -5786,8 +5790,8 @@ fn parse_worksheet(
                     }
                     // Handle self-closing <c .../> (cell with no value)
                     "c" if in_row => {
-                        let cell_ref = get_attr(&e, "r").unwrap_or_default();
-                        let (col, _) = parse_cell_ref(&cell_ref);
+                        let col = get_attr(&e, "r").map_or(next_col, |cell_ref| parse_cell_ref(&cell_ref).0);
+                        next_col = col + 1;
                         if col + 1 > max_col {
                             max_col = col + 1;
                         }
@@ -6221,6 +6225,54 @@ fn runs_of(
         .unwrap_or_default()
 }
 
+/// The serial number of an ISO 8601 date, time or both (`2026-11-25`,
+/// `2026-11-25T08:30:00.5`, `T08:30`), counted as Excel counts: day 1 is
+/// 1900-01-01 and 1900-02-29, which never was, is day 60.
+fn iso_date_serial(text: &str) -> Option<f64> {
+    let text = text.trim().trim_end_matches('Z');
+    let (date, time) = match text.split_once('T') {
+        Some((date, time)) => (date, time),
+        None if text.contains(':') => ("", text),
+        None => (text, ""),
+    };
+    let mut serial = 0.0;
+    if !date.is_empty() {
+        let mut parts = date.splitn(3, '-');
+        let year: i64 = parts.next()?.parse().ok()?;
+        let month: i64 = parts.next()?.parse().ok()?;
+        let day: i64 = parts.next()?.parse().ok()?;
+        if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            return None;
+        }
+        // Days from 1970-01-01 (Howard Hinnant's civil-from-days, inverted).
+        let y = if month <= 2 { year - 1 } else { year };
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let mp = (month + 9) % 12;
+        let doy = (153 * mp + 2) / 5 + day - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let unix_days = era * 146097 + doe - 719468;
+        // 1899-12-30 is 25569 days before 1970-01-01; before 1900-03-01 Excel
+        // is one day behind because of its 1900-02-29.
+        let mut days = unix_days + 25569;
+        if days < 61 {
+            days -= 1;
+        }
+        if days < 0 {
+            return None;
+        }
+        serial = days as f64;
+    }
+    if !time.is_empty() {
+        let mut parts = time.split(':');
+        let hours: f64 = parts.next()?.parse().ok()?;
+        let minutes: f64 = parts.next().unwrap_or("0").parse().ok()?;
+        let seconds: f64 = parts.next().unwrap_or("0").parse().ok()?;
+        serial += (hours * 3600.0 + minutes * 60.0 + seconds) / 86400.0;
+    }
+    Some(serial)
+}
+
 fn resolve_cell_value(
     value_text: &str,
     cell_type: &Option<String>,
@@ -6247,6 +6299,12 @@ fn resolve_cell_value(
             CellValue::Boolean(value_text == "1" || value_text.eq_ignore_ascii_case("true"))
         }
         Some("e") => CellValue::Error(value_text.to_string()),
+        // An ISO 8601 date and time (`2026-11-25T00:00:00`), which Excel
+        // reads as the serial number it stands for.
+        Some("d") => match iso_date_serial(value_text) {
+            Some(serial) => CellValue::Number(serial),
+            None => CellValue::from_utf16(crate::string_value::decode(value_text)),
+        },
         Some("str") | Some("inlineStr") => {
             // Inline string or formula string result
             CellValue::from_utf16(crate::string_value::decode(value_text))
@@ -10439,6 +10497,12 @@ mod tests {
     #[test]
     fn test_parse_cell_ref_multi_letter() {
         assert_eq!(parse_cell_ref("AA1"), (26, 0));
+        assert_eq!(iso_date_serial("2026-11-25T00:00:00"), Some(46351.0));
+        assert_eq!(iso_date_serial("1900-03-01"), Some(61.0));
+        assert_eq!(iso_date_serial("1900-01-01"), Some(1.0));
+        assert_eq!(iso_date_serial("T12:00:00"), Some(0.5));
+        assert_eq!(iso_date_serial("2026-11-25T06:00:00Z"), Some(46351.25));
+        assert_eq!(iso_date_serial("soon"), None);
         assert_eq!(parse_cell_ref("AB1"), (27, 0));
         assert_eq!(parse_cell_ref("AZ3"), (51, 2));
     }

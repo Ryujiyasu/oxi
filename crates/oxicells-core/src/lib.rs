@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 pub mod chart;
+pub mod csv;
 mod chart_edit;
 pub mod conditional;
 pub mod pivot;

@@ -9,6 +9,9 @@ const { InstalledFonts } = require('./fonts');
 // The id from the first (view-only) release is kept so that editor associations
 // users already set keep working.
 const VIEW_TYPE = 'oxi.officeViewer';
+// CSV and TSV: the same editor, offered under "Open With…" rather than taking
+// over text files people often want to read as text.
+const CSV_VIEW_TYPE = 'oxi.csvEditor';
 
 /** The machine's fonts, indexed once for every Word editor that asks. */
 const installedFonts = new InstalledFonts();
@@ -51,7 +54,9 @@ function reportFace(family, bold, italic, file) {
  */
 function pageFor(uri) {
   if (/\.docx$/i.test(uri.path)) return 'docs.html';
-  if (/\.xlsx$/i.test(uri.path)) return 'xlsx-demo.html';
+  // CSV and TSV text opens in the spreadsheet editor as a one-sheet workbook
+  // and is saved back as the text it was.
+  if (/\.(xlsx|csv|tsv|tab)$/i.test(uri.path)) return 'xlsx-demo.html';
   return 'index.html';
 }
 
@@ -407,12 +412,25 @@ function missingMediaHtml() {
 function activate(context) {
   output = vscode.window.createOutputChannel('Oxi');
   context.subscriptions.push(output);
+  for (const viewType of [VIEW_TYPE, CSV_VIEW_TYPE]) {
+    context.subscriptions.push(
+      vscode.window.registerCustomEditorProvider(
+        viewType,
+        new OxiEditorProvider(context),
+        { supportsMultipleEditorsPerDocument: false, webviewOptions: { retainContextWhenHidden: true } }
+      )
+    );
+  }
+
   context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(
-      VIEW_TYPE,
-      new OxiEditorProvider(context),
-      { supportsMultipleEditorsPerDocument: false, webviewOptions: { retainContextWhenHidden: true } }
-    )
+    vscode.commands.registerCommand('oxi.openAsSpreadsheet', async (target) => {
+      const uri = target instanceof vscode.Uri ? target
+        : vscode.window.activeTextEditor?.document.uri
+          ?? vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri;
+      if (uri) {
+        await vscode.commands.executeCommand('vscode.openWith', uri, CSV_VIEW_TYPE);
+      }
+    })
   );
 
   context.subscriptions.push(

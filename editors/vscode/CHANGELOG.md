@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **CSV and TSV files open as a spreadsheet.** *Oxidocs: Open as spreadsheet*
+  (title bar button, Explorer right-click, or *Open With…*) shows a `.csv` /
+  `.tsv` as a sheet. Saving writes text again, in the file's own encoding
+  (UTF-8, UTF-8 with BOM, Shift_JIS, UTF-16), delimiter, line endings and
+  quoting; formulas are saved as their results, as Excel does. Only fields
+  that read back unchanged become numbers, so `007` and `1.50` are kept.
+  Text files still open in the text editor by default.
+
 ## 0.9.14
 
 Word documents get much more of Word's editing:

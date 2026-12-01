@@ -78,6 +78,12 @@ marks.
   agent, a script, `git checkout`), the tab redraws it and keeps your place. If
   the tab has unsaved edits, Oxidocs asks first.
 - **Renders** `.docx`, `.xlsx` and `.pptx` in a VS Code tab.
+- **CSV and TSV as a spreadsheet:** open a `.csv` or `.tsv` with
+  **Oxidocs: Open as spreadsheet** (the table button on the editor's title bar,
+  or right-click → *Open With…*). Edit it as a sheet, with formulas, and Ctrl+S
+  writes it back as text in the encoding (UTF-8, UTF-8 with BOM, Shift_JIS,
+  UTF-16), delimiter, line endings and quoting it had. Fields such as `007` or
+  `1.50` stay exactly as written. Text files still open as text by default.
 - **Edits text in place:** Word paragraphs, Excel cells and PowerPoint text
   boxes.
 - **Word documents:**
