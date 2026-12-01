@@ -1098,6 +1098,41 @@ input[type="file"] { display: none; }
 .vba-compatibility label { display: block; margin-top: 8px; }
 .vba-compatibility select, .vba-compatibility input { width: 100%; box-sizing: border-box; font: inherit; }
 .vba-compatibility p { font-size: 12px; margin: 8px 0; }
+/* Slides: the thumbnail menu, a text box being placed, an empty paragraph */
+.slide-thumb:focus { outline: 2px solid var(--oxi-primary, #C43E1C); outline-offset: 1px; }
+.slide-menu { position: fixed; z-index: 1001; min-width: 220px; padding: 4px 0; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.2); font-size: 13px; }
+.slide-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 6px 14px; border: 0;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.slide-menu button:hover:not(:disabled) { background: rgba(127,127,127,.14); }
+.slide-menu button:disabled { opacity: .45; cursor: default; }
+.slide-menu-keys { opacity: .6; }
+.slide-menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
+.slide-wrapper.placing-textbox, .slide-wrapper.placing-textbox * { cursor: crosshair !important; }
+.textbox-ghost { position: absolute; border: 1px dashed #4a6cf7; background: rgba(74,108,247,.06); pointer-events: none; }
+.edit-slide-run.empty-run { display: inline-block; min-width: 1em; min-height: 1em; }
+.edit-slide-run.empty-run:empty::before { content: attr(data-prompt); opacity: .45; pointer-events: none; }
+.slide-shape:has(> p > .empty-run:empty:not(:focus)) { outline: 1px dashed rgba(127,127,127,.55); }
+/* Design › Themes / Variants gallery */
+.theme-gallery { position: fixed; z-index: 1000; width: 420px; max-width: calc(100vw - 16px); overflow: auto;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.22); padding: 8px 10px 10px; font-size: 12px; }
+.theme-gallery-heading { font-weight: 600; margin: 6px 2px 6px; opacity: .8; }
+.theme-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.theme-card { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 2px solid transparent;
+    border-radius: 6px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.theme-card:hover, .theme-row:hover { background: rgba(127,127,127,.12); }
+.theme-card.current, .theme-row.current { border-color: var(--oxi-primary, #C43E1C); }
+.theme-card-face { position: relative; display: block; height: 64px; border: 1px solid var(--border);
+    border-radius: 4px; padding: 8px 10px; font-size: 20px; line-height: 1.2; overflow: hidden; }
+.theme-card-face .theme-swatches { position: absolute; left: 10px; right: 10px; bottom: 8px; }
+.theme-card-name { padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme-swatches { display: flex; gap: 2px; }
+.theme-swatches span { display: block; width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.12); }
+.theme-list { display: flex; flex-direction: column; gap: 2px; }
+.theme-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border: 2px solid transparent;
+    border-radius: 4px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.theme-font-sample { width: 64px; font-size: 18px; }
 </style>
 </head>
 <body>
@@ -1268,6 +1303,14 @@ const I18N = {
         engineStarting: 'Starting the engine...',
         unsupported: 'Supported formats: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: 'No changes to save',
+        themeColors: 'Colors', themeFonts: 'Fonts', themeAll: 'Themes',
+        slideEditError: 'Could not change the slides: ', slideAdded: 'Slide added', slideDuplicated: 'Slide duplicated',
+        slideDeleted: 'Slide deleted', lastSlide: 'A presentation keeps at least one slide', slideCopied: 'Slide copied',
+        slideCut: 'Slide cut', slidePasted: 'Slide pasted', cutSlide: 'Cut', copySlide: 'Copy', pasteSlide: 'Paste',
+        placeTextBox: 'Click on the slide for a text box, or drag to size it (Esc cancels)', textBoxAdded: 'Text box added',
+        pictureAdded: 'Picture inserted', notAPicture: 'That file is not a picture this browser can read',
+        promptTitle: 'Click to add title', promptSubTitle: 'Click to add subtitle', promptBody: 'Click to add text',
+        themeApplied: (name) => `Applied the ${name} theme`, packageUndone: 'Undone',
         noMatches: 'No matches found',
         matchOf: (cur, total) => `${cur} of ${total} matches`,
         replaced: (n) => `Replaced ${n} occurrence(s)`,
@@ -1321,6 +1364,14 @@ const I18N = {
         engineStarting: 'エンジンを起動中...',
         unsupported: '対応形式: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: '変更がありません',
+        themeColors: '配色', themeFonts: 'フォント', themeAll: 'テーマ',
+        slideEditError: 'スライドを変更できませんでした: ', slideAdded: 'スライドを追加しました', slideDuplicated: 'スライドを複製しました',
+        slideDeleted: 'スライドを削除しました', lastSlide: 'スライドは 1 枚以上必要です', slideCopied: 'スライドをコピーしました',
+        slideCut: 'スライドを切り取りました', slidePasted: 'スライドを貼り付けました', cutSlide: '切り取り', copySlide: 'コピー', pasteSlide: '貼り付け',
+        placeTextBox: 'スライドをクリックするとテキスト ボックスを置きます。ドラッグで大きさを決められます (Esc で取り消し)', textBoxAdded: 'テキスト ボックスを挿入しました',
+        pictureAdded: '画像を挿入しました', notAPicture: 'このブラウザーで読める画像ではありません',
+        promptTitle: 'タイトルを入力', promptSubTitle: 'サブタイトルを入力', promptBody: 'テキストを入力',
+        themeApplied: (name) => `テーマ「${name}」を適用しました`, packageUndone: '元に戻しました',
         noMatches: '一致なし',
         matchOf: (cur, total) => `${total}件中 ${cur}件目`,
         replaced: (n) => `${n}件を置換しました`,
@@ -1381,6 +1432,7 @@ const RIBBON_JA = {
     'Shape Outline': '図形の枠線', 'Size': 'サイズ', 'Slide': 'スライド イン', 'Sort': '並べ替え',
     'Square (角印)': '角印', 'Strikethrough': '取り消し線', 'Table': '表', 'Text Box': 'テキスト ボックス',
     'Underline': '下線', 'Undo (Ctrl+Z)': '元に戻す (Ctrl+Z)', 'Variants': 'バリエーション',
+    'Duplicate Slide': 'スライドの複製', 'Delete Slide': 'スライドの削除',
     'Verify Signatures': '署名の検証', 'Zoom In': '拡大', 'Zoom Out': '縮小',
     'Font Family': 'フォント', 'Font Size': 'フォント サイズ', 'Font Color': 'フォントの色', 'Highlight Color': '蛍光ペンの色',
 };
@@ -1650,7 +1702,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 
 <script type="module">
-import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
+import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, edit_pptx_structure, paste_pptx_slide, add_pptx_picture, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
 import { collectAdvances, familyPresent } from './face-metrics.js';
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, getVbaObjectReferences, releaseAllVbaObjectsInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
 import { bindVbaEditorSettings, preferredVbaProcedure } from './vba-editor-settings.js';
@@ -1925,6 +1977,13 @@ function buildRibbon(format) {
     // Ribbon button action: execCommand for formatting, or custom handler
     function ribbonAction(cmd) {
         return () => {
+            if (cmd === 'undo' && undoPptxPackageIfNothingElse()) return;
+            // With the thumbnail pane active, the clipboard holds slides.
+            if (currentFileType === 'pptx' && pptxThumbsActive()) {
+                if (cmd === 'copy') { pptxCopySlide(false); return; }
+                if (cmd === 'cut') { pptxCopySlide(true); return; }
+                if (cmd === 'paste' && pptxPasteSlide()) return;
+            }
             if (['bold', 'italic', 'underline', 'strikeThrough',
                  'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
                  'copy', 'cut', 'paste', 'undo', 'redo'].includes(cmd)) {
@@ -2191,6 +2250,11 @@ function buildRibbon(format) {
                     { icon: '✂️', title: 'Cut', action: ribbonAction('cut') },
                     { icon: '📄', title: 'Copy', action: ribbonAction('copy') },
                 ]},
+                { label: 'Slides', items: [
+                    { text: '+', title: 'New Slide', action: () => pptxNewSlide() },
+                    { text: '⧉', title: 'Duplicate Slide', action: () => pptxDuplicateSlide() },
+                    { text: '🗑', title: 'Delete Slide', action: () => pptxDeleteSlide() },
+                ]},
                 { label: t('font'), items: fontGroupItems(false) },
                 { label: t('paragraph'), items: [
                     { text: '☰', title: 'Align Left', action: ribbonAction('justifyLeft') },
@@ -2205,13 +2269,14 @@ function buildRibbon(format) {
                 ]},
             ]},
             { name: 'Insert', groups: [
-                { label: 'Images', items: [{ text: '🖼', title: 'Picture' }] },
-                { label: 'Text', items: [{ text: 'A', title: 'Text Box' }] },
-                { label: 'Slides', items: [{ text: '+', title: 'New Slide' }] },
+                { label: 'Slides', items: [{ text: '+', title: 'New Slide', action: () => pptxNewSlide() }] },
+                { label: 'Images', items: [{ text: '🖼', title: 'Picture', action: () => pickPptxPicture() }] },
+                { label: 'Text', items: [{ text: 'A', title: 'Text Box', action: () => startTextBoxPlacement() }] },
             ]},
             { name: 'Design', groups: [
                 { label: 'Themes', items: [
-                    { text: '🎨', title: 'Themes' }, { text: '🖌', title: 'Variants' },
+                    { text: '🎨', title: 'Themes', action: (e) => openThemeGallery(e.currentTarget, 'themes') },
+                    { text: '🖌', title: 'Variants', action: (e) => openThemeGallery(e.currentTarget, 'variants') },
                 ]},
             ]},
             { name: 'Transitions', groups: [
@@ -2338,6 +2403,7 @@ document.addEventListener('keydown', (e) => {
         else if (e.key === 'i') { e.preventDefault(); document.execCommand('italic'); }
         else if (e.key === 'u') { e.preventDefault(); document.execCommand('underline'); }
         else if (e.key === 'h' || e.key === 'f') { e.preventDefault(); toggleFindReplace(); }
+        else if (e.key === 'z' && !e.shiftKey && undoPptxPackageIfNothingElse()) { e.preventDefault(); }
     }
     if (e.key === 'Escape') {
         const dlg = document.getElementById('findReplaceDialog');
@@ -3198,6 +3264,550 @@ function collectPptxEdits() {
     return edits;
 }
 
+/**
+ * Design › Themes and Variants. A theme change rewrites the deck's theme part
+ * (its colour scheme and fonts) in the engine and the deck is drawn again from
+ * the result, which becomes the bytes later text edits and the save start
+ * from. Text typed before the change is written into those bytes first, so it
+ * survives the redraw.
+ */
+let pptxPackageEdited = false;      // the package changed beyond text edits
+const pptxPackageHistory = [];      // { bytes, packageEdited, edits, slide } before each change
+let pptxThemePresetsCache = null;
+
+const THEME_NAMES_JA = {
+    'Grayscale': 'グレースケール', 'Blue Warm': '青 (暖色)', 'Blue': '青', 'Blue II': '青 II',
+    'Blue Green': '青緑', 'Green': '緑', 'Yellow': '黄', 'Orange': 'オレンジ', 'Orange Red': 'オレンジ/赤',
+    'Red Orange': '赤/オレンジ', 'Red': '赤', 'Red Violet': '赤紫', 'Violet': '紫', 'Violet II': '紫 II',
+    'Median': 'メディアン', 'Paper': 'ペーパー', 'Marquee': 'マーキー', 'Slipstream': 'スリップストリーム',
+    'Aspect': 'アスペクト', 'Meiryo': 'メイリオ', 'Yu Mincho': '游明朝',
+};
+function themeName(name) { return currentLang === 'ja' && THEME_NAMES_JA[name] || name; }
+
+function pptxThemePresets() {
+    if (!pptxThemePresetsCache) pptxThemePresetsCache = pptx_theme_presets();
+    return pptxThemePresetsCache;
+}
+
+/** Draw the deck again from `bytes`, keeping (or moving to) a slide. */
+function redrawPptxFrom(bytes, showSlide = currentSlideIndex) {
+    currentFileBytes = bytes.slice().buffer;
+    currentDocIR = parse_presentation(new Uint8Array(currentFileBytes));
+    renderEditablePptx(currentDocIR);
+    const thumbs = document.querySelectorAll('.slide-thumb');
+    if (showSlide > 0 && thumbs.length) thumbs[Math.min(showSlide, thumbs.length - 1)].click();
+    // Hosts (the VS Code extension) count an edit from an input event in the
+    // document: this change is one too.
+    document.getElementById('pages-container').dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function applyPptxTheme(choice, label) {
+    pptxChange(t('themeApplied')(themeName(label)), (bytes) => ({ bytes: set_pptx_theme(bytes, choice) }));
+}
+
+/**
+ * Undo the last change to the package (a slide added, pasted or deleted, a
+ * text box, a picture, a theme), when the text has nothing left to undo: the
+ * redraw starts the editor's own undo history afresh, so such a change is the
+ * next thing back once the typing since it has been undone.
+ */
+function undoPptxPackageIfNothingElse() {
+    if (currentFileType !== 'pptx' || !pptxPackageHistory.length) return false;
+    if (collectPptxEdits().length) return false;
+    const last = pptxPackageHistory.pop();
+    pptxPackageEdited = last.packageEdited;
+    redrawPptxFrom(last.bytes, last.slide ?? currentSlideIndex);
+    // Text typed before the change was written into the themed bytes; put it
+    // back as typing on top of the restored ones.
+    for (const e of last.edits) {
+        const el = document.querySelector(`.edit-slide-run[data-slide="${e.slide_index}"][data-shape="${e.shape_index}"][data-para="${e.paragraph_index}"][data-run="${e.run_index}"]`);
+        if (el) el.textContent = e.new_text;
+    }
+    showStatus(t('packageUndone'), 'info');
+    return true;
+}
+
+function closeThemeGallery() {
+    document.querySelector('.theme-gallery')?.remove();
+    document.removeEventListener('mousedown', themeGalleryOutside, true);
+    document.removeEventListener('keydown', themeGalleryEscape, true);
+}
+function themeGalleryOutside(e) {
+    if (!e.target.closest('.theme-gallery')) closeThemeGallery();
+}
+function themeGalleryEscape(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); closeThemeGallery(); }
+}
+
+/** The swatch row PowerPoint shows for a colour scheme: dk2, lt2, accents 1-6. */
+function themeSwatches(colors) {
+    const row = document.createElement('span');
+    row.className = 'theme-swatches';
+    for (const i of [2, 3, 4, 5, 6, 7, 8, 9]) {
+        const cell = document.createElement('span');
+        cell.style.background = '#' + colors[i];
+        row.appendChild(cell);
+    }
+    return row;
+}
+
+/** `kind` 'themes': colours and fonts together; 'variants': colours, then fonts. */
+function openThemeGallery(anchor, kind) {
+    const wasOpen = document.querySelector('.theme-gallery')?.dataset.kind === kind;
+    closeThemeGallery();
+    if (wasOpen || currentFileType !== 'pptx') return;
+    let presets;
+    try { presets = pptxThemePresets(); } catch (error) {
+        showStatus('Theme error: ' + (error?.message || error), 'error');
+        return;
+    }
+    const byName = Object.fromEntries(presets.colors.map(c => [c.name, c]));
+    const fontsByName = Object.fromEntries(presets.fonts.map(f => [f.name, f]));
+    const current = currentDocIR?.theme_colors || {};
+    const isCurrent = (colors) => ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
+        .every((slot, i) => (current[slot] || '').toUpperCase() === colors[4 + i]);
+
+    const box = document.createElement('div');
+    box.className = 'theme-gallery';
+    box.dataset.kind = kind;
+    box.setAttribute('role', 'dialog');
+    const heading = (text) => {
+        const h = document.createElement('div');
+        h.className = 'theme-gallery-heading';
+        h.textContent = text;
+        box.appendChild(h);
+    };
+    if (kind === 'themes') {
+        heading(t('themeAll'));
+        const grid = document.createElement('div');
+        grid.className = 'theme-cards';
+        for (const preset of presets.themes) {
+            const colors = byName[preset.colors].colors;
+            const fonts = fontsByName[preset.fonts];
+            const card = document.createElement('button');
+            card.className = 'theme-card' + (isCurrent(colors) ? ' current' : '');
+            card.title = `${themeName(preset.name)} — ${themeName(preset.colors)} / ${themeName(preset.fonts)}`;
+            const face = document.createElement('span');
+            face.className = 'theme-card-face';
+            face.style.background = '#' + colors[1];
+            face.style.color = '#' + colors[2];
+            face.style.fontFamily = `"${fonts.major_latin}", "${fonts.major_ea}", sans-serif`;
+            face.textContent = 'Aa 亜';
+            face.appendChild(themeSwatches(colors));
+            const name = document.createElement('span');
+            name.className = 'theme-card-name';
+            name.textContent = themeName(preset.name);
+            card.append(face, name);
+            card.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ colors: preset.colors, fonts: preset.fonts }, preset.name);
+            });
+            grid.appendChild(card);
+        }
+        box.appendChild(grid);
+    } else {
+        heading(t('themeColors'));
+        const list = document.createElement('div');
+        list.className = 'theme-list';
+        for (const scheme of presets.colors) {
+            const item = document.createElement('button');
+            item.className = 'theme-row' + (isCurrent(scheme.colors) ? ' current' : '');
+            item.appendChild(themeSwatches(scheme.colors));
+            const name = document.createElement('span');
+            name.textContent = themeName(scheme.name);
+            item.appendChild(name);
+            item.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ colors: scheme.name }, scheme.name);
+            });
+            list.appendChild(item);
+        }
+        box.appendChild(list);
+        heading(t('themeFonts'));
+        const fontList = document.createElement('div');
+        fontList.className = 'theme-list';
+        for (const fonts of presets.fonts) {
+            const item = document.createElement('button');
+            item.className = 'theme-row theme-font-row';
+            const sample = document.createElement('span');
+            sample.className = 'theme-font-sample';
+            sample.style.fontFamily = `"${fonts.major_latin}", "${fonts.major_ea}", sans-serif`;
+            sample.textContent = 'Aa 亜';
+            const name = document.createElement('span');
+            name.textContent = `${themeName(fonts.name)}  ·  ${fonts.major_latin} / ${fonts.minor_ea}`;
+            item.append(sample, name);
+            item.addEventListener('click', () => {
+                closeThemeGallery();
+                applyPptxTheme({ fonts: fonts.name }, fonts.name);
+            });
+            fontList.appendChild(item);
+        }
+        box.appendChild(fontList);
+    }
+    document.body.appendChild(box);
+    const r = anchor.getBoundingClientRect();
+    const width = box.offsetWidth;
+    box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + 'px';
+    box.style.top = (r.bottom + 4) + 'px';
+    box.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 16) + 'px';
+    setTimeout(() => {
+        document.addEventListener('mousedown', themeGalleryOutside, true);
+        document.addEventListener('keydown', themeGalleryEscape, true);
+    });
+}
+
+/**
+ * Changes to the deck's package -- new, duplicated, pasted or deleted slides,
+ * a text box, a picture, a theme. Text typed so far is written into the bytes
+ * first, the change is made on the result, and the deck is drawn again from
+ * it; those bytes are what later typing and the save start from.
+ * `change(bytes)` returns { bytes, slide } (the slide to show after).
+ */
+function applyPptxPackageChange(change) {
+    if (currentFileType !== 'pptx' || !currentFileBytes) return null;
+    const base = new Uint8Array(currentFileBytes);
+    const edits = collectPptxEdits();
+    const withText = edits.length ? edit_pptx(base, edits) : base;
+    const result = change(withText);
+    if (!result) return null;
+    pptxPackageHistory.push({ bytes: base.slice(), packageEdited: pptxPackageEdited, edits, slide: currentSlideIndex });
+    pptxPackageEdited = true;
+    redrawPptxFrom(result.bytes, result.slide ?? currentSlideIndex);
+    return result;
+}
+
+function pptxChange(label, change) {
+    try {
+        const result = applyPptxPackageChange(change);
+        if (result && label) showStatus(label, 'info');
+        return result;
+    } catch (error) {
+        showStatus(t('slideEditError') + (error?.message || error), 'error');
+        console.error(error);
+        return null;
+    }
+}
+
+function slideCount() { return currentDocIR?.slides?.length || 0; }
+
+function pptxNewSlide() {
+    const at = slideCount() ? currentSlideIndex + 1 : 0;
+    pptxChange(t('slideAdded'), (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'new_slide', after: slideCount() ? currentSlideIndex : null }]),
+        slide: at,
+    }));
+    focusPptxThumbs();
+}
+
+function pptxDuplicateSlide() {
+    if (!slideCount()) return;
+    const at = currentSlideIndex + 1;
+    pptxChange(t('slideDuplicated'), (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'duplicate_slide', slide: currentSlideIndex }]),
+        slide: at,
+    }));
+    focusPptxThumbs();
+}
+
+function pptxDeleteSlide() {
+    if (slideCount() <= 1) { showStatus(t('lastSlide'), 'info'); return; }
+    const index = currentSlideIndex;
+    pptxChange(t('slideDeleted'), (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'delete_slide', slide: index }]),
+        slide: Math.min(index, slideCount() - 2),
+    }));
+    focusPptxThumbs();
+}
+
+/** The slide clipboard: a deck and which of its slides, as it was when copied. */
+let pptxSlideClipboard = null;
+
+function pptxCopySlide(cut = false) {
+    if (!slideCount()) return;
+    const base = new Uint8Array(currentFileBytes);
+    const edits = collectPptxEdits();
+    pptxSlideClipboard = { bytes: (edits.length ? edit_pptx(base, edits) : base).slice(), slide: currentSlideIndex };
+    if (cut) {
+        if (slideCount() <= 1) { showStatus(t('lastSlide'), 'info'); return; }
+        const index = currentSlideIndex;
+        pptxChange(t('slideCut'), (bytes) => ({
+            bytes: edit_pptx_structure(bytes, [{ op: 'delete_slide', slide: index }]),
+            slide: Math.max(0, Math.min(index, slideCount() - 2)),
+        }));
+    } else {
+        showStatus(t('slideCopied'), 'info');
+    }
+    focusPptxThumbs();
+}
+
+function pptxPasteSlide() {
+    if (!pptxSlideClipboard) return false;
+    const clip = pptxSlideClipboard;
+    const at = slideCount() ? currentSlideIndex + 1 : 0;
+    pptxChange(t('slidePasted'), (bytes) => ({
+        bytes: paste_pptx_slide(bytes, clip.bytes, clip.slide, at),
+        slide: at,
+    }));
+    focusPptxThumbs();
+    return true;
+}
+
+/** The thumbnail pane holds the keyboard: slide commands act on slides. */
+function pptxThumbsActive() {
+    return !!document.activeElement?.closest?.('.slide-thumbnails');
+}
+function focusPptxThumbs() {
+    requestAnimationFrame(() => document.querySelector('.slide-thumb.active')?.focus({ preventScroll: true }));
+}
+
+function closeSlideMenu() {
+    document.querySelector('.slide-menu')?.remove();
+    document.removeEventListener('mousedown', slideMenuOutside, true);
+}
+function slideMenuOutside(e) { if (!e.target.closest('.slide-menu')) closeSlideMenu(); }
+
+/** The thumbnail's right-click menu, as PowerPoint's. */
+function openSlideMenu(x, y) {
+    closeSlideMenu();
+    const menu = document.createElement('div');
+    menu.className = 'slide-menu';
+    menu.setAttribute('role', 'menu');
+    const item = (label, keys, action, enabled = true) => {
+        const b = document.createElement('button');
+        b.setAttribute('role', 'menuitem');
+        b.disabled = !enabled;
+        const l = document.createElement('span');
+        l.textContent = label;
+        const k = document.createElement('span');
+        k.className = 'slide-menu-keys';
+        k.textContent = keys;
+        b.append(l, k);
+        b.addEventListener('click', () => { closeSlideMenu(); action(); });
+        menu.appendChild(b);
+    };
+    const sep = () => { const s = document.createElement('div'); s.className = 'slide-menu-sep'; menu.appendChild(s); };
+    const mod = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
+    item(t('cutSlide'), mod + 'X', () => pptxCopySlide(true), slideCount() > 1);
+    item(t('copySlide'), mod + 'C', () => pptxCopySlide(false));
+    item(t('pasteSlide'), mod + 'V', pptxPasteSlide, !!pptxSlideClipboard);
+    sep();
+    item(ribbonText('New Slide'), mod + 'M', pptxNewSlide);
+    item(ribbonText('Duplicate Slide'), mod + 'D', pptxDuplicateSlide);
+    item(ribbonText('Delete Slide'), 'Delete', pptxDeleteSlide, slideCount() > 1);
+    document.body.appendChild(menu);
+    menu.style.left = Math.min(x, window.innerWidth - menu.offsetWidth - 8) + 'px';
+    menu.style.top = Math.min(y, window.innerHeight - menu.offsetHeight - 8) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', slideMenuOutside, true));
+}
+
+/** The slide showing, and where a point on screen falls on it, in points. */
+function shownSlideWrapper() {
+    return document.querySelector(`.slide-main .slide-wrapper[data-slide-idx="${currentSlideIndex}"]`);
+}
+function slidePointAt(wrapper, clientX, clientY) {
+    const r = wrapper.getBoundingClientRect();
+    return {
+        x: (clientX - r.left) / r.width * currentDocIR.slide_width,
+        y: (clientY - r.top) / r.height * currentDocIR.slide_height,
+    };
+}
+
+/** Focus the run of `slide` / `sp_index` (its first paragraph), caret at its end. */
+function focusSlideRun(slide, spIndex) {
+    const el = document.querySelector(`.edit-slide-run[data-slide="${slide}"][data-shape="${spIndex}"]`);
+    if (!el) return;
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+}
+
+/** The sp_index the last shape added to `slide` got: the largest there. */
+function lastSpIndex(slide) {
+    const shapes = currentDocIR?.slides?.[slide]?.shapes || [];
+    return shapes.reduce((m, s) => (s.sp_index != null && s.sp_index > m ? s.sp_index : m), -1);
+}
+
+/**
+ * Insert › Text Box: the next click on the slide puts a box there (a drag
+ * gives its size), and the caret goes into it.
+ */
+function startTextBoxPlacement() {
+    const wrapper = shownSlideWrapper();
+    if (!wrapper) return;
+    cancelTextBoxPlacement();
+    wrapper.classList.add('placing-textbox');
+    showStatus(t('placeTextBox'), 'info');
+    let start = null;
+    let ghost = null;
+    const down = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        start = slidePointAt(wrapper, e.clientX, e.clientY);
+        ghost = document.createElement('div');
+        ghost.className = 'textbox-ghost';
+        wrapper.appendChild(ghost);
+        window.addEventListener('mousemove', move, true);
+        window.addEventListener('mouseup', up, true);
+    };
+    const move = (e) => {
+        const p = slidePointAt(wrapper, e.clientX, e.clientY);
+        // The ghost sits in the wrapper's own (unzoomed) pixels.
+        const css = wrapper.offsetWidth / currentDocIR.slide_width;
+        ghost.style.left = Math.min(start.x, p.x) * css + 'px';
+        ghost.style.top = Math.min(start.y, p.y) * css + 'px';
+        ghost.style.width = Math.abs(p.x - start.x) * css + 'px';
+        ghost.style.height = Math.abs(p.y - start.y) * css + 'px';
+    };
+    const up = (e) => {
+        window.removeEventListener('mousemove', move, true);
+        window.removeEventListener('mouseup', up, true);
+        const p = slidePointAt(wrapper, e.clientX, e.clientY);
+        cancelTextBoxPlacement();
+        let x = Math.min(start.x, p.x), y = Math.min(start.y, p.y);
+        let w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
+        // A click: a box of a usual width, one line tall, the click at its corner.
+        if (w < 8 && h < 8) { w = Math.min(240, currentDocIR.slide_width - x); h = 40; }
+        w = Math.max(w, 24); h = Math.max(h, 24);
+        const slide = currentSlideIndex;
+        const done = pptxChange(t('textBoxAdded'), (bytes) => ({
+            bytes: edit_pptx_structure(bytes, [{ op: 'add_text_box', slide, x, y, width: w, height: h, text: '', font_size: null }]),
+            slide,
+        }));
+        if (done) requestAnimationFrame(() => focusSlideRun(slide, lastSpIndex(slide)));
+    };
+    wrapper.addEventListener('mousedown', down, true);
+    pptxPlacement = { wrapper, down };
+}
+let pptxPlacement = null;
+function cancelTextBoxPlacement() {
+    if (!pptxPlacement) return;
+    pptxPlacement.wrapper.classList.remove('placing-textbox');
+    pptxPlacement.wrapper.removeEventListener('mousedown', pptxPlacement.down, true);
+    pptxPlacement.wrapper.querySelector('.textbox-ghost')?.remove();
+    pptxPlacement = null;
+}
+
+const PICTURE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif', 'image/bmp': 'bmp' };
+
+/**
+ * Put a picture on the slide showing, at its own size (96 pixels to the inch)
+ * scaled down to fit the slide, centred -- on `at` (slide points) when it was
+ * dropped somewhere. A format a slide cannot carry (WebP, AVIF, SVG...) is
+ * turned into PNG first.
+ */
+async function insertPptxPicture(file, at = null) {
+    if (currentFileType !== 'pptx' || !slideCount()) return;
+    try {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error(t('notAPicture'))); img.src = url; });
+        let bytes, ext = PICTURE_TYPES[file.type];
+        if (ext) {
+            bytes = new Uint8Array(await file.arrayBuffer());
+        } else {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || 300;
+            canvas.height = img.naturalHeight || 150;
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            const png = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+            bytes = new Uint8Array(await png.arrayBuffer());
+            ext = 'png';
+        }
+        URL.revokeObjectURL(url);
+        const sw = currentDocIR.slide_width, sh = currentDocIR.slide_height;
+        let w = (img.naturalWidth || 300) * 0.75, h = (img.naturalHeight || 150) * 0.75;
+        const fit = Math.min(1, sw / w, sh / h);
+        w *= fit; h *= fit;
+        const cx = at ? at.x : sw / 2, cy = at ? at.y : sh / 2;
+        const x = Math.max(0, Math.min(sw - w, cx - w / 2));
+        const y = Math.max(0, Math.min(sh - h, cy - h / 2));
+        const slide = currentSlideIndex;
+        const name = file.name || 'Picture';
+        pptxChange(t('pictureAdded'), (deck) => ({
+            bytes: add_pptx_picture(deck, slide, x, y, w, h, bytes, ext, name),
+            slide,
+        }));
+    } catch (error) {
+        showStatus(t('slideEditError') + (error?.message || error), 'error');
+        console.error(error);
+    }
+}
+
+function pickPptxPicture() {
+    let input = document.getElementById('pptxPictureInput');
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'file';
+        input.id = 'pptxPictureInput';
+        input.accept = 'image/*';
+        input.style.display = 'none';
+        input.addEventListener('change', () => {
+            const file = input.files && input.files[0];
+            input.value = '';
+            if (file) insertPptxPicture(file);
+        });
+        document.body.appendChild(input);
+    }
+    input.click();
+}
+
+// Slide commands from the keyboard. Copy, cut and paste act on slides only
+// while the thumbnail pane holds the keyboard; in a text box they stay the
+// text's own.
+document.addEventListener('keydown', (e) => {
+    if (currentFileType !== 'pptx') return;
+    if (e.key === 'Escape' && pptxPlacement) { cancelTextBoxPlacement(); return; }
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === 'm' && !e.shiftKey && !e.altKey) { e.preventDefault(); pptxNewSlide(); return; }
+    if (!pptxThumbsActive()) return;
+    if (mod && key === 'c') { e.preventDefault(); pptxCopySlide(false); }
+    else if (mod && key === 'x') { e.preventDefault(); pptxCopySlide(true); }
+    else if (mod && key === 'v' && pptxSlideClipboard) { e.preventDefault(); pptxPasteSlide(); }
+    else if (mod && key === 'd') { e.preventDefault(); pptxDuplicateSlide(); }
+    else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); pptxDeleteSlide(); }
+    else if (!mod && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        const thumbs = document.querySelectorAll('.slide-thumb');
+        const next = Math.max(0, Math.min(thumbs.length - 1, currentSlideIndex + (e.key === 'ArrowDown' ? 1 : -1)));
+        thumbs[next]?.click();
+        thumbs[next]?.focus();
+    }
+});
+
+// A picture pasted anywhere in the deck becomes a picture on the slide: in a
+// text run it would land as an <img> inside the text, which the file cannot hold.
+document.addEventListener('paste', (e) => {
+    if (currentFileType !== 'pptx') return;
+    const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    if (pptxThumbsActive() && pptxSlideClipboard) return;
+    e.preventDefault();
+    insertPptxPicture(files[0]);
+}, true);
+
+document.addEventListener('dragover', (e) => {
+    if (currentFileType !== 'pptx' || !e.target.closest?.('.slide-main')) return;
+    if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file' && i.type.startsWith('image/'))) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+    }
+}, true);
+document.addEventListener('drop', (e) => {
+    if (currentFileType !== 'pptx' || !e.target.closest?.('.slide-main')) return;
+    const file = [...(e.dataTransfer?.files || [])].find(f => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const wrapper = shownSlideWrapper();
+    insertPptxPicture(file, wrapper ? slidePointAt(wrapper, e.clientX, e.clientY) : null);
+}, true);
+
 const MIME_TYPES = {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -3225,7 +3835,8 @@ async function buildEditedFile() {
     let wholeWorkbook = currentFileType === 'xlsx' && (needsInitialSave || xlsxWorkbookChanged || xlsxVbaSourceDirty
         || (currentDocIR.calculation?.mode ?? 'auto') !== currentXlsxSavedCalculation.mode
         || (currentDocIR.calculation?.on_save ?? true) !== currentXlsxSavedCalculation.on_save);
-    if (edits.length === 0 && !wholeWorkbook && !(currentFileType === 'xlsx' && xlsxEditRevision)) return null;
+    if (edits.length === 0 && !wholeWorkbook && !(currentFileType === 'xlsx' && xlsxEditRevision)
+        && !(currentFileType === 'pptx' && pptxPackageEdited)) return null;
     let endVbaOperation;
     const grid = document.getElementById('pages-container');
     const gridWasInert = grid?.inert;
@@ -3260,7 +3871,7 @@ async function buildEditedFile() {
         } else if (currentFileType === 'docx') editedBytes = edit_docx_advanced(data, edits);
         else if (wholeWorkbook) editedBytes = edit_xlsx_from_workbook(data, currentDocIR);
         else if (currentFileType === 'xlsx') editedBytes = edit_xlsx(data, edits);
-        else editedBytes = edit_pptx(data, edits);
+        else editedBytes = edits.length ? edit_pptx(data, edits) : data;
         return {
             bytes: editedBytes,
             extension: savedExtension,
@@ -4843,6 +5454,14 @@ function renderEditablePptx(presentation) {
             slideWrappers.forEach((w, i) => w.style.display = i === slideIdx ? '' : 'none');
             currentSlideIndex = slideIdx;
             counter.textContent = `Slide ${slideIdx + 1} / ${presentation.slides.length}`;
+            cancelTextBoxPlacement();
+        });
+        thumb.tabIndex = 0;
+        thumb.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            thumb.click();
+            thumb.focus();
+            openSlideMenu(e.clientX, e.clientY);
         });
         thumbPanel.appendChild(thumb);
     });
@@ -5247,6 +5866,30 @@ function buildSlideContent(container, slide, slideIdx, scale, editable) {
                 // measured tables do not carry, which is most of them; the
                 // paragraph then keeps the browser's wrap and is marked as
                 // such rather than being drawn as if the engine had spoken.
+                // A paragraph with no run yet (an empty placeholder, a new
+                // text box) still takes typing: the save writes it a run.
+                if (!para.runs.length && editable && shape.sp_index != null) {
+                    const span = document.createElement('span');
+                    span.className = 'edit-slide-run empty-run';
+                    span.contentEditable = 'true';
+                    span.dataset.slide = slideIdx;
+                    span.dataset.shape = shape.sp_index;
+                    span.dataset.para = paraIdx;
+                    span.dataset.run = 0;
+                    span.dataset.original = '';
+                    span.style.fontSize = (((lvl && lvl.font_size) || 18) * scale) + 'px';
+                    if (lvl && lvl.color) span.style.color = '#' + lvl.color;
+                    if (lvl && lvl.font_family) span.style.fontFamily = lvl.font_family + ", 'Yu Gothic', 'Meiryo', 'Noto Sans JP', sans-serif";
+                    if (paraIdx === 0 && shape.ph_type) {
+                        span.dataset.prompt = /title/i.test(shape.ph_type) && shape.ph_type !== 'subTitle' ? t('promptTitle')
+                            : shape.ph_type === 'subTitle' ? t('promptSubTitle') : t('promptBody');
+                    }
+                    span.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+                    p.appendChild(span);
+                    div.addEventListener('mousedown', (e) => {
+                        if (e.target === div || e.target === p) { e.preventDefault(); span.focus(); }
+                    });
+                }
                 markEngineWrap(p, shape, para, lvl);
                 div.appendChild(p);
             });
@@ -5312,6 +5955,8 @@ async function handleFile(file) {
     try {
         const buffer = await file.arrayBuffer();
         currentFileBytes = buffer;
+        pptxPackageEdited = false;
+        pptxPackageHistory.length = 0;
         const data = new Uint8Array(buffer);
         const t0 = performance.now();
 

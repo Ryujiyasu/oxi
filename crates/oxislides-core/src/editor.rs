@@ -818,6 +818,46 @@ fn tag_prefix(tag: &BytesStart<'_>) -> String {
         .unwrap_or_default()
 }
 
+fn tag_prefix_end(tag: &BytesEnd<'_>) -> String {
+    String::from_utf8_lossy(tag.name().as_ref())
+        .rsplit_once(':')
+        .map(|(p, _)| p.to_string())
+        .unwrap_or_default()
+}
+
+/// Write `<a:r><a:rPr …/><a:t>text</a:t></a:r>`: a run for a paragraph that
+/// had none. Its look is the paragraph's end properties (`like`), which is what
+/// PowerPoint gives the first character typed there.
+fn emit_new_run(
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+    buffer: &mut Option<(usize, Vec<Event<'static>>)>,
+    prefix: &str,
+    like: Option<&BytesStart<'_>>,
+    text: &str,
+) -> Result<(), PptxError> {
+    let p = if prefix.is_empty() { String::new() } else { format!("{prefix}:") };
+    emit(writer, buffer, Event::Start(BytesStart::new(format!("{p}r"))))?;
+    let mut rpr = BytesStart::new(format!("{p}rPr"));
+    match like {
+        Some(tag) => {
+            for a in tag.attributes().flatten() {
+                rpr.push_attribute(a);
+            }
+        }
+        None => {
+            rpr.push_attribute(("lang", "ja-JP"));
+            rpr.push_attribute(("altLang", "en-US"));
+            rpr.push_attribute(("dirty", "0"));
+        }
+    }
+    emit(writer, buffer, Event::Empty(rpr.into_owned()))?;
+    emit(writer, buffer, Event::Start(BytesStart::new(format!("{p}t"))))?;
+    emit(writer, buffer, Event::Text(BytesText::new(text).into_owned()))?;
+    emit(writer, buffer, Event::End(BytesEnd::new(format!("{p}t"))))?;
+    emit(writer, buffer, Event::End(BytesEnd::new(format!("{p}r"))))?;
+    Ok(())
+}
+
 /// A fresh `a:rPr` for a run that carries none, named with the run's own prefix.
 fn new_rpr(run_tag: &BytesStart<'_>, format: &RunFormat) -> BytesStart<'static> {
     let run_name = String::from_utf8_lossy(run_tag.name().as_ref()).into_owned();
@@ -851,6 +891,10 @@ fn patch_slide_xml(
     // when the element CLOSES -- which is the only chance to type into the
     // paragraph a break just opened.
     let mut text_seen = false;
+    // Text typed into a paragraph that has no run yet (an empty placeholder, a
+    // new text box): the run is written before the paragraph's end properties,
+    // or before it closes, once.
+    let mut run_added = false;
     // While a paragraph is being split its events are collected here instead of
     // written, because the second half needs the first half's properties and
     // they arrive before the cut is reached.
@@ -1020,6 +1064,47 @@ fn patch_slide_xml(
                 emit(&mut writer, &mut buffer, Event::Empty(new_ppr(&p_tag, &algn)))?;
                 emit(&mut writer, &mut buffer, Event::End(e.clone().into_owned()))?;
             }
+            Event::Start(ref e)
+                if in_paragraph
+                    && run_idx == 0
+                    && !run_added
+                    && !in_run
+                    && local_name(e.name().as_ref()) == "endParaRPr"
+                    && edits.contains_key(&(shape_idx, para_idx, 0)) =>
+            {
+                let text = edits[&(shape_idx, para_idx, 0)].clone();
+                emit_new_run(&mut writer, &mut buffer, &tag_prefix(e), Some(e), &text)?;
+                run_added = true;
+                emit(&mut writer, &mut buffer, Event::Start(e.clone().into_owned()))?;
+            }
+            Event::Empty(ref e)
+                if in_paragraph
+                    && run_idx == 0
+                    && !run_added
+                    && !in_run
+                    && local_name(e.name().as_ref()) == "endParaRPr"
+                    && edits.contains_key(&(shape_idx, para_idx, 0)) =>
+            {
+                let text = edits[&(shape_idx, para_idx, 0)].clone();
+                emit_new_run(&mut writer, &mut buffer, &tag_prefix(e), Some(e), &text)?;
+                run_added = true;
+                emit(&mut writer, &mut buffer, Event::Empty(e.clone().into_owned()))?;
+            }
+            Event::End(ref e)
+                if in_paragraph
+                    && run_idx == 0
+                    && !run_added
+                    && local_name(e.name().as_ref()) == "p"
+                    && edits.contains_key(&(shape_idx, para_idx, 0)) =>
+            {
+                // A paragraph with neither runs nor end properties.
+                let text = edits[&(shape_idx, para_idx, 0)].clone();
+                emit_new_run(&mut writer, &mut buffer, &tag_prefix_end(e), None, &text)?;
+                run_added = true;
+                in_paragraph = false;
+                para_idx += 1;
+                emit(&mut writer, &mut buffer, Event::End(e.clone().into_owned()))?;
+            }
             Event::Start(ref e) => {
                 let name = local_name(e.name().as_ref());
                 match name.as_str() {
@@ -1044,6 +1129,7 @@ fn patch_slide_xml(
                     "p" if in_shape => {
                         in_paragraph = true;
                         run_idx = 0;
+                        run_added = false;
                         if let Some(at) = splits.get(&(shape_idx, para_idx)) {
                             buffer = Some((*at, Vec::new()));
                         }
@@ -1266,6 +1352,34 @@ mod tests {
         let saved = editor.save().expect("should save");
         let pres = parse_pptx(&saved).expect("should parse");
         assert_eq!(pres.slides.len(), 1);
+    }
+
+    #[test]
+    fn typing_into_an_empty_placeholder_writes_a_run() {
+        let blank = include_bytes!("../../../crates/oxi-desktop/blank.pptx");
+        let (deck, at) = crate::structure::new_slide(blank, None).expect("new slide");
+        let pres = parse_pptx(&deck).expect("parse");
+        let title = pres.slides[at].shapes.iter().position(|s| s.ph_type.as_deref() == Some("ctrTitle")).expect("title");
+        let sp = pres.slides[at].shapes[title].sp_index.expect("addressable");
+        let mut editor = PptxEditor::new(&deck).expect("open");
+        editor.set_run_text(at, sp, 0, 0, "新しい見出し & more".to_string());
+        let saved = editor.save().expect("save");
+        let pres = parse_pptx(&saved).expect("parse");
+        let shape = &pres.slides[at].shapes[title];
+        let text = match &shape.content {
+            crate::ir::ShapeContent::TextBox { paragraphs } | crate::ir::ShapeContent::AutoShape { paragraphs, .. } => {
+                paragraphs[0].runs.iter().map(|r| r.text.clone()).collect::<String>()
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text, "新しい見出し & more");
+        // Only once, and the end properties are still there.
+        let mut archive = zip::ZipArchive::new(Cursor::new(saved.as_slice())).unwrap();
+        let name = crate::structure::slide_parts(&saved).unwrap()[at].clone();
+        let mut xml = String::new();
+        archive.by_name(&name).unwrap().read_to_string(&mut xml).unwrap();
+        assert_eq!(xml.matches("新しい見出し").count(), 1);
+        assert!(xml.contains("&amp; more</a:t></a:r><a:endParaRPr"), "{xml}");
     }
 
     #[test]
