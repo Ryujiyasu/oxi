@@ -1228,7 +1228,7 @@ End Sub</textarea>
 <div class="backstage-overlay" id="backstageOverlay">
     <div class="backstage-sidebar" id="backstageSidebar">
         <button class="bs-back" id="bsBack" title="Back">&larr;</button>
-        <div class="bs-brand">Oxi</div>
+        <div class="bs-brand">Oxidocs</div>
         <button class="bs-item active" data-bs="info">Info</button>
         <button class="bs-item" data-bs="new">New</button>
         <button class="bs-item" data-bs="open">Open</button>
@@ -2927,7 +2927,7 @@ function applyVbaWorkbookView(selection, previous) {
     document.getElementById('vbaSource').value = selected.source;
     document.getElementById('vbaProcedure').value = previous?.procedure ?? '';
     document.getElementById('vbaArguments').value = previous?.args ?? '[]';
-    document.getElementById('titleText').textContent = currentFileName + ' - Oxi';
+    document.getElementById('titleText').textContent = currentFileName + ' - Oxidocs';
     document.getElementById('btnDownload').textContent = t('download') + ' .' + vbaWorkbookExtension(currentFileName, currentDocIR, xlsxVbaSourceBound);
     renderEditableXlsx(currentDocIR);
     refreshVbaProcedures(true);
@@ -5303,7 +5303,7 @@ async function handleFile(file) {
     const landingHeader = document.getElementById('landingHeader');
     titleBar.style.display = 'flex';
     titleBar.className = 'title-bar ' + ext;
-    document.getElementById('titleText').textContent = file.name + ' - Oxi';
+    document.getElementById('titleText').textContent = file.name + ' - Oxidocs';
     if (landingHeader) landingHeader.style.display = 'none';
     currentZoom = 100;
     applyZoom();
@@ -5491,7 +5491,7 @@ function createNewDocument() {
         const landingHeader = document.getElementById('landingHeader');
         titleBar.style.display = 'flex';
         titleBar.className = 'title-bar docx';
-        document.getElementById('titleText').textContent = 'Document1 - Oxi';
+        document.getElementById('titleText').textContent = 'Document1 - Oxidocs';
         if (landingHeader) landingHeader.style.display = 'none';
         currentZoom = 100;
         applyZoom();

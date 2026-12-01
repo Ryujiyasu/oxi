@@ -114,11 +114,16 @@ jobs:
           mkdir -p public
           cp -r docs/* public/
           cp web/vba-runner.js web/vba-worker.js web/vba-editor-settings.js web/vba-file-downloads.js web/oxi-office.js public/
+          # The Excel and PowerPoint editors' own modules and the workbook the
+          # Excel editor opens on (web/row-model.js replaces docs/'s copy,
+          # which only the unpublished docs/sheets.html used).
+          cp web/row-model.js web/face-metrics.js public/
+          mkdir -p public/samples && cp web/samples/quarterly-sales.xlsx public/samples/
           cp crates/oxidocs-wasm/pkg/oxidocs_wasm.js crates/oxidocs-wasm/pkg/oxidocs_wasm_bg.wasm \
              crates/oxidocs-wasm/pkg/oxidocs_wasm.d.ts crates/oxidocs-wasm/pkg/oxidocs_wasm_bg.wasm.d.ts public/
           sh tools/site/split_font_catalog.sh public/font_catalog
-          # The Word editor is web/docs.html, the page the extension uses too.
-          node tools/site/docs-page.mjs public
+          # The three editors are the pages the VS Code extension opens.
+          node tools/site/editor-pages.mjs public
           ls -la public/oxidocs_wasm_bg.wasm
           # Byte-reproducible, so an unchanged site gives an unchanged hash.
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - public | gzip -n -9 > site.tar.gz

@@ -3,21 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Oxi — ブラウザだけで Word と同じ見た目を実現する .docx レンダリングエンジン（オープンソース）</title>
+<title>Oxidocs — ブラウザだけで Word と同じ見た目を実現する .docx レンダリングエンジン（オープンソース）</title>
 <meta name="description" content="Oxi は Word 文書（.docx）をブラウザだけで Word と同じレイアウトのまま表示・編集できるオープンソースエンジン。修正対象には使わない初見文書だけの凍結ブラインドベンチマークで Microsoft Word とピクセル単位に照合（SSIM 日本語 0.80・英語 0.90 をそのまま公開）。禁則処理・縦書き・ルビに対応。ファイルは 1 バイトも外に送信されません。">
 <meta name="keywords" content="docx ビューア, docx ブラウザ 表示, Word 互換, レイアウトエンジン, オープンソース, Rust, WebAssembly, wasm, 禁則処理, 縦書き, ルビ, 割注, 圏点, docx 編集 オンライン, アップロード不要, LibreOffice 代替">
 <!-- OGP / Facebook -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="Oxi — ブラウザだけで Word と同じ見た目を実現する .docx エンジン">
+<meta property="og:title" content="Oxidocs — ブラウザだけで Word と同じ見た目を実現する .docx エンジン">
 <meta property="og:description" content="Word とピクセル単位で照合した .docx レンダリング。オープンソース、Rust + WebAssembly、完全クライアントサイド。禁則処理・縦書き・ルビ対応。">
 <meta property="og:image" content="https://oxi-dd65f4.gitlab.io/oxi-logo.png">
 <meta property="og:url" content="https://oxi-dd65f4.gitlab.io/ja/">
-<meta property="og:site_name" content="Oxi">
+<meta property="og:site_name" content="Oxidocs">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="en_US">
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Oxi — ブラウザだけで Word と同じ見た目を実現する .docx エンジン">
+<meta name="twitter:title" content="Oxidocs — ブラウザだけで Word と同じ見た目を実現する .docx エンジン">
 <meta name="twitter:description" content="Word とピクセル単位で照合した .docx レンダリング。オープンソース・完全クライアントサイド・日本語組版対応。">
 <meta name="twitter:image" content="https://oxi-dd65f4.gitlab.io/oxi-logo.png">
 <link rel="canonical" href="https://oxi-dd65f4.gitlab.io/ja/">
@@ -35,7 +35,7 @@
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Oxi",
+  "name": "Oxidocs",
   "operatingSystem": "Web browser (WebAssembly)",
   "applicationCategory": "BusinessApplication",
   "inLanguage": "ja",
@@ -91,31 +91,31 @@
 </script>
 <style>
 :root {
-  --primary: #264653; --primary-dark: #1b3440; --primary-light: #e8f0f2;
-  --accent: #C84C3A; --text: #1a1a1a; --text2: #5a5a5a;
-  --bg: #f7f5f0; --surface: #ffffff; --border: #d5d0c8;
-  --docs: #8B72BE; --cells: #86A95B; --slides: #E8927C; --pdf: #B5495B;
+  --primary: #185ABD; --primary-dark: #201F1E; --primary-light: #EAF1FB;
+  --accent: #C7462F; --text: #201F1E; --text2: #605E5C;
+  --bg: #FAF9F8; --surface: #ffffff; --border: #E1DFDD;
+  --docs: #185ABD; --cells: #107C41; --slides: #C43E1C; --pdf: #B5495B;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { font-family: 'Noto Sans JP', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
 a { color: var(--primary); }
 .wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
-header.site { background: var(--primary); color: #fff; }
+header.site { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
 header.site .wrap { display: flex; align-items: center; gap: 14px; padding: 10px 20px; flex-wrap: wrap; }
-header.site img { border-radius: 5px; }
+header.site svg { display: block; }
 header.site .brand { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
 header.site nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
-header.site nav a { color: rgba(255,255,255,.9); text-decoration: none; font-size: 14px; }
-header.site nav a:hover { color: #fff; text-decoration: underline; }
-.lang { border: 1px solid rgba(255,255,255,.5); border-radius: 14px; padding: 2px 12px !important; }
+header.site nav a { color: var(--text2); text-decoration: none; font-size: 14px; }
+header.site nav a:hover { color: var(--primary); text-decoration: underline; }
+.lang { border: 1px solid var(--border); border-radius: 14px; padding: 2px 12px !important; }
 .hero { padding: 64px 0 40px; text-align: center; }
 .hero h1 { font-size: clamp(26px, 4.5vw, 40px); line-height: 1.3; max-width: 840px; margin: 0 auto 16px; }
 .hero p.lead { font-size: 18px; color: var(--text2); max-width: 760px; margin: 0 auto 28px; }
 .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
 .btn { display: inline-block; padding: 13px 28px; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 16px; }
 .btn.primary { background: var(--accent); color: #fff; }
-.btn.primary:hover { background: #b03d2d; }
+.btn.primary:hover { background: #A83A26; }
 .btn.ghost { background: var(--surface); color: var(--primary); border: 2px solid var(--primary); }
 .btn.ghost:hover { background: var(--primary-light); }
 .hero .note { font-size: 13px; color: var(--text2); }
@@ -154,9 +154,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .barchart .brow { display: grid; grid-template-columns: 150px 1fr 64px; gap: 10px; align-items: center; margin-bottom: 8px; }
 .barchart .blabel { font-size: 14px; line-height: 1.3; }
 .barchart .blabel span { display: block; font-size: 12px; color: var(--text2); }
-.barchart .btrack { background: #f0ece4; border-right: 2px dashed #C84C3A; border-radius: 0 4px 4px 0; }
-.barchart .bfill { height: 22px; border-radius: 0 4px 4px 0; background: #8a8378; }
-.barchart .bfill.oxi { background: #264653; }
+.barchart .btrack { background: #F3F2F1; border-right: 2px dashed #C7462F; border-radius: 0 4px 4px 0; }
+.barchart .bfill { height: 22px; border-radius: 0 4px 4px 0; background: #A19F9D; }
+.barchart .bfill.oxi { background: var(--primary); }
 .barchart .bval { font-size: 14px; font-variant-numeric: tabular-nums; }
 .scatter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
 @media (max-width: 560px) { .barchart .brow { grid-template-columns: 96px 1fr 56px; } }
@@ -176,8 +176,8 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
 
 <header class="site">
   <div class="wrap">
-    <img src="../icon-64.png" alt="Oxi ロゴ" width="28" height="28">
-    <span class="brand">Oxi</span>
+    <svg viewBox="0 0 256 256" width="28" height="28" role="img" aria-label="Oxidocs"><rect x="16" y="16" width="224" height="224" rx="52" fill="#C7462F"/><rect x="66" y="66" width="56" height="56" rx="7" fill="#FFFFFF" opacity=".46"/><g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M62 62 h132 v132 h-132 z"/><path d="M128 62 V194"/><path d="M62 128 H194"/></g></svg>
+    <span class="brand">Oxidocs</span>
     <nav>
       <a href="#demo">デモ</a>
       <a href="#accuracy">再現度</a>
@@ -194,7 +194,7 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
 <main>
   <div class="hero wrap">
     <h1>ブラウザだけで、Word と同じ見た目を。</h1>
-    <p class="lead">Oxi は、Word 文書（.docx）をブラウザ上で Word そのままのレイアウトで表示・編集するためのオープンソースエンジンです。Rust + WebAssembly でゼロから実装し、再現度は実在の文書で Microsoft Word とページごとに照合。サーバーは使わず、ファイルは 1 バイトも外に出ません。</p>
+    <p class="lead">Oxidocs は、Word 文書（.docx）をブラウザ上で Word そのままのレイアウトで表示・編集するためのオープンソースエンジンです。Rust + WebAssembly でゼロから実装し、再現度は実在の文書で Microsoft Word とページごとに照合。サーバーは使わず、ファイルは 1 バイトも外に出ません。</p>
     <div class="cta">
       <a class="btn primary" href="../docs.html">デモを試す</a>
       <a class="btn ghost" href="https://gitlab.com/Ryujiyasu/oxi">GitLab でソースを見る</a>
@@ -336,56 +336,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">LibreOffice 優位 ↓</text>
-  <circle cx="279.3" cy="78.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.885 / LibreOffice 0.898</title></circle>
-  <circle cx="297.9" cy="43.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.963 / LibreOffice 0.937</title></circle>
-  <circle cx="208.9" cy="72.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.899 / LibreOffice 0.750</title></circle>
-  <circle cx="298.7" cy="29.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.992 / LibreOffice 0.939</title></circle>
-  <circle cx="251.8" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.945 / LibreOffice 0.840</title></circle>
-  <circle cx="300.6" cy="47.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.953 / LibreOffice 0.942</title></circle>
-  <circle cx="296.3" cy="37.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.974 / LibreOffice 0.934</title></circle>
-  <circle cx="306.9" cy="35.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.979 / LibreOffice 0.956</title></circle>
-  <circle cx="322.7" cy="38.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.973 / LibreOffice 0.989</title></circle>
-  <circle cx="319.2" cy="52.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.942 / LibreOffice 0.981</title></circle>
-  <circle cx="319.7" cy="41.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.967 / LibreOffice 0.983</title></circle>
-  <circle cx="320.8" cy="37.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.975 / LibreOffice 0.985</title></circle>
-  <circle cx="156.3" cy="66.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.911 / LibreOffice 0.640</title></circle>
-  <circle cx="173.1" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.970 / LibreOffice 0.675</title></circle>
-  <circle cx="183.5" cy="130.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.770 / LibreOffice 0.697</title></circle>
-  <circle cx="279.4" cy="76.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / LibreOffice 0.898</title></circle>
-  <circle cx="315.8" cy="36.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.977 / LibreOffice 0.974</title></circle>
-  <circle cx="272.8" cy="44.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.959 / LibreOffice 0.884</title></circle>
-  <circle cx="243.6" cy="134.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.763 / LibreOffice 0.823</title></circle>
-  <circle cx="177.5" cy="36.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.978 / LibreOffice 0.684</title></circle>
-  <circle cx="303.6" cy="34.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.983 / LibreOffice 0.949</title></circle>
-  <circle cx="296.6" cy="41.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.966 / LibreOffice 0.934</title></circle>
-  <circle cx="268.5" cy="75.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / LibreOffice 0.875</title></circle>
-  <circle cx="314.8" cy="37.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / LibreOffice 0.972</title></circle>
-  <circle cx="244.8" cy="120.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / LibreOffice 0.825</title></circle>
-  <circle cx="167.5" cy="64.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / LibreOffice 0.663</title></circle>
-  <circle cx="268.4" cy="53.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / LibreOffice 0.875</title></circle>
-  <circle cx="319.3" cy="32.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.987 / LibreOffice 0.982</title></circle>
-  <circle cx="281.1" cy="49.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.950 / LibreOffice 0.902</title></circle>
-  <circle cx="235.2" cy="98.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.842 / LibreOffice 0.805</title></circle>
-  <circle cx="313.7" cy="55.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.936 / LibreOffice 0.970</title></circle>
-  <circle cx="188.2" cy="51.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.944 / LibreOffice 0.707</title></circle>
-  <circle cx="297.1" cy="58.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.930 / LibreOffice 0.935</title></circle>
-  <circle cx="298.3" cy="36.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.976 / LibreOffice 0.938</title></circle>
-  <circle cx="252.1" cy="42.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.964 / LibreOffice 0.841</title></circle>
-  <circle cx="257.5" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.975 / LibreOffice 0.852</title></circle>
-  <circle cx="296.5" cy="46.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.956 / LibreOffice 0.934</title></circle>
-  <circle cx="278.8" cy="92.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.854 / LibreOffice 0.897</title></circle>
-  <circle cx="238.9" cy="160.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.705 / LibreOffice 0.813</title></circle>
-  <circle cx="295.6" cy="35.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.980 / LibreOffice 0.932</title></circle>
-  <circle cx="310.6" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.976 / LibreOffice 0.964</title></circle>
-  <circle cx="314.1" cy="28.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.994 / LibreOffice 0.971</title></circle>
-  <circle cx="308.6" cy="109.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.818 / LibreOffice 0.959</title></circle>
-  <circle cx="315.7" cy="31.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.987 / LibreOffice 0.974</title></circle>
-  <circle cx="272.4" cy="68.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.908 / LibreOffice 0.883</title></circle>
-  <circle cx="320.9" cy="70.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.902 / LibreOffice 0.985</title></circle>
-  <circle cx="270.8" cy="213.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.590 / LibreOffice 0.880</title></circle>
-  <circle cx="308.3" cy="32.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.985 / LibreOffice 0.959</title></circle>
-  <circle cx="319.9" cy="41.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.966 / LibreOffice 0.983</title></circle>
-  <circle cx="279.2" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.945 / LibreOffice 0.898</title></circle>
+  <circle cx="279.3" cy="78.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.885 / LibreOffice 0.898</title></circle>
+  <circle cx="297.9" cy="43.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.963 / LibreOffice 0.937</title></circle>
+  <circle cx="208.9" cy="72.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.899 / LibreOffice 0.750</title></circle>
+  <circle cx="298.7" cy="29.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.992 / LibreOffice 0.939</title></circle>
+  <circle cx="251.8" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.945 / LibreOffice 0.840</title></circle>
+  <circle cx="300.6" cy="47.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.953 / LibreOffice 0.942</title></circle>
+  <circle cx="296.3" cy="37.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.974 / LibreOffice 0.934</title></circle>
+  <circle cx="306.9" cy="35.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.979 / LibreOffice 0.956</title></circle>
+  <circle cx="322.7" cy="38.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.973 / LibreOffice 0.989</title></circle>
+  <circle cx="319.2" cy="52.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.942 / LibreOffice 0.981</title></circle>
+  <circle cx="319.7" cy="41.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.967 / LibreOffice 0.983</title></circle>
+  <circle cx="320.8" cy="37.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.975 / LibreOffice 0.985</title></circle>
+  <circle cx="156.3" cy="66.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.911 / LibreOffice 0.640</title></circle>
+  <circle cx="173.1" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.970 / LibreOffice 0.675</title></circle>
+  <circle cx="183.5" cy="130.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.770 / LibreOffice 0.697</title></circle>
+  <circle cx="279.4" cy="76.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / LibreOffice 0.898</title></circle>
+  <circle cx="315.8" cy="36.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.977 / LibreOffice 0.974</title></circle>
+  <circle cx="272.8" cy="44.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.959 / LibreOffice 0.884</title></circle>
+  <circle cx="243.6" cy="134.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.763 / LibreOffice 0.823</title></circle>
+  <circle cx="177.5" cy="36.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.978 / LibreOffice 0.684</title></circle>
+  <circle cx="303.6" cy="34.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.983 / LibreOffice 0.949</title></circle>
+  <circle cx="296.6" cy="41.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.966 / LibreOffice 0.934</title></circle>
+  <circle cx="268.5" cy="75.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / LibreOffice 0.875</title></circle>
+  <circle cx="314.8" cy="37.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / LibreOffice 0.972</title></circle>
+  <circle cx="244.8" cy="120.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / LibreOffice 0.825</title></circle>
+  <circle cx="167.5" cy="64.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / LibreOffice 0.663</title></circle>
+  <circle cx="268.4" cy="53.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / LibreOffice 0.875</title></circle>
+  <circle cx="319.3" cy="32.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.987 / LibreOffice 0.982</title></circle>
+  <circle cx="281.1" cy="49.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.950 / LibreOffice 0.902</title></circle>
+  <circle cx="235.2" cy="98.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.842 / LibreOffice 0.805</title></circle>
+  <circle cx="313.7" cy="55.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.936 / LibreOffice 0.970</title></circle>
+  <circle cx="188.2" cy="51.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.944 / LibreOffice 0.707</title></circle>
+  <circle cx="297.1" cy="58.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.930 / LibreOffice 0.935</title></circle>
+  <circle cx="298.3" cy="36.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.976 / LibreOffice 0.938</title></circle>
+  <circle cx="252.1" cy="42.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.964 / LibreOffice 0.841</title></circle>
+  <circle cx="257.5" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.975 / LibreOffice 0.852</title></circle>
+  <circle cx="296.5" cy="46.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.956 / LibreOffice 0.934</title></circle>
+  <circle cx="278.8" cy="92.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.854 / LibreOffice 0.897</title></circle>
+  <circle cx="238.9" cy="160.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.705 / LibreOffice 0.813</title></circle>
+  <circle cx="295.6" cy="35.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.980 / LibreOffice 0.932</title></circle>
+  <circle cx="310.6" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.976 / LibreOffice 0.964</title></circle>
+  <circle cx="314.1" cy="28.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.994 / LibreOffice 0.971</title></circle>
+  <circle cx="308.6" cy="109.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.818 / LibreOffice 0.959</title></circle>
+  <circle cx="315.7" cy="31.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.987 / LibreOffice 0.974</title></circle>
+  <circle cx="272.4" cy="68.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.908 / LibreOffice 0.883</title></circle>
+  <circle cx="320.9" cy="70.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.902 / LibreOffice 0.985</title></circle>
+  <circle cx="270.8" cy="213.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.590 / LibreOffice 0.880</title></circle>
+  <circle cx="308.3" cy="32.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.985 / LibreOffice 0.959</title></circle>
+  <circle cx="319.9" cy="41.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.966 / LibreOffice 0.983</title></circle>
+  <circle cx="279.2" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.945 / LibreOffice 0.898</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs LibreOffice — Oxi 優位 34/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">LibreOffice の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -418,56 +418,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">ONLYOFFICE 優位 ↓</text>
-  <circle cx="243.7" cy="78.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.885 / ONLYOFFICE 0.823</title></circle>
-  <circle cx="309.8" cy="43.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.963 / ONLYOFFICE 0.962</title></circle>
-  <circle cx="292.9" cy="72.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.899 / ONLYOFFICE 0.926</title></circle>
-  <circle cx="298.1" cy="29.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.992 / ONLYOFFICE 0.937</title></circle>
-  <circle cx="294.6" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.945 / ONLYOFFICE 0.930</title></circle>
-  <circle cx="320.7" cy="47.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.953 / ONLYOFFICE 0.985</title></circle>
-  <circle cx="324.0" cy="37.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.974 / ONLYOFFICE 0.992</title></circle>
-  <circle cx="323.3" cy="35.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.979 / ONLYOFFICE 0.990</title></circle>
-  <circle cx="293.1" cy="38.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.973 / ONLYOFFICE 0.927</title></circle>
-  <circle cx="317.6" cy="52.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.942 / ONLYOFFICE 0.978</title></circle>
-  <circle cx="317.8" cy="41.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.967 / ONLYOFFICE 0.979</title></circle>
-  <circle cx="322.0" cy="37.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.975 / ONLYOFFICE 0.987</title></circle>
-  <circle cx="307.4" cy="66.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.911 / ONLYOFFICE 0.957</title></circle>
-  <circle cx="312.8" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.970 / ONLYOFFICE 0.968</title></circle>
-  <circle cx="188.3" cy="130.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.770 / ONLYOFFICE 0.707</title></circle>
-  <circle cx="307.6" cy="76.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / ONLYOFFICE 0.957</title></circle>
-  <circle cx="320.1" cy="36.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.977 / ONLYOFFICE 0.983</title></circle>
-  <circle cx="243.2" cy="44.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.959 / ONLYOFFICE 0.822</title></circle>
-  <circle cx="249.7" cy="134.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.763 / ONLYOFFICE 0.836</title></circle>
-  <circle cx="176.5" cy="36.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.978 / ONLYOFFICE 0.682</title></circle>
-  <circle cx="319.2" cy="34.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.983 / ONLYOFFICE 0.981</title></circle>
-  <circle cx="322.6" cy="41.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.966 / ONLYOFFICE 0.989</title></circle>
-  <circle cx="272.9" cy="75.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / ONLYOFFICE 0.884</title></circle>
-  <circle cx="314.6" cy="37.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / ONLYOFFICE 0.972</title></circle>
-  <circle cx="237.8" cy="120.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / ONLYOFFICE 0.811</title></circle>
-  <circle cx="164.1" cy="64.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / ONLYOFFICE 0.656</title></circle>
-  <circle cx="309.3" cy="53.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / ONLYOFFICE 0.961</title></circle>
-  <circle cx="319.3" cy="32.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.987 / ONLYOFFICE 0.982</title></circle>
-  <circle cx="254.4" cy="49.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.950 / ONLYOFFICE 0.846</title></circle>
-  <circle cx="214.2" cy="98.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.842 / ONLYOFFICE 0.761</title></circle>
-  <circle cx="311.7" cy="55.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.936 / ONLYOFFICE 0.966</title></circle>
-  <circle cx="214.2" cy="51.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.944 / ONLYOFFICE 0.761</title></circle>
-  <circle cx="320.9" cy="58.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.930 / ONLYOFFICE 0.985</title></circle>
-  <circle cx="326.8" cy="36.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.976 / ONLYOFFICE 0.997</title></circle>
-  <circle cx="312.4" cy="42.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.964 / ONLYOFFICE 0.967</title></circle>
-  <circle cx="309.4" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.975 / ONLYOFFICE 0.961</title></circle>
-  <circle cx="323.0" cy="46.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.956 / ONLYOFFICE 0.989</title></circle>
-  <circle cx="290.8" cy="92.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.854 / ONLYOFFICE 0.922</title></circle>
-  <circle cx="231.8" cy="160.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.705 / ONLYOFFICE 0.798</title></circle>
-  <circle cx="321.9" cy="35.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.980 / ONLYOFFICE 0.987</title></circle>
-  <circle cx="317.3" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.976 / ONLYOFFICE 0.978</title></circle>
-  <circle cx="324.5" cy="28.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.994 / ONLYOFFICE 0.993</title></circle>
-  <circle cx="309.9" cy="109.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.818 / ONLYOFFICE 0.962</title></circle>
-  <circle cx="322.8" cy="31.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.987 / ONLYOFFICE 0.989</title></circle>
-  <circle cx="286.1" cy="68.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.908 / ONLYOFFICE 0.912</title></circle>
-  <circle cx="308.9" cy="70.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.902 / ONLYOFFICE 0.960</title></circle>
-  <circle cx="318.2" cy="213.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.590 / ONLYOFFICE 0.980</title></circle>
-  <circle cx="326.0" cy="32.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.985 / ONLYOFFICE 0.996</title></circle>
-  <circle cx="321.9" cy="41.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.966 / ONLYOFFICE 0.987</title></circle>
-  <circle cx="233.0" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.945 / ONLYOFFICE 0.801</title></circle>
+  <circle cx="243.7" cy="78.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.885 / ONLYOFFICE 0.823</title></circle>
+  <circle cx="309.8" cy="43.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.963 / ONLYOFFICE 0.962</title></circle>
+  <circle cx="292.9" cy="72.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.899 / ONLYOFFICE 0.926</title></circle>
+  <circle cx="298.1" cy="29.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.992 / ONLYOFFICE 0.937</title></circle>
+  <circle cx="294.6" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.945 / ONLYOFFICE 0.930</title></circle>
+  <circle cx="320.7" cy="47.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.953 / ONLYOFFICE 0.985</title></circle>
+  <circle cx="324.0" cy="37.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.974 / ONLYOFFICE 0.992</title></circle>
+  <circle cx="323.3" cy="35.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.979 / ONLYOFFICE 0.990</title></circle>
+  <circle cx="293.1" cy="38.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.973 / ONLYOFFICE 0.927</title></circle>
+  <circle cx="317.6" cy="52.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.942 / ONLYOFFICE 0.978</title></circle>
+  <circle cx="317.8" cy="41.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.967 / ONLYOFFICE 0.979</title></circle>
+  <circle cx="322.0" cy="37.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.975 / ONLYOFFICE 0.987</title></circle>
+  <circle cx="307.4" cy="66.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.911 / ONLYOFFICE 0.957</title></circle>
+  <circle cx="312.8" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.970 / ONLYOFFICE 0.968</title></circle>
+  <circle cx="188.3" cy="130.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.770 / ONLYOFFICE 0.707</title></circle>
+  <circle cx="307.6" cy="76.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / ONLYOFFICE 0.957</title></circle>
+  <circle cx="320.1" cy="36.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.977 / ONLYOFFICE 0.983</title></circle>
+  <circle cx="243.2" cy="44.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.959 / ONLYOFFICE 0.822</title></circle>
+  <circle cx="249.7" cy="134.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.763 / ONLYOFFICE 0.836</title></circle>
+  <circle cx="176.5" cy="36.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.978 / ONLYOFFICE 0.682</title></circle>
+  <circle cx="319.2" cy="34.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.983 / ONLYOFFICE 0.981</title></circle>
+  <circle cx="322.6" cy="41.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.966 / ONLYOFFICE 0.989</title></circle>
+  <circle cx="272.9" cy="75.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / ONLYOFFICE 0.884</title></circle>
+  <circle cx="314.6" cy="37.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / ONLYOFFICE 0.972</title></circle>
+  <circle cx="237.8" cy="120.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / ONLYOFFICE 0.811</title></circle>
+  <circle cx="164.1" cy="64.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / ONLYOFFICE 0.656</title></circle>
+  <circle cx="309.3" cy="53.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / ONLYOFFICE 0.961</title></circle>
+  <circle cx="319.3" cy="32.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.987 / ONLYOFFICE 0.982</title></circle>
+  <circle cx="254.4" cy="49.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.950 / ONLYOFFICE 0.846</title></circle>
+  <circle cx="214.2" cy="98.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.842 / ONLYOFFICE 0.761</title></circle>
+  <circle cx="311.7" cy="55.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.936 / ONLYOFFICE 0.966</title></circle>
+  <circle cx="214.2" cy="51.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.944 / ONLYOFFICE 0.761</title></circle>
+  <circle cx="320.9" cy="58.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.930 / ONLYOFFICE 0.985</title></circle>
+  <circle cx="326.8" cy="36.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.976 / ONLYOFFICE 0.997</title></circle>
+  <circle cx="312.4" cy="42.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.964 / ONLYOFFICE 0.967</title></circle>
+  <circle cx="309.4" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.975 / ONLYOFFICE 0.961</title></circle>
+  <circle cx="323.0" cy="46.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.956 / ONLYOFFICE 0.989</title></circle>
+  <circle cx="290.8" cy="92.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.854 / ONLYOFFICE 0.922</title></circle>
+  <circle cx="231.8" cy="160.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.705 / ONLYOFFICE 0.798</title></circle>
+  <circle cx="321.9" cy="35.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.980 / ONLYOFFICE 0.987</title></circle>
+  <circle cx="317.3" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.976 / ONLYOFFICE 0.978</title></circle>
+  <circle cx="324.5" cy="28.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.994 / ONLYOFFICE 0.993</title></circle>
+  <circle cx="309.9" cy="109.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.818 / ONLYOFFICE 0.962</title></circle>
+  <circle cx="322.8" cy="31.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.987 / ONLYOFFICE 0.989</title></circle>
+  <circle cx="286.1" cy="68.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.908 / ONLYOFFICE 0.912</title></circle>
+  <circle cx="308.9" cy="70.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.902 / ONLYOFFICE 0.960</title></circle>
+  <circle cx="318.2" cy="213.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.590 / ONLYOFFICE 0.980</title></circle>
+  <circle cx="326.0" cy="32.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.985 / ONLYOFFICE 0.996</title></circle>
+  <circle cx="321.9" cy="41.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.966 / ONLYOFFICE 0.987</title></circle>
+  <circle cx="233.0" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.945 / ONLYOFFICE 0.801</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs ONLYOFFICE — Oxi 優位 20/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">ONLYOFFICE の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -500,56 +500,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">SILURUS 優位 ↓</text>
-  <circle cx="281.0" cy="78.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.885 / SILURUS 0.901</title></circle>
-  <circle cx="276.6" cy="43.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.963 / SILURUS 0.892</title></circle>
-  <circle cx="195.8" cy="72.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.899 / SILURUS 0.723</title></circle>
-  <circle cx="296.1" cy="29.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.992 / SILURUS 0.933</title></circle>
-  <circle cx="307.7" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.945 / SILURUS 0.957</title></circle>
-  <circle cx="296.1" cy="47.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.953 / SILURUS 0.933</title></circle>
-  <circle cx="284.9" cy="37.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.974 / SILURUS 0.910</title></circle>
-  <circle cx="304.4" cy="35.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.979 / SILURUS 0.951</title></circle>
-  <circle cx="309.1" cy="38.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.973 / SILURUS 0.960</title></circle>
-  <circle cx="290.3" cy="52.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.942 / SILURUS 0.921</title></circle>
-  <circle cx="319.6" cy="41.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.967 / SILURUS 0.982</title></circle>
-  <circle cx="299.5" cy="37.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.975 / SILURUS 0.940</title></circle>
-  <circle cx="147.8" cy="66.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.911 / SILURUS 0.622</title></circle>
-  <circle cx="242.3" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.970 / SILURUS 0.820</title></circle>
-  <circle cx="178.1" cy="130.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.770 / SILURUS 0.685</title></circle>
-  <circle cx="288.5" cy="76.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / SILURUS 0.917</title></circle>
-  <circle cx="241.4" cy="36.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.977 / SILURUS 0.818</title></circle>
-  <circle cx="268.6" cy="44.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.959 / SILURUS 0.875</title></circle>
-  <circle cx="254.7" cy="134.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.763 / SILURUS 0.846</title></circle>
-  <circle cx="177.9" cy="36.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.978 / SILURUS 0.685</title></circle>
-  <circle cx="251.1" cy="34.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.983 / SILURUS 0.839</title></circle>
-  <circle cx="307.0" cy="41.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.966 / SILURUS 0.956</title></circle>
-  <circle cx="233.7" cy="75.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / SILURUS 0.802</title></circle>
-  <circle cx="257.4" cy="37.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / SILURUS 0.852</title></circle>
-  <circle cx="219.9" cy="120.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / SILURUS 0.773</title></circle>
-  <circle cx="155.9" cy="64.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / SILURUS 0.639</title></circle>
-  <circle cx="292.4" cy="53.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / SILURUS 0.925</title></circle>
-  <circle cx="313.8" cy="32.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.987 / SILURUS 0.970</title></circle>
-  <circle cx="247.1" cy="49.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.950 / SILURUS 0.830</title></circle>
-  <circle cx="209.3" cy="98.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.842 / SILURUS 0.751</title></circle>
-  <circle cx="296.0" cy="55.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.936 / SILURUS 0.933</title></circle>
-  <circle cx="207.5" cy="51.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.944 / SILURUS 0.747</title></circle>
-  <circle cx="242.0" cy="58.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.930 / SILURUS 0.820</title></circle>
-  <circle cx="316.3" cy="36.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.976 / SILURUS 0.975</title></circle>
-  <circle cx="219.3" cy="42.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.964 / SILURUS 0.772</title></circle>
-  <circle cx="297.2" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.975 / SILURUS 0.935</title></circle>
-  <circle cx="302.2" cy="46.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.956 / SILURUS 0.946</title></circle>
-  <circle cx="211.0" cy="92.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.854 / SILURUS 0.755</title></circle>
-  <circle cx="226.0" cy="160.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.705 / SILURUS 0.786</title></circle>
-  <circle cx="261.4" cy="35.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.980 / SILURUS 0.860</title></circle>
-  <circle cx="315.9" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.976 / SILURUS 0.975</title></circle>
-  <circle cx="313.0" cy="28.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.994 / SILURUS 0.969</title></circle>
-  <circle cx="212.3" cy="109.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.818 / SILURUS 0.757</title></circle>
-  <circle cx="318.1" cy="31.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.987 / SILURUS 0.979</title></circle>
-  <circle cx="277.9" cy="68.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.908 / SILURUS 0.895</title></circle>
-  <circle cx="290.4" cy="70.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.902 / SILURUS 0.921</title></circle>
-  <circle cx="262.3" cy="213.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.590 / SILURUS 0.862</title></circle>
-  <circle cx="324.4" cy="32.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.985 / SILURUS 0.992</title></circle>
-  <circle cx="196.1" cy="41.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.966 / SILURUS 0.723</title></circle>
-  <circle cx="295.2" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.945 / SILURUS 0.931</title></circle>
+  <circle cx="281.0" cy="78.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.885 / SILURUS 0.901</title></circle>
+  <circle cx="276.6" cy="43.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.963 / SILURUS 0.892</title></circle>
+  <circle cx="195.8" cy="72.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.899 / SILURUS 0.723</title></circle>
+  <circle cx="296.1" cy="29.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.992 / SILURUS 0.933</title></circle>
+  <circle cx="307.7" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.945 / SILURUS 0.957</title></circle>
+  <circle cx="296.1" cy="47.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.953 / SILURUS 0.933</title></circle>
+  <circle cx="284.9" cy="37.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.974 / SILURUS 0.910</title></circle>
+  <circle cx="304.4" cy="35.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.979 / SILURUS 0.951</title></circle>
+  <circle cx="309.1" cy="38.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.973 / SILURUS 0.960</title></circle>
+  <circle cx="290.3" cy="52.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.942 / SILURUS 0.921</title></circle>
+  <circle cx="319.6" cy="41.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.967 / SILURUS 0.982</title></circle>
+  <circle cx="299.5" cy="37.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.975 / SILURUS 0.940</title></circle>
+  <circle cx="147.8" cy="66.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.911 / SILURUS 0.622</title></circle>
+  <circle cx="242.3" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.970 / SILURUS 0.820</title></circle>
+  <circle cx="178.1" cy="130.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.770 / SILURUS 0.685</title></circle>
+  <circle cx="288.5" cy="76.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / SILURUS 0.917</title></circle>
+  <circle cx="241.4" cy="36.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.977 / SILURUS 0.818</title></circle>
+  <circle cx="268.6" cy="44.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.959 / SILURUS 0.875</title></circle>
+  <circle cx="254.7" cy="134.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.763 / SILURUS 0.846</title></circle>
+  <circle cx="177.9" cy="36.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.978 / SILURUS 0.685</title></circle>
+  <circle cx="251.1" cy="34.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.983 / SILURUS 0.839</title></circle>
+  <circle cx="307.0" cy="41.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.966 / SILURUS 0.956</title></circle>
+  <circle cx="233.7" cy="75.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / SILURUS 0.802</title></circle>
+  <circle cx="257.4" cy="37.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / SILURUS 0.852</title></circle>
+  <circle cx="219.9" cy="120.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / SILURUS 0.773</title></circle>
+  <circle cx="155.9" cy="64.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / SILURUS 0.639</title></circle>
+  <circle cx="292.4" cy="53.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / SILURUS 0.925</title></circle>
+  <circle cx="313.8" cy="32.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.987 / SILURUS 0.970</title></circle>
+  <circle cx="247.1" cy="49.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.950 / SILURUS 0.830</title></circle>
+  <circle cx="209.3" cy="98.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.842 / SILURUS 0.751</title></circle>
+  <circle cx="296.0" cy="55.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.936 / SILURUS 0.933</title></circle>
+  <circle cx="207.5" cy="51.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.944 / SILURUS 0.747</title></circle>
+  <circle cx="242.0" cy="58.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.930 / SILURUS 0.820</title></circle>
+  <circle cx="316.3" cy="36.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.976 / SILURUS 0.975</title></circle>
+  <circle cx="219.3" cy="42.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.964 / SILURUS 0.772</title></circle>
+  <circle cx="297.2" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.975 / SILURUS 0.935</title></circle>
+  <circle cx="302.2" cy="46.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.956 / SILURUS 0.946</title></circle>
+  <circle cx="211.0" cy="92.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.854 / SILURUS 0.755</title></circle>
+  <circle cx="226.0" cy="160.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.705 / SILURUS 0.786</title></circle>
+  <circle cx="261.4" cy="35.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.980 / SILURUS 0.860</title></circle>
+  <circle cx="315.9" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.976 / SILURUS 0.975</title></circle>
+  <circle cx="313.0" cy="28.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.994 / SILURUS 0.969</title></circle>
+  <circle cx="212.3" cy="109.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.818 / SILURUS 0.757</title></circle>
+  <circle cx="318.1" cy="31.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.987 / SILURUS 0.979</title></circle>
+  <circle cx="277.9" cy="68.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.908 / SILURUS 0.895</title></circle>
+  <circle cx="290.4" cy="70.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.902 / SILURUS 0.921</title></circle>
+  <circle cx="262.3" cy="213.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.590 / SILURUS 0.862</title></circle>
+  <circle cx="324.4" cy="32.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.985 / SILURUS 0.992</title></circle>
+  <circle cx="196.1" cy="41.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.966 / SILURUS 0.723</title></circle>
+  <circle cx="295.2" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.945 / SILURUS 0.931</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs SILURUS — Oxi 優位 41/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">SILURUS の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -584,56 +584,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">eigenpal 優位 ↓</text>
-  <circle cx="233.9" cy="78.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.885 / eigenpal 0.803</title></circle>
-  <circle cx="176.3" cy="43.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.963 / eigenpal 0.682</title></circle>
-  <circle cx="210.7" cy="72.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.899 / eigenpal 0.754</title></circle>
-  <circle cx="290.5" cy="29.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.992 / eigenpal 0.921</title></circle>
-  <circle cx="176.5" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.945 / eigenpal 0.682</title></circle>
-  <circle cx="184.5" cy="47.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.953 / eigenpal 0.699</title></circle>
-  <circle cx="230.6" cy="37.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.974 / eigenpal 0.796</title></circle>
-  <circle cx="245.6" cy="35.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.979 / eigenpal 0.827</title></circle>
-  <circle cx="253.9" cy="38.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.973 / eigenpal 0.845</title></circle>
-  <circle cx="192.7" cy="52.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.942 / eigenpal 0.716</title></circle>
-  <circle cx="270.1" cy="41.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.967 / eigenpal 0.879</title></circle>
-  <circle cx="259.9" cy="37.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.975 / eigenpal 0.857</title></circle>
-  <circle cx="77.5" cy="66.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.911 / eigenpal 0.474</title></circle>
-  <circle cx="168.4" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.970 / eigenpal 0.665</title></circle>
-  <circle cx="165.8" cy="130.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.770 / eigenpal 0.660</title></circle>
-  <circle cx="189.7" cy="76.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / eigenpal 0.710</title></circle>
-  <circle cx="218.6" cy="36.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.977 / eigenpal 0.770</title></circle>
-  <circle cx="251.0" cy="44.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.959 / eigenpal 0.838</title></circle>
-  <circle cx="162.9" cy="134.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.763 / eigenpal 0.654</title></circle>
-  <circle cx="173.8" cy="36.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.978 / eigenpal 0.676</title></circle>
-  <circle cx="248.6" cy="34.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.983 / eigenpal 0.833</title></circle>
-  <circle cx="239.6" cy="41.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.966 / eigenpal 0.815</title></circle>
-  <circle cx="240.4" cy="75.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / eigenpal 0.816</title></circle>
-  <circle cx="213.0" cy="37.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / eigenpal 0.759</title></circle>
-  <circle cx="216.6" cy="120.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / eigenpal 0.766</title></circle>
-  <circle cx="162.5" cy="64.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / eigenpal 0.653</title></circle>
-  <circle cx="192.3" cy="53.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / eigenpal 0.715</title></circle>
-  <circle cx="255.7" cy="32.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.987 / eigenpal 0.848</title></circle>
-  <circle cx="170.4" cy="49.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.950 / eigenpal 0.669</title></circle>
-  <circle cx="191.4" cy="98.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.842 / eigenpal 0.713</title></circle>
-  <circle cx="247.3" cy="55.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.936 / eigenpal 0.831</title></circle>
-  <circle cx="195.8" cy="51.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.944 / eigenpal 0.723</title></circle>
-  <circle cx="166.5" cy="58.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.930 / eigenpal 0.661</title></circle>
-  <circle cx="283.5" cy="36.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.976 / eigenpal 0.907</title></circle>
-  <circle cx="193.7" cy="42.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.964 / eigenpal 0.718</title></circle>
-  <circle cx="208.9" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.975 / eigenpal 0.750</title></circle>
-  <circle cx="251.1" cy="46.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.956 / eigenpal 0.839</title></circle>
-  <circle cx="196.9" cy="92.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.854 / eigenpal 0.725</title></circle>
-  <circle cx="137.0" cy="160.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.705 / eigenpal 0.599</title></circle>
-  <circle cx="192.7" cy="35.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.980 / eigenpal 0.716</title></circle>
-  <circle cx="253.2" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.976 / eigenpal 0.843</title></circle>
-  <circle cx="282.6" cy="28.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.994 / eigenpal 0.905</title></circle>
-  <circle cx="119.3" cy="109.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.818 / eigenpal 0.562</title></circle>
-  <circle cx="273.4" cy="31.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.987 / eigenpal 0.885</title></circle>
-  <circle cx="281.0" cy="68.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.908 / eigenpal 0.901</title></circle>
-  <circle cx="226.7" cy="70.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.902 / eigenpal 0.788</title></circle>
-  <circle cx="188.2" cy="213.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.590 / eigenpal 0.707</title></circle>
-  <circle cx="297.9" cy="32.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.985 / eigenpal 0.937</title></circle>
-  <circle cx="170.1" cy="41.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.966 / eigenpal 0.669</title></circle>
-  <circle cx="222.2" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.945 / eigenpal 0.778</title></circle>
+  <circle cx="233.9" cy="78.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.885 / eigenpal 0.803</title></circle>
+  <circle cx="176.3" cy="43.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.963 / eigenpal 0.682</title></circle>
+  <circle cx="210.7" cy="72.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.899 / eigenpal 0.754</title></circle>
+  <circle cx="290.5" cy="29.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.992 / eigenpal 0.921</title></circle>
+  <circle cx="176.5" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.945 / eigenpal 0.682</title></circle>
+  <circle cx="184.5" cy="47.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.953 / eigenpal 0.699</title></circle>
+  <circle cx="230.6" cy="37.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.974 / eigenpal 0.796</title></circle>
+  <circle cx="245.6" cy="35.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.979 / eigenpal 0.827</title></circle>
+  <circle cx="253.9" cy="38.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.973 / eigenpal 0.845</title></circle>
+  <circle cx="192.7" cy="52.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.942 / eigenpal 0.716</title></circle>
+  <circle cx="270.1" cy="41.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.967 / eigenpal 0.879</title></circle>
+  <circle cx="259.9" cy="37.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.975 / eigenpal 0.857</title></circle>
+  <circle cx="77.5" cy="66.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.911 / eigenpal 0.474</title></circle>
+  <circle cx="168.4" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.970 / eigenpal 0.665</title></circle>
+  <circle cx="165.8" cy="130.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.770 / eigenpal 0.660</title></circle>
+  <circle cx="189.7" cy="76.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / eigenpal 0.710</title></circle>
+  <circle cx="218.6" cy="36.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.977 / eigenpal 0.770</title></circle>
+  <circle cx="251.0" cy="44.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.959 / eigenpal 0.838</title></circle>
+  <circle cx="162.9" cy="134.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.763 / eigenpal 0.654</title></circle>
+  <circle cx="173.8" cy="36.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.978 / eigenpal 0.676</title></circle>
+  <circle cx="248.6" cy="34.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.983 / eigenpal 0.833</title></circle>
+  <circle cx="239.6" cy="41.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.966 / eigenpal 0.815</title></circle>
+  <circle cx="240.4" cy="75.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / eigenpal 0.816</title></circle>
+  <circle cx="213.0" cy="37.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / eigenpal 0.759</title></circle>
+  <circle cx="216.6" cy="120.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / eigenpal 0.766</title></circle>
+  <circle cx="162.5" cy="64.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / eigenpal 0.653</title></circle>
+  <circle cx="192.3" cy="53.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / eigenpal 0.715</title></circle>
+  <circle cx="255.7" cy="32.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.987 / eigenpal 0.848</title></circle>
+  <circle cx="170.4" cy="49.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.950 / eigenpal 0.669</title></circle>
+  <circle cx="191.4" cy="98.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.842 / eigenpal 0.713</title></circle>
+  <circle cx="247.3" cy="55.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.936 / eigenpal 0.831</title></circle>
+  <circle cx="195.8" cy="51.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.944 / eigenpal 0.723</title></circle>
+  <circle cx="166.5" cy="58.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.930 / eigenpal 0.661</title></circle>
+  <circle cx="283.5" cy="36.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.976 / eigenpal 0.907</title></circle>
+  <circle cx="193.7" cy="42.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.964 / eigenpal 0.718</title></circle>
+  <circle cx="208.9" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.975 / eigenpal 0.750</title></circle>
+  <circle cx="251.1" cy="46.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.956 / eigenpal 0.839</title></circle>
+  <circle cx="196.9" cy="92.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.854 / eigenpal 0.725</title></circle>
+  <circle cx="137.0" cy="160.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.705 / eigenpal 0.599</title></circle>
+  <circle cx="192.7" cy="35.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.980 / eigenpal 0.716</title></circle>
+  <circle cx="253.2" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.976 / eigenpal 0.843</title></circle>
+  <circle cx="282.6" cy="28.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.994 / eigenpal 0.905</title></circle>
+  <circle cx="119.3" cy="109.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.818 / eigenpal 0.562</title></circle>
+  <circle cx="273.4" cy="31.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.987 / eigenpal 0.885</title></circle>
+  <circle cx="281.0" cy="68.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.908 / eigenpal 0.901</title></circle>
+  <circle cx="226.7" cy="70.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.902 / eigenpal 0.788</title></circle>
+  <circle cx="188.2" cy="213.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.590 / eigenpal 0.707</title></circle>
+  <circle cx="297.9" cy="32.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.985 / eigenpal 0.937</title></circle>
+  <circle cx="170.1" cy="41.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.966 / eigenpal 0.669</title></circle>
+  <circle cx="222.2" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.945 / eigenpal 0.778</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs eigenpal — 49 文書中 43 文書で Oxi 優位</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">eigenpal SSIM（文書ごと）</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi SSIM</text>
@@ -666,56 +666,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">GenOffice 優位 ↓</text>
-  <circle cx="254.9" cy="78.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.885 / GenOffice 0.847</title></circle>
-  <circle cx="257.9" cy="43.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.963 / GenOffice 0.853</title></circle>
-  <circle cx="270.3" cy="72.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.899 / GenOffice 0.879</title></circle>
-  <circle cx="308.8" cy="29.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.992 / GenOffice 0.960</title></circle>
-  <circle cx="230.9" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.945 / GenOffice 0.796</title></circle>
-  <circle cx="279.2" cy="47.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.953 / GenOffice 0.898</title></circle>
-  <circle cx="263.6" cy="37.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.974 / GenOffice 0.865</title></circle>
-  <circle cx="290.5" cy="35.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.979 / GenOffice 0.921</title></circle>
-  <circle cx="306.1" cy="38.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.973 / GenOffice 0.954</title></circle>
-  <circle cx="256.4" cy="52.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.942 / GenOffice 0.850</title></circle>
-  <circle cx="305.0" cy="41.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.967 / GenOffice 0.952</title></circle>
-  <circle cx="299.2" cy="37.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.975 / GenOffice 0.940</title></circle>
-  <circle cx="109.9" cy="66.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.911 / GenOffice 0.542</title></circle>
-  <circle cx="182.1" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.970 / GenOffice 0.694</title></circle>
-  <circle cx="168.5" cy="130.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.770 / GenOffice 0.665</title></circle>
-  <circle cx="258.2" cy="76.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / GenOffice 0.853</title></circle>
-  <circle cx="286.6" cy="36.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.977 / GenOffice 0.913</title></circle>
-  <circle cx="246.3" cy="44.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.959 / GenOffice 0.829</title></circle>
-  <circle cx="260.7" cy="134.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.763 / GenOffice 0.859</title></circle>
-  <circle cx="246.2" cy="36.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.978 / GenOffice 0.828</title></circle>
-  <circle cx="296.7" cy="34.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.983 / GenOffice 0.934</title></circle>
-  <circle cx="289.6" cy="41.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.966 / GenOffice 0.919</title></circle>
-  <circle cx="213.9" cy="75.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / GenOffice 0.761</title></circle>
-  <circle cx="276.8" cy="37.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / GenOffice 0.893</title></circle>
-  <circle cx="281.7" cy="120.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / GenOffice 0.903</title></circle>
-  <circle cx="174.3" cy="64.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / GenOffice 0.677</title></circle>
-  <circle cx="236.5" cy="53.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / GenOffice 0.808</title></circle>
-  <circle cx="291.3" cy="32.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.987 / GenOffice 0.923</title></circle>
-  <circle cx="192.0" cy="49.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.950 / GenOffice 0.715</title></circle>
-  <circle cx="229.3" cy="98.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.842 / GenOffice 0.793</title></circle>
-  <circle cx="282.9" cy="55.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.936 / GenOffice 0.905</title></circle>
-  <circle cx="171.5" cy="51.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.944 / GenOffice 0.672</title></circle>
-  <circle cx="257.6" cy="58.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.930 / GenOffice 0.852</title></circle>
-  <circle cx="288.1" cy="36.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.976 / GenOffice 0.916</title></circle>
-  <circle cx="209.6" cy="42.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>technical: Oxi 0.964 / GenOffice 0.752</title></circle>
-  <circle cx="298.9" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.975 / GenOffice 0.939</title></circle>
-  <circle cx="294.1" cy="46.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.956 / GenOffice 0.929</title></circle>
-  <circle cx="220.4" cy="92.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.854 / GenOffice 0.774</title></circle>
-  <circle cx="187.4" cy="160.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.705 / GenOffice 0.705</title></circle>
-  <circle cx="291.8" cy="35.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.980 / GenOffice 0.924</title></circle>
-  <circle cx="285.5" cy="37.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.976 / GenOffice 0.911</title></circle>
-  <circle cx="299.5" cy="28.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.994 / GenOffice 0.940</title></circle>
-  <circle cx="222.5" cy="109.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.818 / GenOffice 0.779</title></circle>
-  <circle cx="289.6" cy="31.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.987 / GenOffice 0.919</title></circle>
-  <circle cx="283.3" cy="68.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.908 / GenOffice 0.906</title></circle>
-  <circle cx="278.3" cy="70.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.902 / GenOffice 0.896</title></circle>
-  <circle cx="161.3" cy="213.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.590 / GenOffice 0.650</title></circle>
-  <circle cx="309.1" cy="32.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.985 / GenOffice 0.960</title></circle>
-  <circle cx="298.2" cy="41.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.966 / GenOffice 0.938</title></circle>
-  <circle cx="265.0" cy="51.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.945 / GenOffice 0.868</title></circle>
+  <circle cx="254.9" cy="78.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.885 / GenOffice 0.847</title></circle>
+  <circle cx="257.9" cy="43.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.963 / GenOffice 0.853</title></circle>
+  <circle cx="270.3" cy="72.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.899 / GenOffice 0.879</title></circle>
+  <circle cx="308.8" cy="29.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.992 / GenOffice 0.960</title></circle>
+  <circle cx="230.9" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.945 / GenOffice 0.796</title></circle>
+  <circle cx="279.2" cy="47.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.953 / GenOffice 0.898</title></circle>
+  <circle cx="263.6" cy="37.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.974 / GenOffice 0.865</title></circle>
+  <circle cx="290.5" cy="35.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.979 / GenOffice 0.921</title></circle>
+  <circle cx="306.1" cy="38.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.973 / GenOffice 0.954</title></circle>
+  <circle cx="256.4" cy="52.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.942 / GenOffice 0.850</title></circle>
+  <circle cx="305.0" cy="41.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.967 / GenOffice 0.952</title></circle>
+  <circle cx="299.2" cy="37.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.975 / GenOffice 0.940</title></circle>
+  <circle cx="109.9" cy="66.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.911 / GenOffice 0.542</title></circle>
+  <circle cx="182.1" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.970 / GenOffice 0.694</title></circle>
+  <circle cx="168.5" cy="130.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.770 / GenOffice 0.665</title></circle>
+  <circle cx="258.2" cy="76.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / GenOffice 0.853</title></circle>
+  <circle cx="286.6" cy="36.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.977 / GenOffice 0.913</title></circle>
+  <circle cx="246.3" cy="44.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.959 / GenOffice 0.829</title></circle>
+  <circle cx="260.7" cy="134.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.763 / GenOffice 0.859</title></circle>
+  <circle cx="246.2" cy="36.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.978 / GenOffice 0.828</title></circle>
+  <circle cx="296.7" cy="34.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.983 / GenOffice 0.934</title></circle>
+  <circle cx="289.6" cy="41.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.966 / GenOffice 0.919</title></circle>
+  <circle cx="213.9" cy="75.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.892 / GenOffice 0.761</title></circle>
+  <circle cx="276.8" cy="37.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.975 / GenOffice 0.893</title></circle>
+  <circle cx="281.7" cy="120.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.793 / GenOffice 0.903</title></circle>
+  <circle cx="174.3" cy="64.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.916 / GenOffice 0.677</title></circle>
+  <circle cx="236.5" cy="53.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / GenOffice 0.808</title></circle>
+  <circle cx="291.3" cy="32.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.987 / GenOffice 0.923</title></circle>
+  <circle cx="192.0" cy="49.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.950 / GenOffice 0.715</title></circle>
+  <circle cx="229.3" cy="98.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.842 / GenOffice 0.793</title></circle>
+  <circle cx="282.9" cy="55.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.936 / GenOffice 0.905</title></circle>
+  <circle cx="171.5" cy="51.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.944 / GenOffice 0.672</title></circle>
+  <circle cx="257.6" cy="58.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.930 / GenOffice 0.852</title></circle>
+  <circle cx="288.1" cy="36.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.976 / GenOffice 0.916</title></circle>
+  <circle cx="209.6" cy="42.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>technical: Oxi 0.964 / GenOffice 0.752</title></circle>
+  <circle cx="298.9" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.975 / GenOffice 0.939</title></circle>
+  <circle cx="294.1" cy="46.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.956 / GenOffice 0.929</title></circle>
+  <circle cx="220.4" cy="92.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.854 / GenOffice 0.774</title></circle>
+  <circle cx="187.4" cy="160.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.705 / GenOffice 0.705</title></circle>
+  <circle cx="291.8" cy="35.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.980 / GenOffice 0.924</title></circle>
+  <circle cx="285.5" cy="37.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.976 / GenOffice 0.911</title></circle>
+  <circle cx="299.5" cy="28.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.994 / GenOffice 0.940</title></circle>
+  <circle cx="222.5" cy="109.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.818 / GenOffice 0.779</title></circle>
+  <circle cx="289.6" cy="31.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.987 / GenOffice 0.919</title></circle>
+  <circle cx="283.3" cy="68.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.908 / GenOffice 0.906</title></circle>
+  <circle cx="278.3" cy="70.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.902 / GenOffice 0.896</title></circle>
+  <circle cx="161.3" cy="213.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.590 / GenOffice 0.650</title></circle>
+  <circle cx="309.1" cy="32.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.985 / GenOffice 0.960</title></circle>
+  <circle cx="298.2" cy="41.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.966 / GenOffice 0.938</title></circle>
+  <circle cx="265.0" cy="51.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.945 / GenOffice 0.868</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs GenOffice — 50 文書中 38 文書で Oxi 優位</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">GenOffice SSIM（文書ごと）</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi SSIM</text>
@@ -815,56 +815,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">LibreOffice 優位 ↓</text>
-  <circle cx="304.7" cy="31.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.988 / LibreOffice 0.951</title></circle>
-  <circle cx="252.4" cy="45.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.958 / LibreOffice 0.841</title></circle>
-  <circle cx="215.4" cy="55.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.936 / LibreOffice 0.764</title></circle>
-  <circle cx="281.5" cy="34.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.981 / LibreOffice 0.902</title></circle>
-  <circle cx="259.6" cy="56.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.934 / LibreOffice 0.856</title></circle>
-  <circle cx="307.2" cy="37.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.975 / LibreOffice 0.956</title></circle>
-  <circle cx="269.1" cy="43.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.961 / LibreOffice 0.877</title></circle>
-  <circle cx="247.7" cy="54.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.937 / LibreOffice 0.831</title></circle>
-  <circle cx="253.0" cy="100.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.837 / LibreOffice 0.843</title></circle>
-  <circle cx="197.7" cy="88.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.863 / LibreOffice 0.727</title></circle>
-  <circle cx="299.8" cy="40.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.967 / LibreOffice 0.941</title></circle>
-  <circle cx="297.8" cy="40.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.968 / LibreOffice 0.937</title></circle>
-  <circle cx="118.6" cy="167.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.691 / LibreOffice 0.561</title></circle>
-  <circle cx="154.4" cy="61.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.921 / LibreOffice 0.636</title></circle>
-  <circle cx="246.0" cy="107.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.821 / LibreOffice 0.828</title></circle>
-  <circle cx="217.5" cy="189.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.642 / LibreOffice 0.768</title></circle>
-  <circle cx="267.3" cy="33.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.984 / LibreOffice 0.873</title></circle>
-  <circle cx="194.0" cy="131.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.769 / LibreOffice 0.719</title></circle>
-  <circle cx="190.1" cy="121.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.791 / LibreOffice 0.711</title></circle>
-  <circle cx="311.9" cy="57.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.930 / LibreOffice 0.966</title></circle>
-  <circle cx="187.3" cy="75.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.893 / LibreOffice 0.705</title></circle>
-  <circle cx="188.7" cy="52.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.943 / LibreOffice 0.708</title></circle>
-  <circle cx="297.6" cy="49.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.948 / LibreOffice 0.936</title></circle>
-  <circle cx="122.8" cy="58.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.929 / LibreOffice 0.570</title></circle>
-  <circle cx="230.9" cy="76.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / LibreOffice 0.796</title></circle>
-  <circle cx="242.5" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.971 / LibreOffice 0.821</title></circle>
-  <circle cx="177.8" cy="89.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.862 / LibreOffice 0.685</title></circle>
-  <circle cx="145.3" cy="80.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.881 / LibreOffice 0.617</title></circle>
-  <circle cx="248.1" cy="123.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.787 / LibreOffice 0.832</title></circle>
-  <circle cx="294.7" cy="34.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / LibreOffice 0.930</title></circle>
-  <circle cx="271.8" cy="56.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / LibreOffice 0.882</title></circle>
-  <circle cx="252.0" cy="53.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / LibreOffice 0.841</title></circle>
-  <circle cx="257.3" cy="93.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / LibreOffice 0.852</title></circle>
-  <circle cx="310.9" cy="31.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.988 / LibreOffice 0.964</title></circle>
-  <circle cx="190.7" cy="79.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.882 / LibreOffice 0.712</title></circle>
-  <circle cx="292.0" cy="42.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / LibreOffice 0.924</title></circle>
-  <circle cx="266.1" cy="30.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.990 / LibreOffice 0.870</title></circle>
-  <circle cx="176.9" cy="64.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.915 / LibreOffice 0.683</title></circle>
-  <circle cx="168.0" cy="100.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.837 / LibreOffice 0.664</title></circle>
-  <circle cx="93.4" cy="237.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.537 / LibreOffice 0.508</title></circle>
-  <circle cx="228.4" cy="77.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.887 / LibreOffice 0.791</title></circle>
-  <circle cx="170.6" cy="181.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.659 / LibreOffice 0.670</title></circle>
-  <circle cx="263.5" cy="115.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.804 / LibreOffice 0.865</title></circle>
-  <circle cx="210.2" cy="58.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.928 / LibreOffice 0.753</title></circle>
-  <circle cx="307.2" cy="50.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.946 / LibreOffice 0.956</title></circle>
-  <circle cx="315.4" cy="44.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.959 / LibreOffice 0.973</title></circle>
-  <circle cx="244.8" cy="50.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.947 / LibreOffice 0.825</title></circle>
-  <circle cx="284.6" cy="38.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.972 / LibreOffice 0.909</title></circle>
-  <circle cx="288.8" cy="67.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.909 / LibreOffice 0.918</title></circle>
-  <circle cx="181.9" cy="120.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.794 / LibreOffice 0.694</title></circle>
+  <circle cx="304.7" cy="31.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.988 / LibreOffice 0.951</title></circle>
+  <circle cx="252.4" cy="45.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.958 / LibreOffice 0.841</title></circle>
+  <circle cx="215.4" cy="55.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.936 / LibreOffice 0.764</title></circle>
+  <circle cx="281.5" cy="34.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.981 / LibreOffice 0.902</title></circle>
+  <circle cx="259.6" cy="56.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.934 / LibreOffice 0.856</title></circle>
+  <circle cx="307.2" cy="37.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.975 / LibreOffice 0.956</title></circle>
+  <circle cx="269.1" cy="43.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.961 / LibreOffice 0.877</title></circle>
+  <circle cx="247.7" cy="54.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.937 / LibreOffice 0.831</title></circle>
+  <circle cx="253.0" cy="100.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.837 / LibreOffice 0.843</title></circle>
+  <circle cx="197.7" cy="88.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.863 / LibreOffice 0.727</title></circle>
+  <circle cx="299.8" cy="40.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.967 / LibreOffice 0.941</title></circle>
+  <circle cx="297.8" cy="40.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.968 / LibreOffice 0.937</title></circle>
+  <circle cx="118.6" cy="167.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.691 / LibreOffice 0.561</title></circle>
+  <circle cx="154.4" cy="61.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.921 / LibreOffice 0.636</title></circle>
+  <circle cx="246.0" cy="107.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.821 / LibreOffice 0.828</title></circle>
+  <circle cx="217.5" cy="189.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.642 / LibreOffice 0.768</title></circle>
+  <circle cx="267.3" cy="33.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.984 / LibreOffice 0.873</title></circle>
+  <circle cx="194.0" cy="131.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.769 / LibreOffice 0.719</title></circle>
+  <circle cx="190.1" cy="121.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.791 / LibreOffice 0.711</title></circle>
+  <circle cx="311.9" cy="57.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.930 / LibreOffice 0.966</title></circle>
+  <circle cx="187.3" cy="75.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.893 / LibreOffice 0.705</title></circle>
+  <circle cx="188.7" cy="52.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.943 / LibreOffice 0.708</title></circle>
+  <circle cx="297.6" cy="49.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.948 / LibreOffice 0.936</title></circle>
+  <circle cx="122.8" cy="58.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.929 / LibreOffice 0.570</title></circle>
+  <circle cx="230.9" cy="76.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / LibreOffice 0.796</title></circle>
+  <circle cx="242.5" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.971 / LibreOffice 0.821</title></circle>
+  <circle cx="177.8" cy="89.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.862 / LibreOffice 0.685</title></circle>
+  <circle cx="145.3" cy="80.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.881 / LibreOffice 0.617</title></circle>
+  <circle cx="248.1" cy="123.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.787 / LibreOffice 0.832</title></circle>
+  <circle cx="294.7" cy="34.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / LibreOffice 0.930</title></circle>
+  <circle cx="271.8" cy="56.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / LibreOffice 0.882</title></circle>
+  <circle cx="252.0" cy="53.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / LibreOffice 0.841</title></circle>
+  <circle cx="257.3" cy="93.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / LibreOffice 0.852</title></circle>
+  <circle cx="310.9" cy="31.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.988 / LibreOffice 0.964</title></circle>
+  <circle cx="190.7" cy="79.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.882 / LibreOffice 0.712</title></circle>
+  <circle cx="292.0" cy="42.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / LibreOffice 0.924</title></circle>
+  <circle cx="266.1" cy="30.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.990 / LibreOffice 0.870</title></circle>
+  <circle cx="176.9" cy="64.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.915 / LibreOffice 0.683</title></circle>
+  <circle cx="168.0" cy="100.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.837 / LibreOffice 0.664</title></circle>
+  <circle cx="93.4" cy="237.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.537 / LibreOffice 0.508</title></circle>
+  <circle cx="228.4" cy="77.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.887 / LibreOffice 0.791</title></circle>
+  <circle cx="170.6" cy="181.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.659 / LibreOffice 0.670</title></circle>
+  <circle cx="263.5" cy="115.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.804 / LibreOffice 0.865</title></circle>
+  <circle cx="210.2" cy="58.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.928 / LibreOffice 0.753</title></circle>
+  <circle cx="307.2" cy="50.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.946 / LibreOffice 0.956</title></circle>
+  <circle cx="315.4" cy="44.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.959 / LibreOffice 0.973</title></circle>
+  <circle cx="244.8" cy="50.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.947 / LibreOffice 0.825</title></circle>
+  <circle cx="284.6" cy="38.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.972 / LibreOffice 0.909</title></circle>
+  <circle cx="288.8" cy="67.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.909 / LibreOffice 0.918</title></circle>
+  <circle cx="181.9" cy="120.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.794 / LibreOffice 0.694</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs LibreOffice — Oxi 優位 40/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">LibreOffice の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -897,56 +897,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">ONLYOFFICE 優位 ↓</text>
-  <circle cx="308.8" cy="31.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.988 / ONLYOFFICE 0.960</title></circle>
-  <circle cx="180.6" cy="45.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.958 / ONLYOFFICE 0.691</title></circle>
-  <circle cx="223.6" cy="55.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.936 / ONLYOFFICE 0.781</title></circle>
-  <circle cx="281.5" cy="34.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.981 / ONLYOFFICE 0.902</title></circle>
-  <circle cx="251.2" cy="56.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.934 / ONLYOFFICE 0.839</title></circle>
-  <circle cx="270.2" cy="37.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.975 / ONLYOFFICE 0.879</title></circle>
-  <circle cx="255.1" cy="43.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.961 / ONLYOFFICE 0.847</title></circle>
-  <circle cx="281.6" cy="54.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.937 / ONLYOFFICE 0.903</title></circle>
-  <circle cx="177.4" cy="100.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.837 / ONLYOFFICE 0.684</title></circle>
-  <circle cx="200.7" cy="88.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.863 / ONLYOFFICE 0.733</title></circle>
-  <circle cx="264.2" cy="40.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.967 / ONLYOFFICE 0.866</title></circle>
-  <circle cx="291.4" cy="40.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.968 / ONLYOFFICE 0.923</title></circle>
-  <circle cx="192.2" cy="167.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.691 / ONLYOFFICE 0.715</title></circle>
-  <circle cx="145.3" cy="61.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.921 / ONLYOFFICE 0.617</title></circle>
-  <circle cx="234.8" cy="107.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.821 / ONLYOFFICE 0.804</title></circle>
-  <circle cx="110.9" cy="189.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.642 / ONLYOFFICE 0.545</title></circle>
-  <circle cx="319.5" cy="33.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.984 / ONLYOFFICE 0.982</title></circle>
-  <circle cx="160.8" cy="131.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.769 / ONLYOFFICE 0.649</title></circle>
-  <circle cx="296.7" cy="121.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.791 / ONLYOFFICE 0.934</title></circle>
-  <circle cx="261.8" cy="57.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.930 / ONLYOFFICE 0.861</title></circle>
-  <circle cx="109.0" cy="75.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.893 / ONLYOFFICE 0.540</title></circle>
-  <circle cx="163.4" cy="52.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.943 / ONLYOFFICE 0.655</title></circle>
-  <circle cx="256.9" cy="49.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.948 / ONLYOFFICE 0.851</title></circle>
-  <circle cx="121.8" cy="58.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.929 / ONLYOFFICE 0.568</title></circle>
-  <circle cx="206.1" cy="76.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / ONLYOFFICE 0.744</title></circle>
-  <circle cx="211.7" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.971 / ONLYOFFICE 0.756</title></circle>
-  <circle cx="171.1" cy="89.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.862 / ONLYOFFICE 0.671</title></circle>
-  <circle cx="139.9" cy="80.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.881 / ONLYOFFICE 0.605</title></circle>
-  <circle cx="222.8" cy="123.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.787 / ONLYOFFICE 0.779</title></circle>
-  <circle cx="251.9" cy="34.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / ONLYOFFICE 0.840</title></circle>
-  <circle cx="182.2" cy="56.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / ONLYOFFICE 0.694</title></circle>
-  <circle cx="248.5" cy="53.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / ONLYOFFICE 0.833</title></circle>
-  <circle cx="258.6" cy="93.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / ONLYOFFICE 0.854</title></circle>
-  <circle cx="322.9" cy="31.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.988 / ONLYOFFICE 0.989</title></circle>
-  <circle cx="170.2" cy="79.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.882 / ONLYOFFICE 0.669</title></circle>
-  <circle cx="261.2" cy="42.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / ONLYOFFICE 0.860</title></circle>
-  <circle cx="273.0" cy="30.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.990 / ONLYOFFICE 0.885</title></circle>
-  <circle cx="168.3" cy="64.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.915 / ONLYOFFICE 0.665</title></circle>
-  <circle cx="140.2" cy="100.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.837 / ONLYOFFICE 0.606</title></circle>
-  <circle cx="95.1" cy="237.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.537 / ONLYOFFICE 0.511</title></circle>
-  <circle cx="110.8" cy="77.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.887 / ONLYOFFICE 0.544</title></circle>
-  <circle cx="167.1" cy="181.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.659 / ONLYOFFICE 0.662</title></circle>
-  <circle cx="234.6" cy="115.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.804 / ONLYOFFICE 0.804</title></circle>
-  <circle cx="213.7" cy="58.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.928 / ONLYOFFICE 0.760</title></circle>
-  <circle cx="305.0" cy="50.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.946 / ONLYOFFICE 0.952</title></circle>
-  <circle cx="313.9" cy="44.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.959 / ONLYOFFICE 0.970</title></circle>
-  <circle cx="221.6" cy="50.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.947 / ONLYOFFICE 0.777</title></circle>
-  <circle cx="259.4" cy="38.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.972 / ONLYOFFICE 0.856</title></circle>
-  <circle cx="271.3" cy="67.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.909 / ONLYOFFICE 0.881</title></circle>
-  <circle cx="147.8" cy="120.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.794 / ONLYOFFICE 0.622</title></circle>
+  <circle cx="308.8" cy="31.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.988 / ONLYOFFICE 0.960</title></circle>
+  <circle cx="180.6" cy="45.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.958 / ONLYOFFICE 0.691</title></circle>
+  <circle cx="223.6" cy="55.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.936 / ONLYOFFICE 0.781</title></circle>
+  <circle cx="281.5" cy="34.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.981 / ONLYOFFICE 0.902</title></circle>
+  <circle cx="251.2" cy="56.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.934 / ONLYOFFICE 0.839</title></circle>
+  <circle cx="270.2" cy="37.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.975 / ONLYOFFICE 0.879</title></circle>
+  <circle cx="255.1" cy="43.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.961 / ONLYOFFICE 0.847</title></circle>
+  <circle cx="281.6" cy="54.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.937 / ONLYOFFICE 0.903</title></circle>
+  <circle cx="177.4" cy="100.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.837 / ONLYOFFICE 0.684</title></circle>
+  <circle cx="200.7" cy="88.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.863 / ONLYOFFICE 0.733</title></circle>
+  <circle cx="264.2" cy="40.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.967 / ONLYOFFICE 0.866</title></circle>
+  <circle cx="291.4" cy="40.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.968 / ONLYOFFICE 0.923</title></circle>
+  <circle cx="192.2" cy="167.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.691 / ONLYOFFICE 0.715</title></circle>
+  <circle cx="145.3" cy="61.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.921 / ONLYOFFICE 0.617</title></circle>
+  <circle cx="234.8" cy="107.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.821 / ONLYOFFICE 0.804</title></circle>
+  <circle cx="110.9" cy="189.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.642 / ONLYOFFICE 0.545</title></circle>
+  <circle cx="319.5" cy="33.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.984 / ONLYOFFICE 0.982</title></circle>
+  <circle cx="160.8" cy="131.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.769 / ONLYOFFICE 0.649</title></circle>
+  <circle cx="296.7" cy="121.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.791 / ONLYOFFICE 0.934</title></circle>
+  <circle cx="261.8" cy="57.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.930 / ONLYOFFICE 0.861</title></circle>
+  <circle cx="109.0" cy="75.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.893 / ONLYOFFICE 0.540</title></circle>
+  <circle cx="163.4" cy="52.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.943 / ONLYOFFICE 0.655</title></circle>
+  <circle cx="256.9" cy="49.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.948 / ONLYOFFICE 0.851</title></circle>
+  <circle cx="121.8" cy="58.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.929 / ONLYOFFICE 0.568</title></circle>
+  <circle cx="206.1" cy="76.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / ONLYOFFICE 0.744</title></circle>
+  <circle cx="211.7" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.971 / ONLYOFFICE 0.756</title></circle>
+  <circle cx="171.1" cy="89.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.862 / ONLYOFFICE 0.671</title></circle>
+  <circle cx="139.9" cy="80.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.881 / ONLYOFFICE 0.605</title></circle>
+  <circle cx="222.8" cy="123.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.787 / ONLYOFFICE 0.779</title></circle>
+  <circle cx="251.9" cy="34.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / ONLYOFFICE 0.840</title></circle>
+  <circle cx="182.2" cy="56.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / ONLYOFFICE 0.694</title></circle>
+  <circle cx="248.5" cy="53.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / ONLYOFFICE 0.833</title></circle>
+  <circle cx="258.6" cy="93.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / ONLYOFFICE 0.854</title></circle>
+  <circle cx="322.9" cy="31.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.988 / ONLYOFFICE 0.989</title></circle>
+  <circle cx="170.2" cy="79.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.882 / ONLYOFFICE 0.669</title></circle>
+  <circle cx="261.2" cy="42.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / ONLYOFFICE 0.860</title></circle>
+  <circle cx="273.0" cy="30.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.990 / ONLYOFFICE 0.885</title></circle>
+  <circle cx="168.3" cy="64.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.915 / ONLYOFFICE 0.665</title></circle>
+  <circle cx="140.2" cy="100.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.837 / ONLYOFFICE 0.606</title></circle>
+  <circle cx="95.1" cy="237.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.537 / ONLYOFFICE 0.511</title></circle>
+  <circle cx="110.8" cy="77.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.887 / ONLYOFFICE 0.544</title></circle>
+  <circle cx="167.1" cy="181.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.659 / ONLYOFFICE 0.662</title></circle>
+  <circle cx="234.6" cy="115.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.804 / ONLYOFFICE 0.804</title></circle>
+  <circle cx="213.7" cy="58.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.928 / ONLYOFFICE 0.760</title></circle>
+  <circle cx="305.0" cy="50.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.946 / ONLYOFFICE 0.952</title></circle>
+  <circle cx="313.9" cy="44.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.959 / ONLYOFFICE 0.970</title></circle>
+  <circle cx="221.6" cy="50.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.947 / ONLYOFFICE 0.777</title></circle>
+  <circle cx="259.4" cy="38.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.972 / ONLYOFFICE 0.856</title></circle>
+  <circle cx="271.3" cy="67.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.909 / ONLYOFFICE 0.881</title></circle>
+  <circle cx="147.8" cy="120.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.794 / ONLYOFFICE 0.622</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs ONLYOFFICE — Oxi 優位 42/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">ONLYOFFICE の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -979,56 +979,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">SILURUS 優位 ↓</text>
-  <circle cx="299.4" cy="31.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.988 / SILURUS 0.940</title></circle>
-  <circle cx="229.0" cy="45.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.958 / SILURUS 0.792</title></circle>
-  <circle cx="247.2" cy="55.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.936 / SILURUS 0.830</title></circle>
-  <circle cx="301.6" cy="34.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.981 / SILURUS 0.945</title></circle>
-  <circle cx="258.9" cy="56.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.934 / SILURUS 0.855</title></circle>
-  <circle cx="298.1" cy="37.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.975 / SILURUS 0.937</title></circle>
-  <circle cx="254.7" cy="43.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.961 / SILURUS 0.846</title></circle>
-  <circle cx="261.6" cy="54.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.937 / SILURUS 0.861</title></circle>
-  <circle cx="210.8" cy="100.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.837 / SILURUS 0.754</title></circle>
-  <circle cx="210.4" cy="88.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.863 / SILURUS 0.753</title></circle>
-  <circle cx="289.4" cy="40.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.967 / SILURUS 0.919</title></circle>
-  <circle cx="309.1" cy="40.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.968 / SILURUS 0.960</title></circle>
-  <circle cx="198.2" cy="167.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.691 / SILURUS 0.728</title></circle>
-  <circle cx="212.7" cy="61.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.921 / SILURUS 0.758</title></circle>
-  <circle cx="225.9" cy="107.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.821 / SILURUS 0.786</title></circle>
-  <circle cx="106.0" cy="189.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.642 / SILURUS 0.534</title></circle>
-  <circle cx="271.8" cy="33.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.984 / SILURUS 0.882</title></circle>
-  <circle cx="173.0" cy="131.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.769 / SILURUS 0.675</title></circle>
-  <circle cx="203.2" cy="121.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.791 / SILURUS 0.738</title></circle>
-  <circle cx="310.2" cy="57.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.930 / SILURUS 0.963</title></circle>
-  <circle cx="107.3" cy="75.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.893 / SILURUS 0.537</title></circle>
-  <circle cx="203.9" cy="52.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.943 / SILURUS 0.740</title></circle>
-  <circle cx="285.3" cy="49.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.948 / SILURUS 0.910</title></circle>
-  <circle cx="126.9" cy="58.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.929 / SILURUS 0.578</title></circle>
-  <circle cx="243.8" cy="76.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / SILURUS 0.823</title></circle>
-  <circle cx="232.4" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.971 / SILURUS 0.800</title></circle>
-  <circle cx="196.8" cy="89.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.862 / SILURUS 0.725</title></circle>
-  <circle cx="121.3" cy="80.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.881 / SILURUS 0.566</title></circle>
-  <circle cx="229.1" cy="123.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.787 / SILURUS 0.792</title></circle>
-  <circle cx="309.6" cy="34.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / SILURUS 0.961</title></circle>
-  <circle cx="208.4" cy="56.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / SILURUS 0.749</title></circle>
-  <circle cx="259.5" cy="53.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / SILURUS 0.856</title></circle>
-  <circle cx="294.0" cy="93.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / SILURUS 0.929</title></circle>
-  <circle cx="312.2" cy="31.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.988 / SILURUS 0.967</title></circle>
-  <circle cx="201.4" cy="79.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.882 / SILURUS 0.734</title></circle>
-  <circle cx="286.9" cy="42.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / SILURUS 0.914</title></circle>
-  <circle cx="325.4" cy="30.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.990 / SILURUS 0.995</title></circle>
-  <circle cx="154.1" cy="64.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.915 / SILURUS 0.635</title></circle>
-  <circle cx="180.7" cy="100.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.837 / SILURUS 0.691</title></circle>
-  <circle cx="93.2" cy="237.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.537 / SILURUS 0.508</title></circle>
-  <circle cx="181.5" cy="77.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.887 / SILURUS 0.693</title></circle>
-  <circle cx="182.8" cy="181.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.659 / SILURUS 0.695</title></circle>
-  <circle cx="251.2" cy="115.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.804 / SILURUS 0.839</title></circle>
-  <circle cx="251.6" cy="58.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.928 / SILURUS 0.840</title></circle>
-  <circle cx="322.8" cy="50.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.946 / SILURUS 0.989</title></circle>
-  <circle cx="309.5" cy="44.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.959 / SILURUS 0.961</title></circle>
-  <circle cx="265.8" cy="50.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.947 / SILURUS 0.870</title></circle>
-  <circle cx="281.7" cy="38.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.972 / SILURUS 0.903</title></circle>
-  <circle cx="276.9" cy="67.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.909 / SILURUS 0.893</title></circle>
-  <circle cx="188.8" cy="120.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.794 / SILURUS 0.708</title></circle>
+  <circle cx="299.4" cy="31.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.988 / SILURUS 0.940</title></circle>
+  <circle cx="229.0" cy="45.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.958 / SILURUS 0.792</title></circle>
+  <circle cx="247.2" cy="55.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.936 / SILURUS 0.830</title></circle>
+  <circle cx="301.6" cy="34.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.981 / SILURUS 0.945</title></circle>
+  <circle cx="258.9" cy="56.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.934 / SILURUS 0.855</title></circle>
+  <circle cx="298.1" cy="37.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.975 / SILURUS 0.937</title></circle>
+  <circle cx="254.7" cy="43.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.961 / SILURUS 0.846</title></circle>
+  <circle cx="261.6" cy="54.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.937 / SILURUS 0.861</title></circle>
+  <circle cx="210.8" cy="100.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.837 / SILURUS 0.754</title></circle>
+  <circle cx="210.4" cy="88.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.863 / SILURUS 0.753</title></circle>
+  <circle cx="289.4" cy="40.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.967 / SILURUS 0.919</title></circle>
+  <circle cx="309.1" cy="40.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.968 / SILURUS 0.960</title></circle>
+  <circle cx="198.2" cy="167.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.691 / SILURUS 0.728</title></circle>
+  <circle cx="212.7" cy="61.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.921 / SILURUS 0.758</title></circle>
+  <circle cx="225.9" cy="107.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.821 / SILURUS 0.786</title></circle>
+  <circle cx="106.0" cy="189.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.642 / SILURUS 0.534</title></circle>
+  <circle cx="271.8" cy="33.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.984 / SILURUS 0.882</title></circle>
+  <circle cx="173.0" cy="131.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.769 / SILURUS 0.675</title></circle>
+  <circle cx="203.2" cy="121.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.791 / SILURUS 0.738</title></circle>
+  <circle cx="310.2" cy="57.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.930 / SILURUS 0.963</title></circle>
+  <circle cx="107.3" cy="75.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.893 / SILURUS 0.537</title></circle>
+  <circle cx="203.9" cy="52.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.943 / SILURUS 0.740</title></circle>
+  <circle cx="285.3" cy="49.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.948 / SILURUS 0.910</title></circle>
+  <circle cx="126.9" cy="58.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.929 / SILURUS 0.578</title></circle>
+  <circle cx="243.8" cy="76.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / SILURUS 0.823</title></circle>
+  <circle cx="232.4" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.971 / SILURUS 0.800</title></circle>
+  <circle cx="196.8" cy="89.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.862 / SILURUS 0.725</title></circle>
+  <circle cx="121.3" cy="80.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.881 / SILURUS 0.566</title></circle>
+  <circle cx="229.1" cy="123.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.787 / SILURUS 0.792</title></circle>
+  <circle cx="309.6" cy="34.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / SILURUS 0.961</title></circle>
+  <circle cx="208.4" cy="56.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / SILURUS 0.749</title></circle>
+  <circle cx="259.5" cy="53.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / SILURUS 0.856</title></circle>
+  <circle cx="294.0" cy="93.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / SILURUS 0.929</title></circle>
+  <circle cx="312.2" cy="31.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.988 / SILURUS 0.967</title></circle>
+  <circle cx="201.4" cy="79.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.882 / SILURUS 0.734</title></circle>
+  <circle cx="286.9" cy="42.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / SILURUS 0.914</title></circle>
+  <circle cx="325.4" cy="30.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.990 / SILURUS 0.995</title></circle>
+  <circle cx="154.1" cy="64.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.915 / SILURUS 0.635</title></circle>
+  <circle cx="180.7" cy="100.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.837 / SILURUS 0.691</title></circle>
+  <circle cx="93.2" cy="237.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.537 / SILURUS 0.508</title></circle>
+  <circle cx="181.5" cy="77.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.887 / SILURUS 0.693</title></circle>
+  <circle cx="182.8" cy="181.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.659 / SILURUS 0.695</title></circle>
+  <circle cx="251.2" cy="115.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.804 / SILURUS 0.839</title></circle>
+  <circle cx="251.6" cy="58.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.928 / SILURUS 0.840</title></circle>
+  <circle cx="322.8" cy="50.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.946 / SILURUS 0.989</title></circle>
+  <circle cx="309.5" cy="44.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.959 / SILURUS 0.961</title></circle>
+  <circle cx="265.8" cy="50.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.947 / SILURUS 0.870</title></circle>
+  <circle cx="281.7" cy="38.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.972 / SILURUS 0.903</title></circle>
+  <circle cx="276.9" cy="67.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.909 / SILURUS 0.893</title></circle>
+  <circle cx="188.8" cy="120.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.794 / SILURUS 0.708</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs SILURUS — Oxi 優位 41/50</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">SILURUS の SSIM(文書ごと)</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi の SSIM</text>
@@ -1062,56 +1062,56 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">eigenpal 優位 ↓</text>
-  <circle cx="293.9" cy="31.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.988 / eigenpal 0.928</title></circle>
-  <circle cx="172.5" cy="45.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.958 / eigenpal 0.674</title></circle>
-  <circle cx="217.1" cy="55.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.936 / eigenpal 0.767</title></circle>
-  <circle cx="277.4" cy="34.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.981 / eigenpal 0.894</title></circle>
-  <circle cx="244.7" cy="56.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.934 / eigenpal 0.825</title></circle>
-  <circle cx="268.4" cy="37.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.975 / eigenpal 0.875</title></circle>
-  <circle cx="228.3" cy="43.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.961 / eigenpal 0.791</title></circle>
-  <circle cx="248.6" cy="54.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.937 / eigenpal 0.833</title></circle>
-  <circle cx="153.1" cy="100.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.837 / eigenpal 0.633</title></circle>
-  <circle cx="193.5" cy="88.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.863 / eigenpal 0.718</title></circle>
-  <circle cx="259.4" cy="40.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.967 / eigenpal 0.856</title></circle>
-  <circle cx="291.2" cy="40.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.968 / eigenpal 0.923</title></circle>
-  <circle cx="191.9" cy="167.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.691 / eigenpal 0.714</title></circle>
-  <circle cx="139.0" cy="61.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.921 / eigenpal 0.603</title></circle>
-  <circle cx="181.3" cy="107.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.821 / eigenpal 0.692</title></circle>
-  <circle cx="118.3" cy="189.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.642 / eigenpal 0.560</title></circle>
-  <circle cx="266.6" cy="33.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.984 / eigenpal 0.871</title></circle>
-  <circle cx="156.0" cy="131.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.769 / eigenpal 0.639</title></circle>
-  <circle cx="190.1" cy="121.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.791 / eigenpal 0.711</title></circle>
-  <circle cx="222.0" cy="57.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.930 / eigenpal 0.778</title></circle>
-  <circle cx="110.5" cy="75.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.893 / eigenpal 0.544</title></circle>
-  <circle cx="161.3" cy="52.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.943 / eigenpal 0.650</title></circle>
-  <circle cx="253.3" cy="49.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.948 / eigenpal 0.843</title></circle>
-  <circle cx="115.2" cy="58.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.929 / eigenpal 0.554</title></circle>
-  <circle cx="175.6" cy="76.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / eigenpal 0.680</title></circle>
-  <circle cx="212.2" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.971 / eigenpal 0.757</title></circle>
-  <circle cx="165.7" cy="89.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.862 / eigenpal 0.659</title></circle>
-  <circle cx="131.7" cy="80.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.881 / eigenpal 0.588</title></circle>
-  <circle cx="186.6" cy="123.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.787 / eigenpal 0.703</title></circle>
-  <circle cx="255.4" cy="34.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / eigenpal 0.848</title></circle>
-  <circle cx="177.9" cy="56.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / eigenpal 0.685</title></circle>
-  <circle cx="248.2" cy="53.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / eigenpal 0.833</title></circle>
-  <circle cx="246.6" cy="93.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / eigenpal 0.829</title></circle>
-  <circle cx="302.7" cy="31.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.988 / eigenpal 0.947</title></circle>
-  <circle cx="170.8" cy="79.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.882 / eigenpal 0.670</title></circle>
-  <circle cx="257.4" cy="42.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / eigenpal 0.852</title></circle>
-  <circle cx="264.5" cy="30.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.990 / eigenpal 0.867</title></circle>
-  <circle cx="152.2" cy="64.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.915 / eigenpal 0.631</title></circle>
-  <circle cx="117.3" cy="100.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.837 / eigenpal 0.558</title></circle>
-  <circle cx="83.7" cy="237.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.537 / eigenpal 0.487</title></circle>
-  <circle cx="109.3" cy="77.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.887 / eigenpal 0.541</title></circle>
-  <circle cx="148.7" cy="181.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.659 / eigenpal 0.624</title></circle>
-  <circle cx="238.8" cy="115.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.804 / eigenpal 0.813</title></circle>
-  <circle cx="205.3" cy="58.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.928 / eigenpal 0.743</title></circle>
-  <circle cx="303.9" cy="50.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.946 / eigenpal 0.950</title></circle>
-  <circle cx="309.9" cy="44.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.959 / eigenpal 0.962</title></circle>
-  <circle cx="203.5" cy="50.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.947 / eigenpal 0.739</title></circle>
-  <circle cx="260.2" cy="38.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.972 / eigenpal 0.858</title></circle>
-  <circle cx="261.5" cy="67.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.909 / eigenpal 0.860</title></circle>
-  <circle cx="160.3" cy="120.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.794 / eigenpal 0.648</title></circle>
+  <circle cx="293.9" cy="31.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.988 / eigenpal 0.928</title></circle>
+  <circle cx="172.5" cy="45.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.958 / eigenpal 0.674</title></circle>
+  <circle cx="217.1" cy="55.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.936 / eigenpal 0.767</title></circle>
+  <circle cx="277.4" cy="34.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.981 / eigenpal 0.894</title></circle>
+  <circle cx="244.7" cy="56.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.934 / eigenpal 0.825</title></circle>
+  <circle cx="268.4" cy="37.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.975 / eigenpal 0.875</title></circle>
+  <circle cx="228.3" cy="43.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.961 / eigenpal 0.791</title></circle>
+  <circle cx="248.6" cy="54.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.937 / eigenpal 0.833</title></circle>
+  <circle cx="153.1" cy="100.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.837 / eigenpal 0.633</title></circle>
+  <circle cx="193.5" cy="88.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.863 / eigenpal 0.718</title></circle>
+  <circle cx="259.4" cy="40.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.967 / eigenpal 0.856</title></circle>
+  <circle cx="291.2" cy="40.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.968 / eigenpal 0.923</title></circle>
+  <circle cx="191.9" cy="167.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.691 / eigenpal 0.714</title></circle>
+  <circle cx="139.0" cy="61.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.921 / eigenpal 0.603</title></circle>
+  <circle cx="181.3" cy="107.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.821 / eigenpal 0.692</title></circle>
+  <circle cx="118.3" cy="189.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.642 / eigenpal 0.560</title></circle>
+  <circle cx="266.6" cy="33.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.984 / eigenpal 0.871</title></circle>
+  <circle cx="156.0" cy="131.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.769 / eigenpal 0.639</title></circle>
+  <circle cx="190.1" cy="121.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.791 / eigenpal 0.711</title></circle>
+  <circle cx="222.0" cy="57.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.930 / eigenpal 0.778</title></circle>
+  <circle cx="110.5" cy="75.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.893 / eigenpal 0.544</title></circle>
+  <circle cx="161.3" cy="52.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.943 / eigenpal 0.650</title></circle>
+  <circle cx="253.3" cy="49.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.948 / eigenpal 0.843</title></circle>
+  <circle cx="115.2" cy="58.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.929 / eigenpal 0.554</title></circle>
+  <circle cx="175.6" cy="76.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / eigenpal 0.680</title></circle>
+  <circle cx="212.2" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.971 / eigenpal 0.757</title></circle>
+  <circle cx="165.7" cy="89.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.862 / eigenpal 0.659</title></circle>
+  <circle cx="131.7" cy="80.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.881 / eigenpal 0.588</title></circle>
+  <circle cx="186.6" cy="123.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.787 / eigenpal 0.703</title></circle>
+  <circle cx="255.4" cy="34.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / eigenpal 0.848</title></circle>
+  <circle cx="177.9" cy="56.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / eigenpal 0.685</title></circle>
+  <circle cx="248.2" cy="53.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / eigenpal 0.833</title></circle>
+  <circle cx="246.6" cy="93.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / eigenpal 0.829</title></circle>
+  <circle cx="302.7" cy="31.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.988 / eigenpal 0.947</title></circle>
+  <circle cx="170.8" cy="79.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.882 / eigenpal 0.670</title></circle>
+  <circle cx="257.4" cy="42.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / eigenpal 0.852</title></circle>
+  <circle cx="264.5" cy="30.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.990 / eigenpal 0.867</title></circle>
+  <circle cx="152.2" cy="64.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.915 / eigenpal 0.631</title></circle>
+  <circle cx="117.3" cy="100.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.837 / eigenpal 0.558</title></circle>
+  <circle cx="83.7" cy="237.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.537 / eigenpal 0.487</title></circle>
+  <circle cx="109.3" cy="77.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.887 / eigenpal 0.541</title></circle>
+  <circle cx="148.7" cy="181.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.659 / eigenpal 0.624</title></circle>
+  <circle cx="238.8" cy="115.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.804 / eigenpal 0.813</title></circle>
+  <circle cx="205.3" cy="58.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.928 / eigenpal 0.743</title></circle>
+  <circle cx="303.9" cy="50.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.946 / eigenpal 0.950</title></circle>
+  <circle cx="309.9" cy="44.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.959 / eigenpal 0.962</title></circle>
+  <circle cx="203.5" cy="50.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.947 / eigenpal 0.739</title></circle>
+  <circle cx="260.2" cy="38.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.972 / eigenpal 0.858</title></circle>
+  <circle cx="261.5" cy="67.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.909 / eigenpal 0.860</title></circle>
+  <circle cx="160.3" cy="120.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.794 / eigenpal 0.648</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs eigenpal — 50 文書中 45 文書で Oxi 優位</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">eigenpal SSIM（文書ごと）</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi SSIM</text>
@@ -1144,55 +1144,55 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
   <line x1="42.0" y1="300.0" x2="328.0" y2="26.0" stroke="#8a8378" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="75.4" y="58.0" font-size="10.5" fill="#5a5a5a">Oxi 優位 ↑</text>
   <text x="328" y="286.3" text-anchor="end" font-size="10.5" fill="#5a5a5a">GenOffice 優位 ↓</text>
-  <circle cx="305.6" cy="31.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.988 / GenOffice 0.953</title></circle>
-  <circle cx="229.9" cy="45.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.958 / GenOffice 0.794</title></circle>
-  <circle cx="259.4" cy="55.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.936 / GenOffice 0.856</title></circle>
-  <circle cx="306.6" cy="34.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.981 / GenOffice 0.955</title></circle>
-  <circle cx="274.0" cy="56.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.934 / GenOffice 0.887</title></circle>
-  <circle cx="307.5" cy="37.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.975 / GenOffice 0.957</title></circle>
-  <circle cx="231.9" cy="43.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.961 / GenOffice 0.798</title></circle>
-  <circle cx="214.8" cy="54.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.937 / GenOffice 0.763</title></circle>
-  <circle cx="158.5" cy="100.2" r="3.4" fill="#264653" fill-opacity="0.55"><title>legal: Oxi 0.837 / GenOffice 0.644</title></circle>
-  <circle cx="224.5" cy="88.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.863 / GenOffice 0.783</title></circle>
-  <circle cx="297.1" cy="40.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.967 / GenOffice 0.935</title></circle>
-  <circle cx="308.1" cy="40.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.968 / GenOffice 0.958</title></circle>
-  <circle cx="183.5" cy="167.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.691 / GenOffice 0.697</title></circle>
-  <circle cx="218.3" cy="61.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.921 / GenOffice 0.770</title></circle>
-  <circle cx="192.8" cy="107.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.821 / GenOffice 0.716</title></circle>
-  <circle cx="150.0" cy="189.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.642 / GenOffice 0.627</title></circle>
-  <circle cx="291.7" cy="33.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.984 / GenOffice 0.924</title></circle>
-  <circle cx="161.5" cy="131.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.769 / GenOffice 0.651</title></circle>
-  <circle cx="194.3" cy="121.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reports: Oxi 0.791 / GenOffice 0.719</title></circle>
-  <circle cx="280.2" cy="57.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.930 / GenOffice 0.900</title></circle>
-  <circle cx="149.3" cy="75.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.893 / GenOffice 0.625</title></circle>
-  <circle cx="246.1" cy="52.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.943 / GenOffice 0.828</title></circle>
-  <circle cx="271.5" cy="49.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>forms: Oxi 0.948 / GenOffice 0.881</title></circle>
-  <circle cx="209.7" cy="58.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.929 / GenOffice 0.752</title></circle>
-  <circle cx="241.1" cy="76.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.890 / GenOffice 0.818</title></circle>
-  <circle cx="254.2" cy="39.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>policies: Oxi 0.971 / GenOffice 0.845</title></circle>
-  <circle cx="189.9" cy="89.1" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.862 / GenOffice 0.710</title></circle>
-  <circle cx="140.8" cy="80.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.881 / GenOffice 0.607</title></circle>
-  <circle cx="211.3" cy="123.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.787 / GenOffice 0.755</title></circle>
-  <circle cx="251.3" cy="34.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / GenOffice 0.839</title></circle>
-  <circle cx="231.3" cy="56.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / GenOffice 0.797</title></circle>
-  <circle cx="244.1" cy="53.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / GenOffice 0.824</title></circle>
-  <circle cx="262.6" cy="93.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / GenOffice 0.863</title></circle>
-  <circle cx="311.3" cy="31.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.988 / GenOffice 0.965</title></circle>
-  <circle cx="190.9" cy="79.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.882 / GenOffice 0.712</title></circle>
-  <circle cx="281.1" cy="42.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / GenOffice 0.902</title></circle>
-  <circle cx="276.7" cy="30.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.990 / GenOffice 0.892</title></circle>
-  <circle cx="156.7" cy="64.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.915 / GenOffice 0.641</title></circle>
-  <circle cx="169.0" cy="100.3" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.837 / GenOffice 0.666</title></circle>
-  <circle cx="83.9" cy="237.4" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.537 / GenOffice 0.488</title></circle>
-  <circle cx="160.3" cy="77.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.887 / GenOffice 0.648</title></circle>
-  <circle cx="166.7" cy="181.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.659 / GenOffice 0.662</title></circle>
-  <circle cx="247.3" cy="115.7" r="3.4" fill="#264653" fill-opacity="0.55"><title>administrative: Oxi 0.804 / GenOffice 0.831</title></circle>
-  <circle cx="232.4" cy="58.9" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.928 / GenOffice 0.799</title></circle>
-  <circle cx="305.2" cy="50.6" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.946 / GenOffice 0.952</title></circle>
-  <circle cx="314.0" cy="44.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.959 / GenOffice 0.971</title></circle>
-  <circle cx="269.5" cy="50.0" r="3.4" fill="#264653" fill-opacity="0.55"><title>educational: Oxi 0.947 / GenOffice 0.877</title></circle>
-  <circle cx="284.2" cy="38.8" r="3.4" fill="#264653" fill-opacity="0.55"><title>reference: Oxi 0.972 / GenOffice 0.908</title></circle>
-  <circle cx="291.7" cy="67.5" r="3.4" fill="#264653" fill-opacity="0.55"><title>creative: Oxi 0.909 / GenOffice 0.924</title></circle>
+  <circle cx="305.6" cy="31.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.988 / GenOffice 0.953</title></circle>
+  <circle cx="229.9" cy="45.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.958 / GenOffice 0.794</title></circle>
+  <circle cx="259.4" cy="55.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.936 / GenOffice 0.856</title></circle>
+  <circle cx="306.6" cy="34.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.981 / GenOffice 0.955</title></circle>
+  <circle cx="274.0" cy="56.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.934 / GenOffice 0.887</title></circle>
+  <circle cx="307.5" cy="37.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.975 / GenOffice 0.957</title></circle>
+  <circle cx="231.9" cy="43.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.961 / GenOffice 0.798</title></circle>
+  <circle cx="214.8" cy="54.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.937 / GenOffice 0.763</title></circle>
+  <circle cx="158.5" cy="100.2" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>legal: Oxi 0.837 / GenOffice 0.644</title></circle>
+  <circle cx="224.5" cy="88.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.863 / GenOffice 0.783</title></circle>
+  <circle cx="297.1" cy="40.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.967 / GenOffice 0.935</title></circle>
+  <circle cx="308.1" cy="40.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.968 / GenOffice 0.958</title></circle>
+  <circle cx="183.5" cy="167.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.691 / GenOffice 0.697</title></circle>
+  <circle cx="218.3" cy="61.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.921 / GenOffice 0.770</title></circle>
+  <circle cx="192.8" cy="107.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.821 / GenOffice 0.716</title></circle>
+  <circle cx="150.0" cy="189.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.642 / GenOffice 0.627</title></circle>
+  <circle cx="291.7" cy="33.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.984 / GenOffice 0.924</title></circle>
+  <circle cx="161.5" cy="131.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.769 / GenOffice 0.651</title></circle>
+  <circle cx="194.3" cy="121.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reports: Oxi 0.791 / GenOffice 0.719</title></circle>
+  <circle cx="280.2" cy="57.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.930 / GenOffice 0.900</title></circle>
+  <circle cx="149.3" cy="75.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.893 / GenOffice 0.625</title></circle>
+  <circle cx="246.1" cy="52.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.943 / GenOffice 0.828</title></circle>
+  <circle cx="271.5" cy="49.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>forms: Oxi 0.948 / GenOffice 0.881</title></circle>
+  <circle cx="209.7" cy="58.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.929 / GenOffice 0.752</title></circle>
+  <circle cx="241.1" cy="76.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.890 / GenOffice 0.818</title></circle>
+  <circle cx="254.2" cy="39.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>policies: Oxi 0.971 / GenOffice 0.845</title></circle>
+  <circle cx="189.9" cy="89.1" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.862 / GenOffice 0.710</title></circle>
+  <circle cx="140.8" cy="80.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.881 / GenOffice 0.607</title></circle>
+  <circle cx="211.3" cy="123.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.787 / GenOffice 0.755</title></circle>
+  <circle cx="251.3" cy="34.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.982 / GenOffice 0.839</title></circle>
+  <circle cx="231.3" cy="56.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.933 / GenOffice 0.797</title></circle>
+  <circle cx="244.1" cy="53.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.939 / GenOffice 0.824</title></circle>
+  <circle cx="262.6" cy="93.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.852 / GenOffice 0.863</title></circle>
+  <circle cx="311.3" cy="31.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.988 / GenOffice 0.965</title></circle>
+  <circle cx="190.9" cy="79.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.882 / GenOffice 0.712</title></circle>
+  <circle cx="281.1" cy="42.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>correspondence: Oxi 0.964 / GenOffice 0.902</title></circle>
+  <circle cx="276.7" cy="30.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.990 / GenOffice 0.892</title></circle>
+  <circle cx="156.7" cy="64.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.915 / GenOffice 0.641</title></circle>
+  <circle cx="169.0" cy="100.3" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.837 / GenOffice 0.666</title></circle>
+  <circle cx="83.9" cy="237.4" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.537 / GenOffice 0.488</title></circle>
+  <circle cx="160.3" cy="77.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.887 / GenOffice 0.648</title></circle>
+  <circle cx="166.7" cy="181.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.659 / GenOffice 0.662</title></circle>
+  <circle cx="247.3" cy="115.7" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>administrative: Oxi 0.804 / GenOffice 0.831</title></circle>
+  <circle cx="232.4" cy="58.9" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.928 / GenOffice 0.799</title></circle>
+  <circle cx="305.2" cy="50.6" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.946 / GenOffice 0.952</title></circle>
+  <circle cx="314.0" cy="44.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.959 / GenOffice 0.971</title></circle>
+  <circle cx="269.5" cy="50.0" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>educational: Oxi 0.947 / GenOffice 0.877</title></circle>
+  <circle cx="284.2" cy="38.8" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>reference: Oxi 0.972 / GenOffice 0.908</title></circle>
+  <circle cx="291.7" cy="67.5" r="3.4" fill="#185ABD" fill-opacity="0.55"><title>creative: Oxi 0.909 / GenOffice 0.924</title></circle>
   <text x="42" y="14" font-size="12" font-weight="700" fill="#1a1a1a">vs GenOffice — 50 文書中 38 文書で Oxi 優位</text>
   <text x="185" y="334" text-anchor="middle" font-size="10.5" fill="#5a5a5a">GenOffice SSIM（文書ごと）</text>
   <text x="11" y="163" text-anchor="middle" font-size="10.5" fill="#5a5a5a" transform="rotate(-90 11 163)">Oxi SSIM</text>
