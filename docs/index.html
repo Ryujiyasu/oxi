@@ -136,7 +136,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 20px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-decoration: none; color: var(--text); display: block; transition: box-shadow .15s, transform .15s; }
 .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.10); transform: translateY(-2px); }
-.card .tag { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 9px; color: #fff; font-weight: 800; font-size: 19px; margin-bottom: 10px; }
+.card .tag { display: block; width: 40px; height: 40px; margin-bottom: 10px; }
 .card h3 { margin: 0 0 6px; }
 .card p { font-size: 14px; color: var(--text2); margin: 0; }
 .tag.docs { background: var(--docs); } .tag.cells { background: var(--cells); }
@@ -215,21 +215,21 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
         <a class="card" href="./docs.html">
           <img src="./img/oxi-docs.gif" alt="A .docx opening in Oxidocs, scrolled, and a word typed over in the title" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag docs">W</span>
+          <img class="tag" src="./img/icon-docx.svg" alt="" width="40" height="40">
           <h3>Oxidocs — Word (.docx) viewer &amp; editor</h3>
           <p>Open a .docx and see it laid out the way Word renders it — powered by the same layout engine that is measured against Microsoft Word below. Edit and save: the original file structure is preserved, and only your changes are patched in.</p>
         </a>
         <a class="card" href="./sheets.html">
           <img src="./img/oxi-cells.gif" alt="A workbook opening in Oxicells; a formula typed into an empty cell reproduces the sheet's own total" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag cells">X</span>
+          <img class="tag" src="./img/icon-xlsx.svg" alt="" width="40" height="40">
           <h3>Oxicells — Excel (.xlsx) viewer &amp; editor</h3>
           <p>Open a .xlsx and see the sheet the way Excel draws it. Column widths, the height Excel gives each row, where a wrapped line breaks, merged cells, borders, number formats and drawings are all resolved by the same engine that is measured cell by cell against Excel's own output. Edit, recalculate and run the workbook's VBA, then save back to .xlsx.</p>
         </a>
         <a class="card" href="./slides.html">
           <img src="./img/oxi-slides.gif" alt="A deck opening in Oxislides, moving slide to slide, then a title edited in place and realigned" loading="lazy"
                style="width:100%;border-radius:6px;border:1px solid var(--border);margin-bottom:10px;display:block">
-          <span class="tag slides">P</span>
+          <img class="tag" src="./img/icon-pptx.svg" alt="" width="40" height="40">
           <h3>Oxislides — PowerPoint (.pptx) viewer &amp; editor</h3>
           <p>Open a .pptx and page through it. Theme colours, placeholder inheritance, gradient and picture backgrounds, shape fills, rotation and text highlight are all resolved by the same engine that is measured slide by slide against PowerPoint's own export. Edit the text, present it full screen, and save back to .pptx.</p>
         </a>
