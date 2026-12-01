@@ -9698,9 +9698,18 @@ impl<'a> TableFitLayouter<'a> {
                                             // (、9.63 所9.47 号9.96 ：10.08 ）9.60 、9.48 at 4.95 over), － untouched.
                                             // Oxi halved every mark, spread the surplus and drew the run's glyphs
                                             // at their natural advance -- 10pt past the cell.
+                                            // OXI_CELL_YAKU_EVEN_C15 (2026-12-01, default ON, opt-out _DISABLE):
+                                            // compat 15 cells share the overflow the same way. The halving
+                                            // fallback below changed only the run's WIDTH -- its per-glyph
+                                            // squeeze never reached the drawn glyphs (autospace_cell_segments
+                                            // splits on adjustments only after this even pass), so the line ran
+                                            // its natural width past the cell. devR ja/reports__3bd245c5 (one-cell
+                                            // table, compat 15, jc both): Word ends every line on the cell's 539.0
+                                            // with 」、 at 8.76 / 8.64 (5.4 over, ~1.8 each); Oxi 544.7-547.1.
                                             let cell_even = slack < 0.0
                                                 && self.compress_punctuation
-                                                && self.compat_mode < 15
+                                                && (self.compat_mode < 15
+                                                    || !crate::env_flag!("OXI_CELL_YAKU_EVEN_C15_DISABLE"))
                                                 && !crate::env_flag!("OXI_CELL_YAKU_EVEN_DISABLE");
                                             if cell_even {
                                                 // (fi, ci, cap, kind): 0 = own advance, 1 = opener (previous
