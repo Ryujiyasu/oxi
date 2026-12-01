@@ -329,6 +329,45 @@ header .step { font-size: 15px; line-height: 1; padding: 5px 9px; }
   white-space: pre-wrap;
 }
 #macroResult.bad { color: #B3261E; }
+
+/* What a pivot table, Solver or a chart just did, said beside the formula. */
+.bar #dataNote { flex: none; padding: 0 12px; color: var(--dim); font-size: 12px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.bar #dataNote.bad { color: #B3261E; }
+
+#pivotBox {
+  width: min(420px, 92vw);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--txt);
+  background: var(--bg);
+  font: inherit;
+}
+#pivotBox::backdrop { background: rgba(0, 0, 0, .35); }
+#pivotBox .pad { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+#pivotBox h2 { font-size: 15px; }
+#pivotBox p { font-size: 12px; color: var(--dim); }
+#pivotBox label { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+#pivotBox label > span:first-child { color: var(--dim); }
+#pivotBox .pair { display: flex; gap: 6px; }
+#pivotBox select { width: 100%; padding: 5px 6px; border: 1px solid var(--rule); border-radius: 4px; font: inherit; font-size: 13px;
+  color: var(--txt); background: var(--bg); }
+#pivotBox .ends { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+#pivotBox .ends .spacer { flex: 1; }
+#pivotBox button { padding: 6px 14px; border: 1px solid var(--rule); border-radius: 4px; font: inherit; font-size: 13px;
+  color: var(--txt); background: var(--code); cursor: pointer; }
+#pivotBox button.go { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+/* An add-in's own page, docked beside the sheet the way Excel docks a task pane. */
+#addinPane { flex: none; width: 340px; display: flex; flex-direction: column;
+  background: #fff; border-left: 1px solid var(--rule); }
+#addinPane[hidden] { display: none; }
+#addinPane .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px;
+  border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--dim); }
+#addinPane .head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#addinPane .head button { border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--dim); }
+#addinPane iframe { flex: 1; border: 0; width: 100%; }
 header .dress { min-width: 30px; padding: 5px 7px; line-height: 1; }
 header #left { margin-left: 6px; }
 header #back { margin-left: 6px; }
@@ -426,6 +465,19 @@ header #on { margin-right: 4px; }
   <button id="back" class="step" disabled data-i18n-title="undo" title="Undo (Ctrl+Z)">&#8630;</button>
   <button id="on" class="step" disabled data-i18n-title="redo" title="Redo (Ctrl+Y)">&#8631;</button>
   <button id="macros" data-i18n="macros" data-i18n-title="macrosWhy" title="Run a VBA macro">Macros</button>
+  <button id="pivot" disabled data-i18n="pivot" data-i18n-title="pivotWhy" title="Summarise the selected table in a pivot table">Pivot table</button>
+  <button id="pivotRefresh" hidden data-i18n="pivotRefresh" data-i18n-title="pivotRefreshWhy" title="Rebuild every pivot table from its source">Refresh pivots</button>
+  <button id="solver" hidden data-i18n="solver" data-i18n-title="solverWhy" title="Run the Solver model this sheet keeps">Solver</button>
+  <select id="chart" disabled data-i18n-title="chartWhy" title="Chart the selected cells, or the table around the cursor">
+    <option value="" data-i18n="chart">Chart</option>
+    <option value="column" data-i18n="chColumn">Column</option>
+    <option value="bar" data-i18n="chBar">Bar</option>
+    <option value="line" data-i18n="chLine">Line</option>
+    <option value="pie" data-i18n="chPie">Pie</option>
+    <option value="area" data-i18n="chArea">Area</option>
+    <option value="scatter" data-i18n="chScatter">Scatter</option>
+  </select>
+  <button id="addins" disabled data-i18n="addins" data-i18n-title="addinsWhy" title="Open an Office add-in beside the sheet">Add-ins</button>
   <button id="save" disabled>Save</button>
   <button id="reset" data-i18n="sample">Sample workbook</button>
   <button id="fresh" hidden data-i18n="fresh">New</button>
@@ -438,6 +490,7 @@ header #on { margin-right: 4px; }
   <span class="fx">fx</span>
   <input id="formula" spellcheck="false" autocomplete="off">
   <span id="calcNote" style="display:none"></span>
+  <span id="dataNote" role="status" style="display:none"></span>
 </div>
 
 <main>
@@ -447,6 +500,10 @@ header #on { margin-right: 4px; }
     <input id="entry" spellcheck="false" autocomplete="off">
     <div id="state" data-i18n="engine">Loading the engine…</div>
     <div id="drop" data-i18n="drop">Drop a .xlsx here</div>
+  </div>
+  <div id="addinPane" hidden>
+    <div class="head"><span id="addinTitle"></span><button id="addinClose" title="Close">&#215;</button></div>
+    <iframe id="addinFrame" title="Add-in" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>
   </div>
   <aside>
     <h2 data-i18n="read">What Oxi read</h2>
@@ -516,13 +573,39 @@ End Sub</textarea>
   </div>
 </dialog>
 
+<dialog id="pivotBox">
+  <form method="dialog" class="pad">
+    <h2 data-i18n="pivotTitle">Insert a pivot table</h2>
+    <p id="pvSource"></p>
+    <label><span data-i18n="pivotRows">Rows</span><select id="pvRows"></select></label>
+    <label><span data-i18n="pivotRows2">Rows, inside</span><select id="pvRows2"></select></label>
+    <label><span data-i18n="pivotCols">Columns</span><select id="pvCols"></select></label>
+    <label><span data-i18n="pivotValues">Values</span>
+      <span class="pair"><select id="pvVal"></select>
+      <select id="pvFn">
+        <option value="sum" data-i18n="pvSum">Sum</option>
+        <option value="count" data-i18n="pvCount">Count</option>
+        <option value="average" data-i18n="pvAverage">Average</option>
+        <option value="max" data-i18n="pvMax">Max</option>
+        <option value="min" data-i18n="pvMin">Min</option>
+      </select></span></label>
+    <div class="ends">
+      <span class="spacer"></span>
+      <button value="cancel" data-i18n="cancel">Cancel</button>
+      <button value="ok" class="go" data-i18n="pivotInsert">Insert</button>
+    </div>
+  </form>
+</dialog>
+
+
 <script type="module">
 import { bindVbaFileDownloads } from './vba-file-downloads.js';
 import init, { parse_spreadsheet, format_cell_number, edit_xlsx,
                edit_xlsx_from_workbook, save_spreadsheet_vba_source, recalculate_spreadsheet,
                translate_formula, shift_band, rename_sheet,
                list_spreadsheet_vba_procedures, conditional_formats,
-               row_height_px, spreadsheet_vba_source } from './oxidocs_wasm.js';
+               row_height_px, spreadsheet_vba_source,
+               list_xlsx_pivots, add_xlsx_pivot, refresh_xlsx_pivots, solve_xlsx } from './oxidocs_wasm.js';
 // A macro runs in a worker: the interpreter is free to take as long as the
 // macro asks for without the grid stopping being drawable meanwhile.
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
@@ -550,6 +633,30 @@ const I18N = {
     vbaSourceLoaded: "Workbook source loaded. Choose a procedure to run.",
 
     lede: 'Spreadsheets drawn and edited in the browser, with no server',
+    pivot: 'Pivot table', pivotWhy: 'Summarise the selected table in a pivot table',
+    pivotRefresh: 'Refresh pivots', pivotRefreshWhy: 'Rebuild every pivot table from its source',
+    solver: 'Solver', solverWhy: 'Run the Solver model this sheet keeps',
+    chart: 'Chart', chartWhy: 'Chart the selected cells, or the table around the cursor',
+    chColumn: 'Column', chBar: 'Bar', chLine: 'Line', chPie: 'Pie', chArea: 'Area', chScatter: 'Scatter',
+    addins: 'Add-ins', addinsWhy: 'Open an Office add-in beside the sheet',
+    pivotTitle: 'Insert a pivot table', pivotRows: 'Rows', pivotRows2: 'Rows, inside', pivotCols: 'Columns',
+    pivotValues: 'Values', pvSum: 'Sum', pvCount: 'Count', pvAverage: 'Average', pvMax: 'Max', pvMin: 'Min',
+    cancel: 'Cancel', pivotInsert: 'Insert', none: '(none)',
+    pivotSelect: 'Select the data first: a header row and at least one row under it.',
+    pivotSource: (ref, n) => `Source ${ref}, ${n} rows. The table goes two columns to the right.`,
+    pivotDone: 'Pivot table inserted. Save to keep it; Excel rebuilds it from its definition when it opens the file.',
+    pivotRefreshed: 'Pivot tables refreshed from their source.',
+    solverDone: (code) => ({
+      0: 'Solver found a solution. All constraints and optimality conditions are satisfied.',
+      1: 'Solver has converged to the current solution. All constraints are satisfied.',
+      4: 'The objective cell values do not converge.',
+      5: 'Solver could not find a feasible solution.',
+    })[code] ?? `Solver stopped (code ${code}).`,
+    noModel: 'This sheet has no Solver model.',
+    chartDone: 'Chart inserted to the right of the data.',
+    dataFailed: 'That did not work: ',
+    addinPrompt: "The add-in page to open (its URL). It talks to this workbook through oxi-office.js, Oxi's office.js.",
+    addinNoExtension: "\n\nAn add-in that loads Microsoft's office.js needs the Oxi Office Add-ins extension (integrations/office-js-extension) to reach this page.",
     freeze: 'Freeze', freezeWhy: 'Hold everything above and left of the cursor in view',
     bold: 'Bold (Ctrl+B)', italic: 'Italic (Ctrl+I)', under: 'Underline (Ctrl+U)',
     alignLeft: 'Align left', alignCentre: 'Centre', alignRight: 'Align right',
@@ -606,6 +713,30 @@ const I18N = {
     vbaSourceLoaded: "ブック内のソースを読み込みました。実行するプロシージャを選択してください。",
 
     lede: 'サーバーを使わず、ブラウザの中だけで表計算を描いて編集します',
+    pivot: 'ピボットテーブル', pivotWhy: '選んだ表をピボットテーブルに集計します',
+    pivotRefresh: 'ピボットを更新', pivotRefreshWhy: 'すべてのピボットテーブルを元データから作り直します',
+    solver: 'ソルバー', solverWhy: 'このシートのソルバー モデルを解きます',
+    chart: 'グラフ', chartWhy: '選んだセル、またはカーソルのある表をグラフにします',
+    chColumn: '縦棒', chBar: '横棒', chLine: '折れ線', chPie: '円', chArea: '面', chScatter: '散布図',
+    addins: 'アドイン', addinsWhy: 'Office アドインをシートの横に開きます',
+    pivotTitle: 'ピボットテーブルの挿入', pivotRows: '行', pivotRows2: '行（内側）', pivotCols: '列',
+    pivotValues: '値', pvSum: '合計', pvCount: '個数', pvAverage: '平均', pvMax: '最大', pvMin: '最小',
+    cancel: 'キャンセル', pivotInsert: '挿入', none: '（なし）',
+    pivotSelect: '先にデータを選んでください: 見出しの行と、その下に 1 行以上。',
+    pivotSource: (ref, n) => `元データ ${ref}（${n} 行）。表は 2 列右に作られます。`,
+    pivotDone: 'ピボットテーブルを挿入しました。保存すると残ります。Excel は開くときに定義から組み直します。',
+    pivotRefreshed: 'ピボットテーブルを元データから更新しました。',
+    solverDone: (code) => ({
+      0: '解が見つかりました。すべての制約と最適化条件を満たしています。',
+      1: '現在の解に収束しました。すべての制約を満たしています。',
+      4: '目的セルの値が収束しません。',
+      5: '実行可能解が見つかりませんでした。',
+    })[code] ?? `ソルバーが止まりました（コード ${code}）。`,
+    noModel: 'このシートにはソルバー モデルがありません。',
+    chartDone: 'データの右にグラフを挿入しました。',
+    dataFailed: 'できませんでした: ',
+    addinPrompt: '開くアドインのページ (URL)。アドインは oxi-office.js (Oxi 版の office.js) を通してこのブックとやりとりします。',
+    addinNoExtension: '\n\nMicrosoft の office.js を読むアドインは、拡張機能 Oxi Office Add-ins (integrations/office-js-extension) があるとこのページにつながります。',
     freeze: 'ウィンドウ枠の固定', freezeWhy: 'カーソルより上と左を動かないようにします',
     bold: '太字 (Ctrl+B)', italic: '斜体 (Ctrl+I)', under: '下線 (Ctrl+U)',
     alignLeft: '左揃え', alignCentre: '中央揃え', alignRight: '右揃え',
@@ -1670,6 +1801,410 @@ function drawnBox(drawn) {
   return { left, top, right, bottom };
 }
 
+// ── Charts ──────────────────────────────────────────────────────────────────
+//
+// A chart keeps a cache of every number it plots beside the cells it plots
+// them from, so it is drawn from the file alone. What is drawn is the common
+// shape of each kind — columns and bars (clustered, stacked or 100%), lines,
+// areas, a pie, a scatter — with its title, axes, gridlines and legend.
+// Series wear the workbook's theme accents in order, as Excel's default style
+// does, unless a line states its own colour.
+
+const CHART_ACCENTS = ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+
+function chartColour(index) {
+  const theme = (book && book.theme_colors) || [];
+  const accents = theme.length >= 10 ? theme.slice(4, 10) : CHART_ACCENTS;
+  const base = accents[index % accents.length];
+  // A seventh series comes round to the first accent, darker, as Excel's does.
+  const round = Math.floor(index / accents.length);
+  if (!round) return '#' + base;
+  const shade = Math.max(0.3, 1 - 0.25 * round);
+  const part = (at) => Math.round(parseInt(base.slice(at, at + 2), 16) * shade);
+  return `rgb(${part(0)}, ${part(2)}, ${part(4)})`;
+}
+
+/** A tick step a person would choose: 1, 2 or 5 times a power of ten. */
+function niceStep(span, count) {
+  const raw = span / Math.max(1, count);
+  if (!(raw > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / power;
+  return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * power;
+}
+
+function chartNumber(value, format) {
+  if (format && format !== 'General') {
+    try { return format_cell_number(value, format); } catch { /* the plain form below */ }
+  }
+  return Number(value.toPrecision(12)).toLocaleString('en-US');
+}
+
+function chartCategory(value) {
+  if (value == null) return '';
+  if (typeof value !== 'object') return String(value);
+  if ('Number' in value) return chartNumber(value.Number);
+  if ('String' in value) return value.String;
+  if ('Text' in value) return value.Text;
+  const first = Object.values(value)[0];
+  return first == null ? '' : String(first);
+}
+
+function chartX(value, index) {
+  if (typeof value === 'number') return value;
+  if (value && typeof value === 'object' && typeof value.Number === 'number') return value.Number;
+  const n = Number(chartCategory(value));
+  return Number.isFinite(n) && chartCategory(value) !== '' ? n : index + 1;
+}
+
+function chartFont(points, bold) {
+  return `${bold ? '600 ' : ''}${Math.max(7, points * 4 / 3)}px "Yu Gothic UI", "Segoe UI", "Hiragino Sans", Meiryo, sans-serif`;
+}
+
+function paintChart(ink, chart, box) {
+  const wide = box.right - box.left;
+  const tall = box.bottom - box.top;
+  if (wide < 24 || tall < 24) return;
+  ink.save();
+  ink.beginPath();
+  ink.rect(box.left, box.top, wide, tall);
+  ink.clip();
+  ink.fillStyle = '#' + (chart.fill || 'FFFFFF');
+  ink.fillRect(box.left, box.top, wide, tall);
+  ink.strokeStyle = '#D9D9D9';
+  ink.lineWidth = 1;
+  ink.strokeRect(box.left + 0.5, box.top + 0.5, wide - 1, tall - 1);
+
+  const kind = chart.kind || 'bar';
+  const options = chart.plot_options || {};
+  const series = (chart.series || []).filter((one) => (one.values || []).length);
+  const pad = 8;
+  let area = { left: box.left + pad, top: box.top + pad, right: box.right - pad, bottom: box.bottom - pad };
+
+  const title = chart.title != null && chart.title !== ''
+    ? chart.title
+    : (chart.title_from_data ? chart.title_from_data_cache || (series.length === 1 ? series[0].name : '') : '');
+  if (title) {
+    ink.font = chartFont(14);
+    ink.fillStyle = '#595959';
+    ink.textAlign = 'center';
+    ink.textBaseline = 'top';
+    ink.fillText(title, (box.left + box.right) / 2, area.top, wide - 2 * pad);
+    area.top += 14 * 4 / 3 + 8;
+  }
+
+  const pie = kind === 'pie' || kind === 'doughnut';
+  const categoryCount = Math.max(0, ...series.map((one) => one.values.length));
+  const firstCategories = (series[0] && series[0].category_values) || [];
+  const categories = [];
+  for (let i = 0; i < categoryCount; i++) {
+    const shared = chart.categories && chart.categories[i];
+    categories.push(shared != null ? String(shared)
+      : firstCategories[i] != null ? chartCategory(firstCategories[i]) : String(i + 1));
+  }
+
+  // The legend: the series, or for a pie the slices.
+  const legend = chart.legend;
+  if (legend && series.length) {
+    const entries = pie
+      ? categories.map((name, i) => [name, chartColour(i)])
+      : series.map((one, i) => [one.name || `Series${i + 1}`, (one.line && one.line.color && kind === 'line') ? '#' + one.line.color : chartColour(i)]);
+    ink.font = chartFont(legend.size || 9);
+    ink.textBaseline = 'middle';
+    ink.textAlign = 'left';
+    const rowHigh = (legend.size || 9) * 4 / 3 + 6;
+    const widths = entries.map(([name]) => ink.measureText(name).width + 16);
+    const position = legend.position || 'r';
+    if (position === 'b' || position === 't') {
+      const total = widths.reduce((sum, w) => sum + w + 10, -10);
+      let x = Math.max(area.left, (box.left + box.right - total) / 2);
+      const y = position === 'b' ? area.bottom - rowHigh / 2 : area.top + rowHigh / 2;
+      entries.forEach(([name, colour], i) => {
+        ink.fillStyle = colour;
+        ink.fillRect(x, y - 4, 8, 8);
+        ink.fillStyle = '#595959';
+        ink.fillText(name, x + 12, y);
+        x += widths[i] + 10;
+      });
+      if (position === 'b') area.bottom -= rowHigh + 4; else area.top += rowHigh + 4;
+    } else {
+      const column = Math.min(wide * 0.4, Math.max(...widths) + 8);
+      const totalHigh = entries.length * rowHigh;
+      let y = (area.top + area.bottom - totalHigh) / 2 + rowHigh / 2;
+      const x = position === 'l' ? area.left : area.right - column + 8;
+      for (const [name, colour] of entries) {
+        ink.fillStyle = colour;
+        ink.fillRect(x, y - 4, 8, 8);
+        ink.fillStyle = '#595959';
+        ink.fillText(name, x + 12, y, column - 16);
+        y += rowHigh;
+      }
+      if (position === 'l') area.left += column; else area.right -= column;
+    }
+  }
+
+  if (!series.length || area.right - area.left < 20 || area.bottom - area.top < 20) {
+    ink.restore();
+    return;
+  }
+
+  if (pie) {
+    const values = series[0].values.map((v) => Math.max(0, v || 0));
+    const total = values.reduce((sum, v) => sum + v, 0);
+    const radius = Math.min(area.right - area.left, area.bottom - area.top) / 2;
+    const cx = (area.left + area.right) / 2;
+    const cy = (area.top + area.bottom) / 2;
+    let angle = -Math.PI / 2;
+    values.forEach((value, i) => {
+      if (!total || !value) return;
+      const sweep = (value / total) * Math.PI * 2;
+      ink.beginPath();
+      ink.moveTo(cx, cy);
+      ink.arc(cx, cy, radius, angle, angle + sweep);
+      ink.closePath();
+      ink.fillStyle = chartColour(i);
+      ink.fill();
+      ink.strokeStyle = '#FFFFFF';
+      ink.lineWidth = 1.5;
+      ink.stroke();
+      angle += sweep;
+    });
+    if (kind === 'doughnut') {
+      ink.beginPath();
+      ink.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+      ink.fillStyle = '#' + (chart.fill || 'FFFFFF');
+      ink.fill();
+    }
+    ink.restore();
+    return;
+  }
+
+  const horizontal = kind === 'bar' && !!options.horizontal;
+  const stacking = (kind === 'bar' || kind === 'area' || kind === 'line') ? (options.stacking || 'none') : 'none';
+  const scatter = kind === 'scatter' || kind === 'bubble';
+
+  // What the value axis has to reach.
+  let low = 0;
+  let high = 0;
+  if (stacking === 'percent') {
+    high = 1;
+  } else if (stacking === 'stacked') {
+    for (let i = 0; i < categoryCount; i++) {
+      let up = 0;
+      let down = 0;
+      for (const one of series) {
+        const v = one.values[i] || 0;
+        if (v >= 0) up += v; else down += v;
+      }
+      high = Math.max(high, up);
+      low = Math.min(low, down);
+    }
+  } else {
+    for (const one of series) {
+      for (const v of one.values) {
+        if (v == null) continue;
+        high = Math.max(high, v);
+        low = Math.min(low, v);
+      }
+    }
+    if (scatter || kind === 'line') {
+      const all = series.flatMap((one) => one.values.filter((v) => v != null));
+      if (all.length && Math.min(...all) > 0 && kind !== 'line') low = 0;
+    }
+  }
+  const axis = chart.value_axis || {};
+  if (high === low) high = low + 1;
+  const step = axis.major_unit || niceStep(high - low, 5);
+  low = axis.min ?? Math.floor(low / step) * step;
+  high = axis.max ?? Math.ceil(high / step) * step;
+  if (high <= low) high = low + step;
+  const format = stacking === 'percent' ? '0%' : axis.number_format;
+
+  // Room for the tick labels.
+  ink.font = chartFont(axis.size || 9);
+  const ticks = [];
+  for (let v = low; v <= high + step / 1000; v += step) ticks.push(v);
+  const tickText = ticks.map((v) => chartNumber(Math.abs(v) < step / 1e6 ? 0 : v, format));
+  const labelHigh = (axis.size || 9) * 4 / 3;
+  const catAxis = chart.category_axis || {};
+  ink.font = chartFont(catAxis.size || 9);
+  const catWide = Math.max(0, ...categories.map((name) => ink.measureText(name).width));
+  ink.font = chartFont(axis.size || 9);
+  const valueWide = Math.max(0, ...tickText.map((text) => ink.measureText(text).width));
+  const plot = horizontal
+    ? { left: area.left + Math.min(catWide, (area.right - area.left) * 0.35) + 6, top: area.top + 4,
+        right: area.right - 4, bottom: area.bottom - labelHigh - 6 }
+    : { left: area.left + valueWide + 6, top: area.top + 4,
+        right: area.right - 4, bottom: area.bottom - labelHigh - 6 };
+  if (plot.right - plot.left < 10 || plot.bottom - plot.top < 10) {
+    ink.restore();
+    return;
+  }
+
+  // Gridlines and the value labels.
+  const toValue = (v) => horizontal
+    ? plot.left + ((v - low) / (high - low)) * (plot.right - plot.left)
+    : plot.bottom - ((v - low) / (high - low)) * (plot.bottom - plot.top);
+  ink.lineWidth = 1;
+  ink.fillStyle = '#595959';
+  ticks.forEach((v, i) => {
+    const at = Math.round(toValue(v)) + 0.5;
+    ink.strokeStyle = '#D9D9D9';
+    ink.beginPath();
+    if (horizontal) { ink.moveTo(at, plot.top); ink.lineTo(at, plot.bottom); }
+    else { ink.moveTo(plot.left, at); ink.lineTo(plot.right, at); }
+    ink.stroke();
+    if (axis.deleted) return;
+    if (horizontal) {
+      ink.textAlign = 'center';
+      ink.textBaseline = 'top';
+      ink.fillText(tickText[i], at, plot.bottom + 4);
+    } else {
+      ink.textAlign = 'right';
+      ink.textBaseline = 'middle';
+      ink.fillText(tickText[i], plot.left - 4, at);
+    }
+  });
+
+  // The category axis line and its labels.
+  const zero = toValue(Math.max(low, Math.min(high, 0)));
+  ink.strokeStyle = '#BFBFBF';
+  ink.beginPath();
+  if (horizontal) { ink.moveTo(Math.round(zero) + 0.5, plot.top); ink.lineTo(Math.round(zero) + 0.5, plot.bottom); }
+  else if (!scatter) { ink.moveTo(plot.left, Math.round(zero) + 0.5); ink.lineTo(plot.right, Math.round(zero) + 0.5); }
+  ink.stroke();
+
+  const slots = Math.max(1, categoryCount);
+  const along = horizontal ? plot.bottom - plot.top : plot.right - plot.left;
+  const slot = along / slots;
+  // Excel draws a bar chart's first category at the bottom.
+  const slotCentre = (i) => horizontal
+    ? plot.bottom - (i + 0.5) * slot
+    : plot.left + (kind === 'bar' || slots === 1 ? (i + 0.5) * slot : (i / (slots - 1)) * (plot.right - plot.left));
+
+  if (!catAxis.deleted && !scatter) {
+    ink.font = chartFont(catAxis.size || 9);
+    ink.fillStyle = '#595959';
+    const every = horizontal ? Math.max(1, Math.ceil((labelHigh + 2) / slot))
+      : Math.max(1, Math.ceil((catWide + 6) / Math.max(1, kind === 'bar' ? slot : along / Math.max(1, slots - 1))));
+    categories.forEach((name, i) => {
+      if (i % every) return;
+      if (horizontal) {
+        ink.textAlign = 'right';
+        ink.textBaseline = 'middle';
+        ink.fillText(name, plot.left - 4, slotCentre(i), plot.left - area.left - 6);
+      } else {
+        ink.textAlign = 'center';
+        ink.textBaseline = 'top';
+        ink.fillText(name, slotCentre(i), plot.bottom + 4, Math.max(slot * every, 20));
+      }
+    });
+  }
+
+  const colourOf = (one, i) => (one.line && one.line.color && (kind === 'line' || scatter)) ? '#' + one.line.color : chartColour(i);
+  const share = (i) => {
+    if (stacking !== 'percent') return 1;
+    const sum = series.reduce((total, one) => total + Math.abs(one.values[i] || 0), 0);
+    return sum ? 1 / sum : 0;
+  };
+
+  if (kind === 'bar') {
+    const group = slot * 0.62;
+    const stacked = stacking !== 'none';
+    const each = stacked ? group : group / series.length;
+    const ups = new Array(slots).fill(0);
+    const downs = new Array(slots).fill(0);
+    series.forEach((one, s) => {
+      ink.fillStyle = chartColour(s);
+      one.values.forEach((raw, i) => {
+        if (raw == null) return;
+        const v = raw * share(i);
+        let from = 0;
+        if (stacked) {
+          if (v >= 0) { from = ups[i]; ups[i] += v; } else { from = downs[i]; downs[i] += v; }
+        }
+        const a = toValue(from);
+        const b = toValue(from + v);
+        const start = (horizontal ? slotCentre(i) + group / 2 : slotCentre(i) - group / 2) + (stacked ? 0 : (horizontal ? -1 : 1) * s * each);
+        if (horizontal) ink.fillRect(Math.min(a, b), start - each, Math.abs(b - a), each);
+        else ink.fillRect(start, Math.min(a, b), each, Math.abs(b - a));
+      });
+    });
+  } else if (kind === 'area') {
+    const base = new Array(slots).fill(0);
+    series.forEach((one, s) => {
+      const tops = one.values.map((raw, i) => (raw || 0) * share(i) + (stacking !== 'none' ? base[i] : 0));
+      ink.beginPath();
+      tops.forEach((v, i) => (i ? ink.lineTo(slotCentre(i), toValue(v)) : ink.moveTo(slotCentre(i), toValue(v))));
+      for (let i = tops.length - 1; i >= 0; i--) ink.lineTo(slotCentre(i), toValue(stacking !== 'none' ? base[i] : 0));
+      ink.closePath();
+      ink.globalAlpha = stacking !== 'none' ? 1 : 0.85;
+      ink.fillStyle = chartColour(s);
+      ink.fill();
+      ink.globalAlpha = 1;
+      if (stacking !== 'none') tops.forEach((v, i) => { base[i] = v; });
+    });
+  } else {
+    // Lines and scatters: a scatter places each point by its x.
+    let xLow = 0;
+    let xHigh = 1;
+    if (scatter) {
+      const xs = series.flatMap((one) => one.values.map((_, i) => chartX((one.category_values || [])[i], i)));
+      xLow = Math.min(0, ...xs);
+      xHigh = Math.max(...xs);
+      const xStep = niceStep(xHigh - xLow || 1, 5);
+      xLow = Math.floor(xLow / xStep) * xStep;
+      xHigh = Math.ceil(xHigh / xStep) * xStep || xStep;
+      ink.font = chartFont(catAxis.size || 9);
+      ink.fillStyle = '#595959';
+      ink.textAlign = 'center';
+      ink.textBaseline = 'top';
+      for (let x = xLow; x <= xHigh + xStep / 1000; x += xStep) {
+        const at = plot.left + ((x - xLow) / (xHigh - xLow)) * (plot.right - plot.left);
+        ink.fillText(chartNumber(x), at, plot.bottom + 4);
+      }
+    }
+    const xAt = (one, i) => scatter
+      ? plot.left + ((chartX((one.category_values || [])[i], i) - xLow) / (xHigh - xLow)) * (plot.right - plot.left)
+      : slotCentre(i);
+    const base = new Array(slots).fill(0);
+    const joined = scatter ? options.connected === true : true;
+    const markers = scatter ? options.markers !== false : options.markers === true;
+    series.forEach((one, s) => {
+      const colour = colourOf(one, s);
+      const points = one.values.map((raw, i) => {
+        if (raw == null) return null;
+        const v = raw * share(i) + (stacking !== 'none' ? base[i] : 0);
+        if (stacking !== 'none') base[i] = v;
+        return [xAt(one, i), toValue(v)];
+      });
+      if (joined) {
+        ink.strokeStyle = colour;
+        ink.lineWidth = 2.25;
+        ink.lineJoin = 'round';
+        ink.beginPath();
+        let pen = false;
+        for (const point of points) {
+          if (!point) { pen = false; continue; }
+          if (pen) ink.lineTo(point[0], point[1]); else ink.moveTo(point[0], point[1]);
+          pen = true;
+        }
+        ink.stroke();
+      }
+      if (markers) {
+        ink.fillStyle = colour;
+        for (const point of points) {
+          if (!point) continue;
+          ink.beginPath();
+          ink.arc(point[0], point[1], 3, 0, Math.PI * 2);
+          ink.fill();
+        }
+      }
+    });
+  }
+  ink.restore();
+}
+
 /** Every drawing whose anchor falls in this band. */
 function paintShapes(ink, sheet, band) {
   for (const drawn of sheet.drawings || []) {
@@ -1680,11 +2215,15 @@ function paintShapes(ink, sheet, band) {
     // Excel keeps it with the row it was put on.
     if (box.left < band.x0 || box.left >= band.x1) continue;
     if (box.top < band.y0 || box.top >= band.y1) continue;
+    const chart = drawn.kind && drawn.kind.Chart;
+    if (chart) {
+      paintChart(ink, chart, box);
+      continue;
+    }
     const shape = drawn.kind && drawn.kind.Shape;
-    // A picture's bytes are left out of the IR the page is handed, and a
-    // chart is drawn from a part of its own. Excel shows no frame or label
-    // for either, so nothing is drawn in their place: a dashed box marked
-    // "picture" over an estimate's header is not on the sheet.
+    // A picture's bytes are left out of the IR the page is handed, so nothing
+    // is drawn in its place: a dashed box marked "picture" over an estimate's
+    // header is not on the sheet.
     if (!shape) continue;
     const geometry = (shape.geometry || '').toLowerCase();
     const line = /^(line|straightconnector|bentconnector)/.test(geometry);
@@ -2324,6 +2863,7 @@ function draw() {
 }
 
 function describe() {
+  dataButtons();
   const sheet = book.sheets[shown];
   const style = book.default_style || {};
   const cells = sheet.rows.reduce((count, row) => count + row.cells.length, 0);
@@ -3310,7 +3850,15 @@ function restore(built, side) {
   // A whole-workbook swap comes first: the cell deltas of the same step, if it
   // somehow had any, are about the workbook this puts back.
   for (let i = (built.books || []).length - 1; i >= 0; i--) {
-    book = built.books[i][side];
+    const swap = built.books[i];
+    book = swap[side];
+    // A pivot table or Solver's answer came as a new file, so the file goes
+    // back with the workbook.
+    const file = swap[side === 'was' ? 'wasSource' : 'nowSource'];
+    if (file) {
+      source = file;
+      closeVbaProject();
+    }
     beyondValues = true;
   }
   for (let i = built.cells.length - 1; i >= 0; i--) {
@@ -3357,7 +3905,9 @@ function restore(built, side) {
   if ((built.books || []).length > 0) {
     // The sheet is a different shape now, so everything drawn from it has to
     // be worked out again rather than patched.
+    if (shown >= book.sheets.length) shown = book.sheets.length - 1;
     weighCalc();
+    markConditional();
     describe();
   }
   draw();
@@ -4359,6 +4909,7 @@ function remember(row, col, text, before) {
   if (pristine.get(key) === text) changes.delete(key);
   else changes.set(key, { sheet_index: shown, row, col, ...edited(text) });
   markSaved();
+  tellAddin('changed', { top: row, left: col, bottom: row, right: col });
 }
 
 function calculationPendingSave() {
@@ -4666,6 +5217,7 @@ function goTo(row, col, keepTabHome, extend) {
   formulaBox.value = contentOf(held);
   if (held) describeCell(columnName(at.col) + at.row, held);
   else cellBox.innerHTML = '<dd class="none">empty</dd>';
+  tellAddin('selectionChanged', region());
 }
 
 // Ctrl with an arrow runs to the edge of the block you are in: to the last
@@ -5591,6 +6143,457 @@ function applyMacroExecution(execution) {
   describe();
   sayFaces();
 }
+
+// ── Pivot tables, Solver, charts and add-ins ───────────────────────────────
+//
+// Each works on the file as it stands with every edit in it, and its answer
+// becomes the workbook from then on: the pivot table and Solver by the
+// engine's own writers, a chart and an add-in's formatting by the macro
+// engine, which already knows how Excel does each. Every one is a single step
+// that Undo takes back whole.
+
+const dataNote = document.getElementById('dataNote');
+let dataNoteTimer = 0;
+function sayData(text, bad) {
+  if (!dataNote) return;
+  clearTimeout(dataNoteTimer);
+  dataNote.textContent = text || '';
+  dataNote.className = bad ? 'bad' : '';
+  dataNote.style.display = text ? '' : 'none';
+  if (text && !bad) dataNoteTimer = setTimeout(() => sayData(''), 8000);
+}
+
+/** The file with every edit made since it was opened or saved. */
+function bytesNow() {
+  if (editor) commit();
+  if (changes.size === 0 && !beyondValues && macroEditRevision === macroSavedEditRevision) return source;
+  return edit_xlsx_from_workbook(source, book);
+}
+
+/** Make `bytes` the workbook, as one step Undo can take back. */
+function adoptBytes(bytes, message) {
+  const next = parse_spreadsheet(bytes);
+  const wasSource = source;
+  const sheetAt = shown;
+  change(() => {
+    step.books = [{ was: book, now: next, wasSource, nowSource: bytes }];
+    book = next;
+    source = bytes;
+  });
+  // The macro engine keeps the file it last ran against, and the objects it
+  // made there; on a different file they no longer line up, so it starts
+  // afresh, as it does when a file is opened.
+  closeVbaProject();
+  adoptedWorkbook(sheetAt);
+  if (message) sayData(message);
+}
+
+/** Make a macro run's workbook the workbook, as one step. */
+function adoptWorkbook(workbook, message) {
+  const sheetAt = shown;
+  change(() => {
+    step.books = [{ was: book, now: workbook }];
+    book = workbook;
+  });
+  adoptedWorkbook(sheetAt);
+  if (message) sayData(message);
+}
+
+function adoptedWorkbook(sheetAt) {
+  beyondValues = true;
+  changes.clear();
+  pristine.clear();
+  shown = Math.min(sheetAt, book.sheets.length - 1);
+  weighCalc();
+  markConditional();
+  markFrozen();
+  markSaved();
+  describe();
+  draw();
+  sayFaces();
+  paint();
+}
+
+function dataButtons() {
+  const ready = !!book && !!source;
+  document.getElementById('pivot').disabled = !ready;
+  document.getElementById('chart').disabled = !ready;
+  document.getElementById('addins').disabled = !ready;
+  let pivots = [];
+  try { pivots = ready ? list_xlsx_pivots(source) : []; } catch { pivots = []; }
+  document.getElementById('pivotRefresh').hidden = !pivots.length;
+  const here = ready ? (book.sheets[shown]?.name || '').toLowerCase() : '';
+  document.getElementById('solver').hidden = !ready || !(book.defined_names || []).some(([name]) => {
+    const [scope, leaf] = name.replace(/'/g, '').toLowerCase().split('!');
+    return leaf === 'solver_opt' && scope === here;
+  });
+}
+
+const pivotBox = document.getElementById('pivotBox');
+let pivotPlan = null;
+document.getElementById('pivot').onclick = () => {
+  if (!book) return;
+  if (editor) commit();
+  const box = region();
+  if (box.bottom <= box.top) { sayData(t('pivotSelect'), true); return; }
+  const fields = [];
+  for (let col = box.left; col <= box.right; col++) {
+    const held = heldAt(box.top, col);
+    fields.push((held && shownText(held)) || columnName(col));
+  }
+  pivotPlan = { fields, ...box, sheet: book.sheets[shown].name };
+  const fill = (id, withNone) => {
+    const list = document.getElementById(id);
+    list.replaceChildren();
+    if (withNone) list.add(new Option(t('none'), ''));
+    fields.forEach((field, i) => list.add(new Option(field, String(i))));
+  };
+  fill('pvRows', true); fill('pvRows2', true); fill('pvCols', true); fill('pvVal', false);
+  document.getElementById('pvRows').value = '0';
+  document.getElementById('pvVal').value = String(fields.length - 1);
+  document.getElementById('pvSource').textContent = t('pivotSource')(
+    `${columnName(box.left)}${box.top}:${columnName(box.right)}${box.bottom}`, box.bottom - box.top);
+  pivotBox.returnValue = '';
+  pivotBox.showModal();
+};
+pivotBox.addEventListener('close', () => {
+  const plan = pivotPlan;
+  pivotPlan = null;
+  if (pivotBox.returnValue !== 'ok' || !plan || !book) return;
+  const pick = (id) => {
+    const value = document.getElementById(id).value;
+    return value === '' ? [] : [Number(value)];
+  };
+  try {
+    const bytes = bytesNow();
+    const spec = {
+      name: 'PivotTable' + (1 + (list_xlsx_pivots(bytes)?.length || 0)),
+      source_sheet: plan.sheet, source: [plan.top - 1, plan.left, plan.bottom - 1, plan.right],
+      target_sheet: plan.sheet, at: [plan.top - 1, plan.right + 2],
+      rows: [...pick('pvRows'), ...pick('pvRows2')], cols: pick('pvCols'), pages: [],
+      data: [[Number(document.getElementById('pvVal').value), document.getElementById('pvFn').value]],
+    };
+    adoptBytes(add_xlsx_pivot(bytes, spec, lang), t('pivotDone'));
+  } catch (error) {
+    sayData(t('dataFailed') + (error?.message ?? error), true);
+  }
+  focusGrid();
+});
+document.getElementById('pivotRefresh').onclick = () => {
+  if (!book) return;
+  try { adoptBytes(refresh_xlsx_pivots(bytesNow(), lang), t('pivotRefreshed')); }
+  catch (error) { sayData(t('dataFailed') + (error?.message ?? error), true); }
+};
+document.getElementById('solver').onclick = () => {
+  if (!book) return;
+  try {
+    const result = solve_xlsx(bytesNow(), shown);
+    if (result.code === 13) { sayData(t('noModel'), true); return; }
+    adoptBytes(new Uint8Array(result.workbook), t('solverDone')(result.code));
+  } catch (error) {
+    sayData(t('dataFailed') + (error?.message ?? error), true);
+  }
+};
+
+/** Run `lines` as a macro on the workbook, and keep what it leaves. */
+async function runUiMacro(lines, message) {
+  if (!book || macroSaveBusy) return false;
+  if (editor) commit();
+  const src = ['Public Sub OxiUi()', '  Application.DisplayAlerts = False', ...lines.map((line) => '  ' + line), 'End Sub'].join('\n');
+  const before = book;
+  try {
+    const execution = await runVbaInWorker(book, src, 'OxiUi', [], shown, fileName, macroRuntimeOptions(), source);
+    if (execution.error) throw new Error(execution.error.message ?? String(execution.error));
+    if (book !== before) return false;   // something else changed the workbook meanwhile
+    adoptWorkbook(execution.workbook, message);
+    return true;
+  } catch (error) {
+    sayData(t('dataFailed') + (error?.message ?? error), true);
+    return false;
+  }
+}
+
+// AddChart2's style and type for each kind, as Excel's Insert Chart gallery
+// puts them in.
+const CHART_KINDS = { column: [201, 51], bar: [216, 57], line: [227, 4], pie: [251, 5], area: [276, 1], scatter: [240, -4169] };
+const chartPicker = document.getElementById('chart');
+chartPicker.onchange = async () => {
+  const kind = chartPicker.value;
+  chartPicker.value = '';
+  if (!kind || !book) return;
+  const [style, type] = CHART_KINDS[kind];
+  const box = region();
+  const sheet = `Worksheets(${shown + 1})`;
+  // One cell chosen charts the table it sits in, as Excel does.
+  const data = box.top === box.bottom && box.left === box.right
+    ? `${sheet}.Range("${columnName(box.left)}${box.top}").CurrentRegion`
+    : `${sheet}.Range("${columnName(box.left)}${box.top}:${columnName(box.right)}${box.bottom}")`;
+  await runUiMacro([
+    'Dim src As Object, at As Object, ch As Object',
+    `Set src = ${data}`,
+    `Set at = ${sheet}.Cells(src.Row, src.Column + src.Columns.Count + 1)`,
+    `Set ch = ${sheet}.Shapes.AddChart2(${style}, ${type}, at.Left, at.Top, 360, 216).Chart`,
+    'ch.SetSourceData Source:=src',
+  ], t('chartDone'));
+  focusGrid();
+};
+
+// ── Add-ins (office.js through oxi-office.js) ──
+// An add-in page runs in the pane, on its own origin; oxi-office.js inside it
+// posts each context.sync() here. Values go in as typed edits, one undoable
+// step; formats, sheets, names and tables go through the macro engine. The
+// reply is a mirror of the workbook for the add-in's loads to read.
+// `var`, not `const`: goTo and remember tell the pane what moved, and either
+// can run before this part of the module has.
+var addinPane = document.getElementById('addinPane');
+var addinFrame = document.getElementById('addinFrame');
+var addinListening = new Set();
+var addinWriting = false;
+
+function addinCell(cell) {
+  const v = cell?.value;
+  const value = v && typeof v === 'object'
+    ? ('Number' in v ? v.Number : 'String' in v ? v.String : 'Boolean' in v ? v.Boolean : 'Error' in v ? v.Error : '')
+    : '';
+  const style = cell?.style || {};
+  const out = { value, text: cell ? shownText(cell) : '' };
+  if (cell?.formula) out.formula = cell.formula.startsWith('=') ? cell.formula : '=' + cell.formula;
+  if (style.number_format) out.numberFormat = style.number_format;
+  if (style.bg_color) out.fill = '#' + style.bg_color;
+  if (style.font_color) out.fontColor = '#' + style.font_color;
+  if (style.bold) out.bold = true;
+  if (style.italic) out.italic = true;
+  if (style.font_name) out.fontName = style.font_name;
+  if (style.font_size) out.fontSize = style.font_size;
+  const across = { left: 'Left', center: 'Center', right: 'Right', fill: 'Fill', justify: 'Justify', centerContinuous: 'CenterAcrossSelection', distributed: 'Distributed' };
+  const down = { top: 'Top', center: 'Center', bottom: 'Bottom', justify: 'Justify', distributed: 'Distributed' };
+  if (across[style.horizontal_align]) out.hAlign = across[style.horizontal_align];
+  if (down[style.vertical_align]) out.vAlign = down[style.vertical_align];
+  if (style.wrap_text) out.wrap = true;
+  return out;
+}
+
+function addinSnapshot() {
+  const sheets = book.sheets.map((sheet) => {
+    const cells = [];
+    let r0 = Infinity, c0 = Infinity, r1 = -1, c1 = -1;
+    for (const row of sheet.rows || []) {
+      for (const cell of row.cells || []) {
+        cells.push([row.index - 1, cell.col, addinCell(cell)]);
+        r0 = Math.min(r0, row.index - 1); r1 = Math.max(r1, row.index - 1);
+        c0 = Math.min(c0, cell.col); c1 = Math.max(c1, cell.col);
+      }
+    }
+    const used = r1 < 0 ? { row: 0, col: 0, rows: 1, cols: 1 } : { row: r0, col: c0, rows: r1 - r0 + 1, cols: c1 - c0 + 1 };
+    return { cells, used };
+  });
+  const definedNames = (book.defined_names || [])
+    .filter(([name]) => !/^_xl|^solver_/i.test(name.split('!').pop()))
+    .map(([name, body]) => ({ name, formula: '=' + body }));
+  const tables = [];
+  book.sheets.forEach((sheet, i) => {
+    for (const table of sheet.tables || []) {
+      tables.push({
+        name: table.name, sheet: i, style: table.style ?? null,
+        area: { row: table.start_row - 1, col: table.start_col, rows: table.end_row - table.start_row + 1, cols: table.end_col - table.start_col + 1 },
+        headerRows: table.header_rows ?? 1, totalsRows: table.totals_rows ?? 0,
+      });
+    }
+  });
+  const box = region();
+  return {
+    names: book.sheets.map((sheet) => sheet.name), active: shown,
+    selection: { sheet: shown, row: box.top - 1, col: box.left, rows: box.bottom - box.top + 1, cols: box.right - box.left + 1 },
+    sheets, definedNames, tables,
+  };
+}
+
+function addinMacro(ops) {
+  const q = (text) => '"' + String(text).replace(/"/g, '""') + '"';
+  const rgb = (hex) => {
+    const v = String(hex).replace('#', '');
+    const n = parseInt(v.length === 3 ? v.split('').map((c) => c + c).join('') : v, 16);
+    return `RGB(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  };
+  const across = { General: 1, Left: -4131, Center: -4108, Right: -4152, Fill: 5, Justify: -4130, CenterAcrossSelection: 7, Distributed: -4117 };
+  const down = { Top: -4160, Center: -4108, Bottom: -4107, Justify: -4130, Distributed: -4117 };
+  const a1 = (area) => `$${columnName(area.col)}$${area.row + 1}:$${columnName(area.col + area.cols - 1)}$${area.row + area.rows}`;
+  const lines = [];
+  for (const op of ops) {
+    if (op.kind === 'addSheet') {
+      lines.push(`Worksheets.Add(After:=Worksheets(Worksheets.Count)).Name = ${q(op.name)}`);
+    } else if (op.kind === 'format') {
+      const e = op.edit;
+      const at = `Worksheets(${e.sheet + 1}).Cells(${e.row + 1}, ${e.col + 1})`;
+      if ('fill' in e) lines.push(e.fill == null ? `${at}.Interior.Pattern = -4142` : `${at}.Interior.Color = ${rgb(e.fill)}`);
+      if ('fontColor' in e) lines.push(`${at}.Font.Color = ${rgb(e.fontColor)}`);
+      if ('bold' in e) lines.push(`${at}.Font.Bold = ${e.bold ? 'True' : 'False'}`);
+      if ('italic' in e) lines.push(`${at}.Font.Italic = ${e.italic ? 'True' : 'False'}`);
+      if ('fontName' in e) lines.push(`${at}.Font.Name = ${q(e.fontName)}`);
+      if ('fontSize' in e) lines.push(`${at}.Font.Size = ${Number(e.fontSize)}`);
+      if ('numberFormat' in e) lines.push(`${at}.NumberFormat = ${q(e.numberFormat)}`);
+      if ('hAlign' in e && e.hAlign in across) lines.push(`${at}.HorizontalAlignment = ${across[e.hAlign]}`);
+      if ('vAlign' in e && e.vAlign in down) lines.push(`${at}.VerticalAlignment = ${down[e.vAlign]}`);
+      if ('wrap' in e) lines.push(`${at}.WrapText = ${e.wrap ? 'True' : 'False'}`);
+      if ('rowHeight' in e) lines.push(`${at}.RowHeight = ${Number(e.rowHeight)}`);
+      // The API's width is in points; a column's is in characters of the
+      // workbook's digit. Two widths read back give the characters for the
+      // points asked for, whatever the font.
+      if ('columnWidth' in e) {
+        const col = `Worksheets(${e.sheet + 1}).Columns(${e.col + 1})`;
+        lines.push(`${col}.ColumnWidth = 10`, `w10 = ${col}.Width`, `${col}.ColumnWidth = 20`, `w20 = ${col}.Width`,
+          `${col}.ColumnWidth = Application.Max(0, 10 + (${Number(e.columnWidth)} - w10) * 10 / (w20 - w10))`);
+      }
+    } else if (op.kind === 'name') {
+      lines.push(`ThisWorkbook.Names.Add Name:=${q(op.name)}, RefersTo:=${q(op.formula)}`);
+    } else if (op.kind === 'deleteName') {
+      lines.push(`ThisWorkbook.Names(${q(op.name)}).Delete`);
+    } else if (op.kind === 'table') {
+      const ws = `Worksheets(${op.sheet + 1})`;
+      lines.push(`${ws}.ListObjects.Add(1, ${ws}.Range(${q(a1(op.area))}), , ${op.hasHeaders ? 1 : 2}).Name = ${q(op.name)}`);
+    } else if (op.kind === 'tableRows') {
+      for (const row of op.values) {
+        const cells = row.map((v) => (typeof v === 'number' || typeof v === 'boolean' ? String(v) : q(v ?? '')));
+        lines.push(`OxiTable(${q(op.name)}).ListRows.Add.Range.Value = Array(${cells.join(', ')})`);
+      }
+    }
+  }
+  if (!lines.length) return null;
+  return [
+    'Private Function OxiTable(name As String) As Object',
+    '  Dim ws As Object, lo As Object',
+    '  For Each ws In Worksheets',
+    '    For Each lo In ws.ListObjects',
+    '      If LCase(lo.Name) = LCase(name) Then Set OxiTable = lo: Exit Function',
+    '    Next',
+    '  Next',
+    'End Function',
+    'Public Sub OxiAddin()',
+    '  Dim w10 As Double, w20 As Double',
+    ...lines.map((line) => '  ' + line),
+    'End Sub',
+  ].join('\n');
+}
+
+function addinText(edit) {
+  if (edit.clear) return '';
+  if ('formula' in edit) return String(edit.formula);
+  const v = edit.value;
+  if (v === '' || v == null) return '';
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  return String(v);
+}
+
+function showSheet(index) {
+  if (!book || index === shown || index < 0 || index >= book.sheets.length) return;
+  shown = index;
+  markConditional();
+  draw();
+  describe();
+  goTo(1, 0);
+  markFrozen();
+}
+
+window.addEventListener('message', async (event) => {
+  const data = event.data;
+  if (!data || data.oxiOffice !== 'request' || event.source !== addinFrame.contentWindow || !book) return;
+  const reply = (extra) => event.source.postMessage({ oxiOffice: 'reply', id: data.id, ...extra }, '*');
+  if (data.op === 'snapshot') { reply({ snapshot: addinSnapshot() }); return; }
+  if (data.op === 'listen') { addinListening.add(data.type); return; }
+  if (data.op !== 'sync') return;
+  const macroOps = [];
+  addinWriting = true;
+  try {
+    for (const item of data.batch || []) {
+      if (item.op === 'activate') showSheet(item.index);
+      else if (item.op === 'addSheet') macroOps.push({ kind: 'addSheet', name: item.name });
+      else if (item.op === 'op') macroOps.push(item.w);
+      else if (item.op === 'write') {
+        const bySheet = new Map();
+        for (const e of item.edits) {
+          const formatOnly = !('value' in e) && !('formula' in e) && !e.clear;
+          if (formatOnly) { macroOps.push({ kind: 'format', edit: e }); continue; }
+          if (!bySheet.has(e.sheet)) bySheet.set(e.sheet, []);
+          bySheet.get(e.sheet).push(e);
+        }
+        for (const [sheet, edits] of bySheet) {
+          showSheet(sheet);
+          change(() => {
+            for (const e of edits) put(e.row + 1, e.col, addinText(e));
+          });
+        }
+        draw();
+      }
+    }
+    const macro = addinMacro(macroOps);
+    if (macro) {
+      const execution = await runVbaInWorker(book, macro, 'OxiAddin', [], shown, fileName, macroRuntimeOptions(), source);
+      if (execution.error) throw new Error(execution.error.message ?? String(execution.error));
+      adoptWorkbook(execution.workbook);
+    }
+    reply({ snapshot: addinSnapshot() });
+  } catch (error) {
+    reply({ snapshot: addinSnapshot(), error: { code: 'GeneralException', message: String(error?.message ?? error) } });
+  } finally {
+    addinWriting = false;
+  }
+});
+
+// The add-in's onChanged / onSelectionChanged: told of the person's own edits
+// and moves, not of the add-in's writes.
+function tellAddin(type, area) {
+  if (!addinListening || !addinListening.has(type) || addinWriting || addinPane.hidden) return;
+  const address = area.top === area.bottom && area.left === area.right
+    ? `${columnName(area.left)}${area.top}` : `${columnName(area.left)}${area.top}:${columnName(area.right)}${area.bottom}`;
+  addinFrame.contentWindow?.postMessage({ oxiOffice: 'event', type, sheet: shown, address }, '*');
+}
+
+// XLL and COM add-ins, through the Oxi Office Add-ins extension and its local
+// host (integrations/office-js-extension/native-host):
+// OxiXll.call('C:/addins/my.xll', 'MyFn', [1, [[2, 3]]]).
+window.OxiXll = (() => {
+  let seq = 0;
+  const waiting = new Map();
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (event.source !== window || !data || data.oxiXll !== 'reply' || !waiting.has(data.id)) return;
+    const done = waiting.get(data.id);
+    waiting.delete(data.id);
+    done(data);
+  });
+  const ask = (request) => new Promise((resolve, reject) => {
+    if (document.documentElement.dataset.oxiOfficeExtension !== 'on') {
+      reject(new Error('The Oxi Office Add-ins extension is not installed.'));
+      return;
+    }
+    const id = ++seq;
+    waiting.set(id, (answer) => (answer.error ? reject(new Error(answer.error)) : resolve(answer)));
+    window.postMessage({ oxiXll: 'request', id, ...request }, '*');
+  });
+  window.OxiCom = {
+    call: async (progId, fn, args = []) => (await ask({ kind: 'com', progId, function: fn, args })).value,
+  };
+  return {
+    get available() { return document.documentElement.dataset.oxiOfficeExtension === 'on'; },
+    list: async (xll) => (await ask({ xll, op: 'list' })).functions,
+    call: async (xll, fn, args = []) => (await ask({ xll, op: 'call', function: fn, args })).value,
+  };
+})();
+
+document.getElementById('addins').onclick = () => {
+  const extension = document.documentElement.dataset.oxiOfficeExtension === 'on';
+  const url = prompt(t('addinPrompt') + (extension ? '' : t('addinNoExtension')), addinFrame.src && addinFrame.src !== 'about:blank' ? addinFrame.src : '');
+  if (!url) return;
+  document.getElementById('addinTitle').textContent = url.replace(/^https?:\/\//, '').slice(0, 48);
+  addinFrame.src = url;
+  addinPane.hidden = false;
+  draw();   // the grid is narrower now
+};
+document.getElementById('addinClose').onclick = () => {
+  addinPane.hidden = true;
+  addinFrame.src = 'about:blank';
+  draw();
+};
 
 document.getElementById('macros').onclick = () => {
   if (!book) return;
