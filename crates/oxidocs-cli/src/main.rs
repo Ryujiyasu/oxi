@@ -3140,6 +3140,16 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                 }
 
                 oxidocs_core::layout::LayoutContent::Image { ref data, ref content_type, crop, rotation, soft_edge, ellipse_clip, .. } => {
+                    // OXI_PDF_PICTURE_TURN_ANY (2026-12-01, default ON, opt-out _DISABLE): a picture
+                    // turned by other than a quarter / half turn is drawn into its (unturned) box and
+                    // the whole drawing turned about the box centre. devR ja/creative__0257b1a2's
+                    // float (rot 4519751 = 75.3 deg) and beach ball (19245082) lay unturned.
+                    let any_turn = {
+                        let r = rotation.rem_euclid(360.0) as f64;
+                        let q = (r / 90.0).round() * 90.0;
+                        ((r - q).abs() > 0.05 && std::env::var_os("OXI_PDF_PICTURE_TURN_ANY_DISABLE").is_none()).then_some(r)
+                    };
+                    let turn_at = contents.len();
                     // Decode image (PNG/JPEG/etc.) to raw RGB pixels
                     if !data.is_empty() {
                         // OXI_PDF_EMF: a metafile is played as vectors (emf.rs).
@@ -3152,14 +3162,42 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                                 (m.win_ascent as f64, m.win_descent as f64)
                             };
                             let faces = emf::TextFaces { key: &key, metrics: &metrics };
-                            let (ex, ey, ew2, eh2) = (elem.x as f64, elem.y as f64, elem.width as f64, elem.height as f64);
+                            let (mut ex, mut ey, mut ew2, mut eh2) = (elem.x as f64, elem.y as f64, elem.width as f64, elem.height as f64);
+                            // OXI_PDF_EMF_TURN (2026-12-01, default ON, opt-out _DISABLE): a quarter /
+                            // half turned metafile is played into its UNTURNED box and the drawing
+                            // turned about the box centre (RotateCw per quarter). The box is the
+                            // unturned one when the metafile frame's aspect is nearer it than its
+                            // swap (anchored pictures; an inline quarter turn already swapped it).
+                            // devR ja/creative__0257b1a2: the pool (WMF 774x992, box 400x611, rot
+                            // 16200000) stood upright across the page Word lays it along.
+                            let turn_deg = rotation.rem_euclid(360.0).round() as i32;
+                            let quarters = if std::env::var_os("OXI_PDF_EMF_TURN_DISABLE").is_none() {
+                                match turn_deg { 90 => 1, 180 => 2, 270 => 3, _ => 0 }
+                            } else { 0 };
+                            if quarters % 2 == 1 {
+                                let ba = ew2 / eh2.max(1e-3);
+                                let unturned = emf::frame_aspect(data).map_or(true, |fa| (ba - fa).abs() <= (1.0 / ba.max(1e-3) - fa).abs());
+                                if !unturned {
+                                    let (cx, cy) = (ex + ew2 / 2.0, ey + eh2 / 2.0);
+                                    std::mem::swap(&mut ew2, &mut eh2);
+                                    ex = cx - ew2 / 2.0; ey = cy - eh2 / 2.0;
+                                }
+                            }
                             let played = if emf::is_emf(data) {
                                 emf::render(data, ex, ey, ew2, eh2, Some(&faces), *crop)
                             } else {
                                 emf::render_wmf(data, ex, ey, ew2, eh2, Some(&faces), *crop)
                             };
                             if let Some(els) = played {
-                                contents.extend(els);
+                                if quarters > 0 {
+                                    let (cx, cy) = (ex + ew2 / 2.0, ey + eh2 / 2.0);
+                                    contents.push(ContentElement::SaveState);
+                                    for _ in 0..quarters { contents.push(ContentElement::RotateCw { x: cx, y: cy }); }
+                                    contents.extend(els);
+                                    contents.push(ContentElement::RestoreState);
+                                } else {
+                                    contents.extend(els);
+                                }
                             }
                         } else if let Some(img) = pdf_cmyk_jpeg(data).or_else(|| image::load_from_memory(data).ok()) {
                             let turned_box = if std::env::var_os("OXI_PDF_IMAGE_CROP_DISABLE").is_none() {
@@ -3224,6 +3262,14 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                                 pixel_height: ph,
                                 alpha,
                             }));
+                        }
+                    }
+                    if let Some(deg) = any_turn {
+                        if contents.len() > turn_at {
+                            let (cx, cy) = ((elem.x + elem.width / 2.0) as f64, (elem.y + elem.height / 2.0) as f64);
+                            contents.insert(turn_at, ContentElement::RotateDeg { x: cx, y: cy, deg });
+                            contents.insert(turn_at, ContentElement::SaveState);
+                            contents.push(ContentElement::RestoreState);
                         }
                     }
                 }

@@ -181,6 +181,20 @@ fn colorref(v: u32) -> Color {
     )
 }
 
+/// Width / height of a metafile's own frame (EMF rclFrame, placeable WMF bbox).
+pub fn frame_aspect(data: &[u8]) -> Option<f64> {
+    let (w, h) = if is_emf(data) {
+        let (l, t, r, b) = (rd_u32(data, 24)? as i32, rd_u32(data, 28)? as i32, rd_u32(data, 32)? as i32, rd_u32(data, 36)? as i32);
+        ((r - l) as f64, (b - t) as f64)
+    } else if rd_u32(data, 0) == Some(WMF_PLACEABLE) {
+        let (l, t, r, b) = (rd_u16(data, 6)? as i16, rd_u16(data, 8)? as i16, rd_u16(data, 10)? as i16, rd_u16(data, 12)? as i16);
+        ((r as i32 - l as i32) as f64, (b as i32 - t as i32) as f64)
+    } else {
+        return None;
+    };
+    (w.abs() > 0.0 && h.abs() > 0.0).then(|| (w / h).abs())
+}
+
 /// Is `data` an EMF (header record with the « EMF» signature)?
 pub fn is_emf(data: &[u8]) -> bool {
     rd_u32(data, 0) == Some(1) && rd_u32(data, 40) == Some(0x464D_4520)

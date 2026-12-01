@@ -135,6 +135,10 @@ pub enum ContentElement {
     /// (x, y) (top-down coordinates). A PDF `cm`. Used for the sideways Latin
     /// of vertical text.
     RotateCw { x: f64, y: f64 },
+    /// Turn everything drawn after it (until the enclosing `RestoreState`) `deg`
+    /// degrees clockwise, as seen on the page, about the page point (x, y)
+    /// (top-down coordinates). A PDF `cm`. Used for turned pictures.
+    RotateDeg { x: f64, y: f64, deg: f64 },
 }
 
 impl ContentElement {

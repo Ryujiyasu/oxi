@@ -276,7 +276,7 @@ pub fn render_region(
             ContentElement::SaveState => saved.push(clip.clone()),
             ContentElement::RestoreState => clip = saved.pop().unwrap_or(None),
             // The raster preview draws sideways glyphs upright.
-            ContentElement::RotateCw { .. } => {}
+            ContentElement::RotateCw { .. } | ContentElement::RotateDeg { .. } => {}
             ContentElement::ClipPath(c) => {
                 let Some(path) = build_path(&c.operations) else {
                     // An empty clip shows nothing.

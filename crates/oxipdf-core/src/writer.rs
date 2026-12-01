@@ -667,6 +667,14 @@ fn build_content_stream_with_images(
                 let (px, py) = (*x, page.height - *y);
                 write!(buf, "0 -1 1 0 {} {} cm\n", px - py, px + py).unwrap();
             }
+            ContentElement::RotateDeg { x, y, deg } => {
+                // Clockwise on the page = negative in PDF's y-up space, (px, py) fixed.
+                let (px, py) = (*x, page.height - *y);
+                let (s, c) = deg.to_radians().sin_cos();
+                let (a, b, cc, d) = (c, -s, s, c);
+                let (e, f) = (px - (a * px + cc * py), py - (b * px + d * py));
+                write!(buf, "{a} {b} {cc} {d} {e} {f} cm\n").unwrap();
+            }
             ContentElement::ClipPath(clip) => {
                 for op in &clip.operations {
                     match op {
