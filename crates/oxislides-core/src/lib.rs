@@ -12,6 +12,7 @@ pub mod notes;
 pub mod parser;
 pub mod structure;
 pub mod theme;
+pub mod transition;
 
 pub use editor::PptxEditor;
 pub use parser::parse_pptx;

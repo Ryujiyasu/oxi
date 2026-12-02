@@ -260,6 +260,10 @@ pub struct Slide {
     /// the presenter view. None when the slide has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    /// How the slide comes onto the screen in a slide show. None when the
+    /// slide has no transition: it simply replaces the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<crate::transition::SlideTransition>,
 }
 
 /// A slide background picture fill.

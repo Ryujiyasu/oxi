@@ -906,6 +906,29 @@ input[type="file"] { display: none; }
 .pv-nav { display: flex; justify-content: center; gap: 12px; padding: 0 0 12px; }
 .pv-nav button { font-size: 18px; padding: 6px 24px; }
 
+/* Slide show transitions: the outgoing and incoming slides stacked in a
+   viewport the size of the slide, which clips the effect as PowerPoint does */
+.show-viewport { position: relative; overflow: hidden; background: #000; flex: none; }
+.show-viewport > .show-layer { position: absolute; left: 0; top: 0; }
+.transition-preview { position: fixed; z-index: 900; display: flex; align-items: center; justify-content: center; background: #000; pointer-events: none; }
+/* Transitions tab */
+.tr-gallery { display: flex; gap: 2px; }
+/* Twelve effects, the options and the timing fit one ribbon row at 1280 px
+   wide, as PowerPoint's own tab does; narrower, the ribbon scrolls. */
+.tr-tile { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 50px; padding: 3px 1px;
+    border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 10px;
+    line-height: 1.15; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.tr-tile:hover { background: rgba(127,127,127,.12); }
+.tr-tile.current { border-color: var(--oxi-primary, #C43E1C); background: rgba(196,62,28,.08); }
+.tr-tile .tr-icon { font-size: 16px; line-height: 20px; }
+.tr-controls { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; padding: 2px 0; }
+.tr-controls label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tr-controls select, .tr-controls input[type=number] { font: inherit; font-size: 11.5px; padding: 1px 3px; }
+.tr-controls input[type=number] { width: 52px; }
+.tr-controls .tr-after-row { padding-left: 20px; }
+.tr-controls button { font: inherit; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
+.tr-note { font-size: 10.5px; opacity: .7; max-width: 160px; white-space: normal; }
+
 /* The audience's window: the slide alone on black, no cursor once it rests */
 html.oxi-audience body > *:not(.slideshow) { display: none !important; }
 html.oxi-audience, html.oxi-audience body { background: #000; overflow: hidden; }
@@ -1351,6 +1374,15 @@ const I18N = {
         unsupported: 'Supported formats: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: 'No changes to save',
         themeColors: 'Colors', themeFonts: 'Fonts', themeAll: 'Themes',
+        trKinds: { none: 'None', cut: 'Cut', fade: 'Fade', push: 'Push', wipe: 'Wipe', split: 'Split', cover: 'Cover',
+            pull: 'Uncover', randomBar: 'Random Bars', zoom: 'Zoom', dissolve: 'Dissolve', other: 'Other' },
+        trDirs: { l: 'From Right', r: 'From Left', u: 'From Bottom', d: 'From Top', lu: 'From Bottom-Right',
+            ru: 'From Bottom-Left', ld: 'From Top-Right', rd: 'From Top-Left', in: 'In', out: 'Out',
+            horz: 'Horizontal', vert: 'Vertical', 'horz-out': 'Horizontal Out', 'horz-in': 'Horizontal In',
+            'vert-out': 'Vertical Out', 'vert-in': 'Vertical In', smooth: 'Smoothly', black: 'Through Black' },
+        trEffect: 'Effect Options', trDuration: 'Duration (s)', trApplyAll: 'Apply to All', trPreview: 'Preview',
+        trOnClick: 'On Mouse Click', trAfter: 'After (s)', trSet: (name) => `Transition: ${name}`,
+        trAppliedAll: 'Applied to all slides', trDrawnAs: (name) => `“${name}” in the file; played as the nearest effect`,
         slideEditError: 'Could not change the slides: ', slideAdded: 'Slide added', slideDuplicated: 'Slide duplicated',
         slideDeleted: 'Slide deleted', lastSlide: 'A presentation keeps at least one slide', slideCopied: 'Slide copied',
         slideCut: 'Slide cut', slidePasted: 'Slide pasted', cutSlide: 'Cut', copySlide: 'Copy', pasteSlide: 'Paste',
@@ -1421,6 +1453,14 @@ const I18N = {
         unsupported: '対応形式: .docx, .xlsx, .xlsm, .pptx, .pdf',
         noChanges: '変更がありません',
         themeColors: '配色', themeFonts: 'フォント', themeAll: 'テーマ',
+        trKinds: { none: 'なし', cut: 'カット', fade: 'フェード', push: 'プッシュ', wipe: 'ワイプ', split: 'スプリット', cover: 'カバー',
+            pull: 'アンカバー', randomBar: 'ランダム ストライプ', zoom: 'ズーム', dissolve: 'ディゾルブ', other: 'その他' },
+        trDirs: { l: '右から', r: '左から', u: '下から', d: '上から', lu: '右下から', ru: '左下から', ld: '右上から', rd: '左上から',
+            in: 'イン', out: 'アウト', horz: '横', vert: '縦', 'horz-out': '中央から上下へ', 'horz-in': '上下から中央へ',
+            'vert-out': '中央から左右へ', 'vert-in': '左右から中央へ', smooth: 'スムーズ', black: '黒いスクリーンから' },
+        trEffect: '効果のオプション', trDuration: '期間 (秒)', trApplyAll: 'すべてに適用', trPreview: 'プレビュー',
+        trOnClick: 'クリック時', trAfter: '自動的に切り替え (秒)', trSet: (name) => `画面切り替え: ${name}`,
+        trAppliedAll: 'すべてのスライドに適用しました', trDrawnAs: (name) => `ファイルの効果は「${name}」。近い効果で再生します`,
         slideEditError: 'スライドを変更できませんでした: ', slideAdded: 'スライドを追加しました', slideDuplicated: 'スライドを複製しました',
         slideDeleted: 'スライドを削除しました', lastSlide: 'スライドは 1 枚以上必要です', slideCopied: 'スライドをコピーしました',
         slideCut: 'スライドを切り取りました', slidePasted: 'スライドを貼り付けました', cutSlide: '切り取り', copySlide: 'コピー', pasteSlide: '貼り付け',
@@ -1483,6 +1523,7 @@ const RIBBON_JA = {
     'Macros': 'マクロ', 'Show': '表示', 'Signatures': '署名', 'Slides': 'スライド',
     'Sort & Filter': '並べ替えとフィルター', 'Stamp': '印鑑', 'Start': 'スライド ショーの開始', 'Text': 'テキスト',
     'Themes': 'テーマ', 'Transition': '画面切り替え', 'Zoom': 'ズーム',
+    'Transition to This Slide': 'このスライドへの切り替え', 'Timing': 'タイミング', 'Preview': 'プレビュー',
     // button tips
     'Align Left': '左揃え', 'Align Right': '右揃え', 'AutoSum': 'オート SUM', 'Bold': '太字', 'Center': '中央揃え',
     'Chart': 'グラフ', 'Comma Style': '桁区切りスタイル', 'Copy': 'コピー', 'Cut': '切り取り',
@@ -2345,11 +2386,7 @@ function buildRibbon(format) {
                     { text: '🖌', title: 'Variants', action: (e) => openThemeGallery(e.currentTarget, 'variants') },
                 ]},
             ]},
-            { name: 'Transitions', groups: [
-                { label: 'Transition', items: [
-                    { text: '▶', title: 'None' }, { text: '↝', title: 'Fade' }, { text: '→', title: 'Slide' },
-                ]},
-            ]},
+            { name: 'Transitions', groups: transitionRibbonGroups() },
             { name: 'Slide Show', groups: [
                 { label: 'Start', items: [
                     { text: '▶', title: 'From Beginning', action: () => startSlideShow(0) },
@@ -3373,6 +3410,7 @@ function redrawPptxFrom(bytes, showSlide = currentSlideIndex) {
     // Hosts (the VS Code extension) count an edit from an input event in the
     // document: this change is one too.
     document.getElementById('pages-container').dispatchEvent(new Event('input', { bubbles: true }));
+    refreshTransitionUi();
 }
 
 function applyPptxTheme(choice, label) {
@@ -5471,6 +5509,7 @@ function renderEditablePptx(presentation) {
     const container = document.getElementById('pages-container');
     container.innerHTML = '';
     currentSlideIndex = 0;
+    refreshTransitionUi();
 
     const layout = document.createElement('div');
     layout.className = 'pptx-layout';
@@ -5529,6 +5568,7 @@ function renderEditablePptx(presentation) {
             currentSlideIndex = slideIdx;
             counter.textContent = `Slide ${slideIdx + 1} / ${presentation.slides.length}`;
             cancelTextBoxPlacement();
+            refreshTransitionUi();
         });
         thumb.tabIndex = 0;
         thumb.addEventListener('contextmenu', (e) => {
@@ -5578,6 +5618,401 @@ let currentSlideIndex = 0;
  * for full screen and does without where that is refused (a VS Code webview
  * does not allow it), covering the window instead.
  */
+// === SLIDE TRANSITIONS ===
+//
+// A slide's transition (the IR's `slide.transition`, from p:transition) is
+// played when the show moves forward onto it, as PowerPoint plays it: the
+// outgoing and incoming slides are stacked in a viewport the size of the
+// slide, which clips the effect, and animated with the Web Animations API.
+// Going back shows the slide at once, as PowerPoint does. Effects the page
+// has no drawing for were already mapped to the nearest one by the engine;
+// what is left (`other`) is drawn as a fade.
+
+const TRANSITION_KINDS = ['none', 'cut', 'fade', 'push', 'wipe', 'split', 'cover', 'pull', 'randomBar', 'zoom', 'dissolve'];
+const TRANSITION_ICONS = { none: '⬚', cut: '▮', fade: '◐', push: '⇦', wipe: '▤', split: '⇕', cover: '⧉', pull: '⧈', randomBar: '☰', zoom: '⊕', dissolve: '░' };
+/** The effect options each kind offers, its default first. `smooth`/`black` stand for through_black. */
+const TRANSITION_OPTIONS = {
+    cut: ['smooth', 'black'], fade: ['smooth', 'black'],
+    push: ['u', 'l', 'd', 'r'], wipe: ['l', 'u', 'r', 'd'],
+    cover: ['l', 'u', 'r', 'd', 'lu', 'ru', 'ld', 'rd'], pull: ['l', 'u', 'r', 'd', 'lu', 'ru', 'ld', 'rd'],
+    split: ['vert-out', 'vert-in', 'horz-out', 'horz-in'], zoom: ['in', 'out'], randomBar: ['vert', 'horz'],
+};
+/** PowerPoint's own duration for a newly chosen effect, in ms. */
+const TRANSITION_DURATIONS = { cut: 500, fade: 700, push: 1000, wipe: 1000, split: 1500, cover: 1000, pull: 1000, randomBar: 1000, zoom: 500, dissolve: 1200 };
+
+function prefersReducedMotion() {
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Slide `index` built as a box fitted into width × height. */
+function fittedSlideBox(pres, index, width, height) {
+    const slide = pres.slides[index];
+    const scale = Math.min(width / pres.slide_width, height / pres.slide_height);
+    const w = pres.slide_width * scale, h = pres.slide_height * scale;
+    const box = document.createElement('div');
+    box.className = 'slideshow-slide show-layer';
+    box.style.width = w + 'px';
+    box.style.height = h + 'px';
+    applyStyles(box, slideBackgroundCss(slide));
+    buildSlideContent(box, slide, index, scale, false);
+    return { box, w, h };
+}
+
+/** Bring an effect still running in `stage` to its end at once. */
+function finishStageTransition(stage) {
+    const running = stage.__oxiTransition;
+    if (running) running.finish();
+}
+
+/**
+ * Show slide `index` in `stage`, fitted into width × height. With `animate`
+ * it comes in with its own transition from what the stage shows now (black
+ * when nothing). Resolves once the slide is fully shown.
+ */
+function showSlideInStage(stage, pres, index, width, height, animate) {
+    finishStageTransition(stage);
+    if (!pres.slides[index] || width <= 0 || height <= 0) { stage.replaceChildren(); return Promise.resolve(); }
+    const { box, w, h } = fittedSlideBox(pres, index, width, height);
+    const viewport = document.createElement('div');
+    viewport.className = 'show-viewport';
+    viewport.style.width = w + 'px';
+    viewport.style.height = h + 'px';
+    const transition = animate ? pres.slides[index].transition : null;
+    const outgoing = stage.querySelector(':scope > .show-viewport > .slideshow-slide');
+    const still = !transition || transition.kind === 'none' || prefersReducedMotion()
+        || (transition.kind === 'cut' && !transition.through_black);
+    if (still) {
+        viewport.append(box);
+        stage.replaceChildren(viewport);
+        return Promise.resolve();
+    }
+    stage.replaceChildren(viewport);
+    return playTransition(stage, viewport, outgoing, box, transition);
+}
+
+/** Motion of each direction, as a unit vector. */
+const TRANSITION_VECTORS = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1], lu: [-1, -1], ru: [1, -1], ld: [-1, 1], rd: [1, 1] };
+
+function playTransition(stage, viewport, outgoing, incoming, transition) {
+    const duration = Math.max(50, transition.duration_ms || 500);
+    const kind = TRANSITION_KINDS.includes(transition.kind) ? transition.kind : 'fade';
+    const dir = transition.direction || (TRANSITION_OPTIONS[kind] || [])[0];
+    const animations = [];
+    const frames = [];
+    const animate = (el, keyframes, options = {}) => {
+        animations.push(el.animate(keyframes, { duration, easing: 'ease-in-out', fill: 'both', ...options }));
+    };
+    const shift = ([x, y], k) => `translate(${x * k * 100}%, ${y * k * 100}%)`;
+    // Stacking: the incoming slide on top unless the outgoing one leaves over it.
+    const stack = (top) => {
+        const layers = top === 'outgoing' ? [incoming, outgoing] : [outgoing, incoming];
+        viewport.append(...layers.filter(Boolean));
+    };
+    // Cells revealed in a random order over the duration: Random Bars and Dissolve.
+    const reveal = (cells) => {
+        const order = cells.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+        const start = performance.now();
+        let done = false;
+        const draw = (count) => {
+            if (count >= order.length) { incoming.style.clipPath = ''; return; }
+            if (!count) { incoming.style.clipPath = 'inset(100%)'; return; }
+            // One polygon tracing every revealed cell, joined along zero-width seams.
+            const pts = ['0% 0%'];
+            for (const [x1, y1, x2, y2] of order.slice(0, count)) {
+                pts.push(`${x1}% ${y1}%`, `${x1}% ${y2}%`, `${x2}% ${y2}%`, `${x2}% ${y1}%`, `${x1}% ${y1}%`, '0% 0%');
+            }
+            incoming.style.clipPath = `polygon(${pts.join(',')})`;
+        };
+        draw(0);
+        let finishReveal;
+        const finished = new Promise((resolve) => { finishReveal = resolve; });
+        const frame = () => {
+            if (done) return;
+            const p = Math.min(1, (performance.now() - start) / duration);
+            draw(Math.floor(p * order.length));
+            if (p >= 1) { done = true; finishReveal(); } else frames.push(requestAnimationFrame(frame));
+        };
+        frames.push(requestAnimationFrame(frame));
+        animations.push({
+            finish() { if (!done) { done = true; draw(order.length); finishReveal(); } },
+            cancel() {},
+            finished,
+        });
+    };
+
+    switch (kind) {
+        case 'cut':
+            // Through black: black for the length of the cut, then the slide.
+            stack('incoming');
+            animate(incoming, [{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], { easing: 'linear', duration: Math.min(duration, 500) });
+            break;
+        case 'push': {
+            const v = TRANSITION_VECTORS[dir] || TRANSITION_VECTORS.u;
+            stack('incoming');
+            if (outgoing) animate(outgoing, [{ transform: 'translate(0, 0)' }, { transform: shift(v, 1) }]);
+            animate(incoming, [{ transform: shift(v, -1) }, { transform: 'translate(0, 0)' }]);
+            break;
+        }
+        case 'cover': {
+            const v = TRANSITION_VECTORS[dir] || TRANSITION_VECTORS.l;
+            stack('incoming');
+            animate(incoming, [{ transform: shift(v, -1) }, { transform: 'translate(0, 0)' }]);
+            break;
+        }
+        case 'pull': {
+            const v = TRANSITION_VECTORS[dir] || TRANSITION_VECTORS.l;
+            stack('outgoing');
+            if (outgoing) animate(outgoing, [{ transform: 'translate(0, 0)' }, { transform: shift(v, 1) }]);
+            else animate(incoming, [{ opacity: 0 }, { opacity: 1 }]);
+            break;
+        }
+        case 'wipe': {
+            const from = { l: 'inset(0 0 0 100%)', r: 'inset(0 100% 0 0)', u: 'inset(100% 0 0 0)', d: 'inset(0 0 100% 0)' }[dir] || 'inset(0 0 0 100%)';
+            stack('incoming');
+            animate(incoming, [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)' }], { easing: 'linear' });
+            break;
+        }
+        case 'split': {
+            const [orient, way] = (dir || 'vert-out').split('-');
+            const shut = orient === 'horz' ? 'inset(50% 0 50% 0)' : 'inset(0 50% 0 50%)';
+            if (way === 'in' && outgoing) {
+                // The old slide closes towards the middle over the new one.
+                stack('outgoing');
+                animate(outgoing, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: shut }]);
+            } else {
+                stack('incoming');
+                animate(incoming, [{ clipPath: shut }, { clipPath: 'inset(0 0 0 0)' }]);
+            }
+            break;
+        }
+        case 'zoom':
+            stack('incoming');
+            animate(incoming, dir === 'out'
+                ? [{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }]
+                : [{ transform: 'scale(0.15)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }]);
+            break;
+        case 'randomBar': {
+            stack('incoming');
+            const bars = 48, cells = [];
+            for (let i = 0; i < bars; i++) {
+                const a = (i / bars) * 100, b = ((i + 1) / bars) * 100;
+                cells.push(dir === 'horz' ? [0, a, 100, b] : [a, 0, b, 100]);
+            }
+            reveal(cells);
+            break;
+        }
+        case 'dissolve': {
+            stack('incoming');
+            const cols = 32, rows = 18, cells = [];
+            for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+                cells.push([x / cols * 100, y / rows * 100, (x + 1) / cols * 100, (y + 1) / rows * 100]);
+            }
+            reveal(cells);
+            break;
+        }
+        default: // fade, and whatever the page has no drawing of
+            stack('incoming');
+            if (transition.through_black) {
+                if (outgoing) animate(outgoing, [{ opacity: 1 }, { opacity: 0 }], { easing: 'linear', duration: duration / 2 });
+                animate(incoming, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { easing: 'linear' });
+            } else {
+                animate(incoming, [{ opacity: 0 }, { opacity: 1 }], { easing: 'linear' });
+            }
+    }
+
+    let cleaned = false;
+    let running = null;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        for (const id of frames) cancelAnimationFrame(id);
+        for (const a of animations) a.cancel();
+        incoming.style.clipPath = '';
+        outgoing?.remove();
+        if (stage.__oxiTransition === running) stage.__oxiTransition = null;
+    };
+    const done = Promise.all(animations.map((a) => a.finished.catch(() => {}))).then(cleanup);
+    running = {
+        finish() {
+            for (const a of animations) { try { a.finish(); } catch { /* cancelled */ } }
+            cleanup();
+        },
+        done,
+    };
+    stage.__oxiTransition = running;
+    return done;
+}
+
+/**
+ * Plays the current slide's transition over the slide being edited, from the
+ * slide before it (from black for the first): Transitions › Preview.
+ */
+function previewTransition() {
+    const pres = currentDocIR;
+    if (currentFileType !== 'pptx' || !pres?.slides?.length) return;
+    const wrapper = [...document.querySelectorAll('.slide-wrapper')].find((w) => w.style.display !== 'none');
+    if (!wrapper) return;
+    document.querySelector('.transition-preview')?.remove();
+    const rect = (wrapper.querySelector('.slide') || wrapper).getBoundingClientRect();
+    const overlay = document.createElement('div');
+    overlay.className = 'transition-preview';
+    Object.assign(overlay.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+    document.body.appendChild(overlay);
+    const index = currentSlideIndex;
+    if (index > 0) showSlideInStage(overlay, pres, index - 1, rect.width, rect.height, false);
+    showSlideInStage(overlay, pres, index, rect.width, rect.height, true)
+        .then(() => setTimeout(() => overlay.remove(), 250));
+}
+
+// --- Transitions tab ---
+
+let transitionUi = null;
+
+function currentSlideTransition() {
+    return currentDocIR?.slides?.[currentSlideIndex]?.transition || null;
+}
+
+/** Give `slides` the transition `transition` (null: none), through the page's edit model. */
+function setSlideTransitions(slides, transition, label) {
+    pptxChange(label, (bytes) => ({
+        bytes: edit_pptx_structure(bytes, slides.map((slide) => ({ op: 'set_transition', slide, transition }))),
+    }));
+    refreshTransitionUi();
+}
+
+/** The current slide's transition with `change` applied: what the controls write. */
+function changedTransition(change) {
+    const was = currentSlideTransition();
+    const next = Object.assign({
+        kind: 'none', direction: null, through_black: false, duration_ms: 500,
+        advance_on_click: true, advance_after_ms: null,
+    }, was || {}, change);
+    delete next.source;
+    // 'None' with PowerPoint's default timing is no transition element at all.
+    if (next.kind === 'none' && next.advance_on_click && next.advance_after_ms == null) return null;
+    return next;
+}
+
+function chooseTransitionKind(kind) {
+    const was = currentSlideTransition();
+    const options = TRANSITION_OPTIONS[kind] || [];
+    const keep = !!was && was.kind === kind;
+    let direction = keep ? was.direction : null;
+    let throughBlack = keep ? !!was.through_black : false;
+    if (!keep && options.length && !['smooth', 'black'].includes(options[0])) direction = options[0];
+    if (!['cut', 'fade'].includes(kind)) throughBlack = false;
+    if (['none', 'cut', 'fade', 'dissolve'].includes(kind)) direction = null;
+    const transition = changedTransition({
+        kind, direction, through_black: throughBlack,
+        duration_ms: keep ? was.duration_ms : (TRANSITION_DURATIONS[kind] || 500),
+    });
+    setSlideTransitions([currentSlideIndex], transition, t('trSet')(t('trKinds')[kind] || kind));
+    if (transition && kind !== 'none') previewTransition();
+}
+
+function transitionRibbonGroups() {
+    const kinds = t('trKinds');
+    const gallery = document.createElement('div');
+    gallery.className = 'tr-gallery';
+    for (const kind of TRANSITION_KINDS) {
+        const tile = document.createElement('button');
+        tile.className = 'tr-tile';
+        tile.dataset.kind = kind;
+        tile.title = kinds[kind] || kind;
+        const icon = document.createElement('span');
+        icon.className = 'tr-icon';
+        icon.textContent = TRANSITION_ICONS[kind];
+        const name = document.createElement('span');
+        name.textContent = kinds[kind] || kind;
+        tile.append(icon, name);
+        tile.addEventListener('mousedown', (e) => e.preventDefault());
+        tile.addEventListener('click', () => chooseTransitionKind(kind));
+        gallery.appendChild(tile);
+    }
+
+    const effect = document.createElement('div');
+    effect.className = 'tr-controls';
+    effect.innerHTML = `
+        <label><span>${t('trEffect')}</span><select class="tr-effect"></select></label>
+        <label><span>${t('trDuration')}</span><input class="tr-duration" type="number" min="0.01" max="59" step="0.25"></label>
+        <span class="tr-note"></span>`;
+    const timing = document.createElement('div');
+    timing.className = 'tr-controls';
+    timing.innerHTML = `
+        <button class="tr-apply-all">${t('trApplyAll')}</button>
+        <label><input class="tr-click" type="checkbox"> ${t('trOnClick')}</label>
+        <label><input class="tr-after-on" type="checkbox"> ${t('trAfter')}</label>
+        <label class="tr-after-row"><input class="tr-after" type="number" min="0" max="3600" step="0.5"></label>`;
+
+    const kindName = () => t('trKinds')[currentSlideTransition()?.kind || 'none'] || '';
+    effect.querySelector('.tr-effect').addEventListener('change', (e) => {
+        const value = e.target.value;
+        const change = ['smooth', 'black'].includes(value) ? { through_black: value === 'black' } : { direction: value };
+        setSlideTransitions([currentSlideIndex], changedTransition(change), t('trSet')(kindName()));
+        previewTransition();
+    });
+    effect.querySelector('.tr-duration').addEventListener('change', (e) => {
+        const seconds = parseFloat(e.target.value);
+        if (!(seconds > 0)) { refreshTransitionUi(); return; }
+        setSlideTransitions([currentSlideIndex], changedTransition({ duration_ms: Math.round(seconds * 1000) }), t('trSet')(kindName()));
+    });
+    timing.querySelector('.tr-apply-all').addEventListener('click', () => {
+        const transition = currentSlideTransition() ? changedTransition({}) : null;
+        setSlideTransitions(currentDocIR.slides.map((_, i) => i), transition, t('trAppliedAll'));
+    });
+    timing.querySelector('.tr-click').addEventListener('change', (e) => {
+        setSlideTransitions([currentSlideIndex], changedTransition({ advance_on_click: e.target.checked }), t('trSet')(kindName()));
+    });
+    const setAfter = () => {
+        const on = timing.querySelector('.tr-after-on').checked;
+        const seconds = parseFloat(timing.querySelector('.tr-after').value);
+        const after = on ? Math.round((seconds >= 0 ? seconds : 0) * 1000) : null;
+        setSlideTransitions([currentSlideIndex], changedTransition({ advance_after_ms: after }), t('trSet')(kindName()));
+    };
+    timing.querySelector('.tr-after-on').addEventListener('change', setAfter);
+    timing.querySelector('.tr-after').addEventListener('change', () => {
+        timing.querySelector('.tr-after-on').checked = true;
+        setAfter();
+    });
+
+    transitionUi = { gallery, effect, timing };
+    refreshTransitionUi();
+    return [
+        { label: 'Preview', items: [{ text: '▶', title: 'Preview', large: true, label: 'Preview', action: () => previewTransition() }] },
+        { label: 'Transition to This Slide', items: [{ type: 'custom', el: gallery }, { type: 'custom', el: effect }] },
+        { label: 'Timing', items: [{ type: 'custom', el: timing }] },
+    ];
+}
+
+/** Show the current slide's transition in the Transitions tab. */
+function refreshTransitionUi() {
+    if (!transitionUi) return;
+    const { gallery, effect, timing } = transitionUi;
+    const transition = currentSlideTransition();
+    const kind = transition ? transition.kind : 'none';
+    for (const tile of gallery.querySelectorAll('.tr-tile')) {
+        tile.classList.toggle('current', tile.dataset.kind === kind || (kind === 'other' && tile.dataset.kind === 'fade'));
+    }
+    const select = effect.querySelector('.tr-effect');
+    const options = TRANSITION_OPTIONS[kind === 'other' ? 'fade' : kind] || [];
+    const dirs = t('trDirs');
+    select.replaceChildren(...options.map((value) => new Option(dirs[value] || value, value)));
+    select.disabled = !options.length;
+    if (options.length) {
+        select.value = ['cut', 'fade', 'other'].includes(kind)
+            ? (transition?.through_black ? 'black' : 'smooth')
+            : (transition?.direction || options[0]);
+    }
+    const duration = effect.querySelector('.tr-duration');
+    duration.disabled = !transition || ['none', 'cut'].includes(kind);
+    duration.value = transition && !duration.disabled ? +(transition.duration_ms / 1000).toFixed(2) : '';
+    effect.querySelector('.tr-note').textContent = transition?.source ? t('trDrawnAs')(transition.source) : '';
+    timing.querySelector('.tr-click').checked = transition ? transition.advance_on_click !== false : true;
+    const after = transition?.advance_after_ms;
+    timing.querySelector('.tr-after-on').checked = after != null;
+    timing.querySelector('.tr-after').value = after != null ? +(after / 1000).toFixed(2) : '';
+}
+
 function startSlideShow(from = 0) {
     const pres = currentDocIR;
     if (currentFileType !== 'pptx' || !pres || !pres.slides || !pres.slides.length) return;
@@ -5593,33 +6028,43 @@ function startSlideShow(from = 0) {
     hint.className = 'slideshow-hint';
     overlay.append(stage, hint);
 
-    const show = () => {
-        const scale = Math.min(overlay.clientWidth / pres.slide_width, overlay.clientHeight / pres.slide_height);
-        const slide = pres.slides[index];
-        const box = document.createElement('div');
-        box.className = 'slideshow-slide';
-        box.style.width = (pres.slide_width * scale) + 'px';
-        box.style.height = (pres.slide_height * scale) + 'px';
-        applyStyles(box, slideBackgroundCss(slide));
-        buildSlideContent(box, slide, index, scale, false);
-        stage.replaceChildren(box);
+    // A slide with "After" set moves on by itself once it is fully shown.
+    let autoTimer = 0;
+    let shown = 0;
+    const show = (animate = false) => {
+        clearTimeout(autoTimer);
+        const at = index;
+        const token = ++shown;
         hint.textContent = `${index + 1} / ${count}　→ 次へ　← 前へ　Esc 終了`;
+        showSlideInStage(stage, pres, index, overlay.clientWidth, overlay.clientHeight, animate).then(() => {
+            const after = pres.slides[at]?.transition?.advance_after_ms;
+            if (token === shown && !ended && after != null) autoTimer = setTimeout(() => go(at + 1), after);
+        });
+    };
+    // A new size draws the slide again, once any transition has played out.
+    const resized = () => {
+        const running = stage.__oxiTransition;
+        if (running) running.done.then(() => { if (!ended) show(false); });
+        else show(false);
     };
     let ended = false;
     const end = () => {
         if (ended) return;
         ended = true;
+        clearTimeout(autoTimer);
         document.removeEventListener('keydown', onKey, true);
         document.removeEventListener('fullscreenchange', onFullscreen);
-        window.removeEventListener('resize', show);
+        window.removeEventListener('resize', resized);
         if (document.fullscreenElement === overlay) document.exitFullscreen().catch(() => {});
         overlay.remove();
         document.dispatchEvent(new CustomEvent('oxi:slideshow', { detail: { active: false } }));
     };
     const go = (next) => {
         if (next >= count) return end();
+        const forward = next > index;
         index = Math.max(0, next);
-        show();
+        // Moving on plays the incoming slide's transition; going back does not.
+        show(forward);
     };
     const onKey = (event) => {
         const key = event.key;
@@ -5634,20 +6079,25 @@ function startSlideShow(from = 0) {
     };
     // Esc in full screen is taken by the browser to leave it; end the show then.
     const onFullscreen = () => { if (!document.fullscreenElement) end(); };
-    overlay.addEventListener('click', () => go(index + 1));
+    // "On Mouse Click" off: a click does not move on (keys still do).
+    overlay.addEventListener('click', () => {
+        if (pres.slides[index]?.transition?.advance_on_click === false) return;
+        go(index + 1);
+    });
     overlay.addEventListener('contextmenu', (event) => { event.preventDefault(); go(index - 1); });
     document.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', show);
+    window.addEventListener('resize', resized);
     document.body.appendChild(overlay);
     overlay.focus();
-    show();
+    // The first slide comes in with its transition too, from black.
+    show(true);
     // A host that can make its own window full screen (the VS Code extension,
     // whose webview may not ask the browser for it) is told the show is on.
     document.dispatchEvent(new CustomEvent('oxi:slideshow', { detail: { active: true } }));
     if (overlay.requestFullscreen) {
         overlay.requestFullscreen().then(() => {
             document.addEventListener('fullscreenchange', onFullscreen);
-            show();
+            resized();
         }).catch(() => { /* not allowed here: the overlay covers the window */ });
     }
 }
@@ -5778,7 +6228,11 @@ function startPresenterView(from = 0) {
     const applyNotesSize = () => { notes.style.fontSize = notesSize + 'px'; };
     applyNotesSize();
 
-    const show = () => {
+    // A slide with "After" set moves on by itself, once its transition has
+    // played in the audience window.
+    let autoTimer = 0;
+    const show = (animate = false, resend = true) => {
+        clearTimeout(autoTimer);
         const current = $('.pv-current');
         drawSlideFitted(stage, pres, index, current.clientWidth - 16, current.clientHeight - 16);
         if (index + 1 < count) {
@@ -5794,8 +6248,16 @@ function startPresenterView(from = 0) {
         notes.textContent = text || t('pvNoNotes');
         notes.scrollTop = 0;
         $('.pv-count').textContent = `${index + 1} / ${count}`;
-        link?.send({ type: 'oxi:show:go', index });
+        if (!resend) return;
+        link?.send({ type: 'oxi:show:go', index, animate });
+        const transition = pres.slides[index].transition;
+        if (transition?.advance_after_ms != null) {
+            const played = animate && transition.kind !== 'none' ? transition.duration_ms || 0 : 0;
+            const at = index;
+            autoTimer = setTimeout(() => { if (index === at) go(at + 1); }, played + transition.advance_after_ms);
+        }
     };
+    const relayout = () => show(false, false);
 
     // The timer runs from the start; pausing keeps what it has counted.
     let counted = 0, since = performance.now(), paused = false;
@@ -5855,9 +6317,10 @@ function startPresenterView(from = 0) {
         ended = true;
         clearInterval(ticker);
         clearInterval(watch);
+        clearTimeout(autoTimer);
         window.removeEventListener('message', onMessage);
         document.removeEventListener('keydown', onKey, true);
-        window.removeEventListener('resize', show);
+        window.removeEventListener('resize', relayout);
         if (link) { link.send({ type: 'oxi:show:end' }); link.close(); }
         link = null;
         view.remove();
@@ -5865,8 +6328,9 @@ function startPresenterView(from = 0) {
     const go = (to) => {
         // Past the last slide the show ends, as PowerPoint's does.
         if (to >= count) return end();
+        const forward = to > index;
         index = Math.max(0, to);
-        show();
+        show(forward);
     };
     const onKey = (event) => {
         if (event.target && event.target.closest && event.target.closest('button') && (event.key === ' ' || event.key === 'Enter')) return;
@@ -5888,7 +6352,7 @@ function startPresenterView(from = 0) {
 
     window.addEventListener('message', onMessage);
     document.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', show);
+    window.addEventListener('resize', relayout);
     document.body.appendChild(view);
     view.focus();
     connect();
@@ -5914,10 +6378,15 @@ function bootAudience() {
 
     let pres = null;
     let index = 0;
-    const show = () => {
-        if (pres) drawSlideFitted(stage, pres, index, overlay.clientWidth, overlay.clientHeight);
+    const show = (animate = false) => {
+        if (pres) showSlideInStage(stage, pres, index, overlay.clientWidth, overlay.clientHeight, animate);
     };
-    window.addEventListener('resize', show);
+    // A new size draws the slide again, once any transition has played out.
+    window.addEventListener('resize', () => {
+        const running = stage.__oxiTransition;
+        if (running) running.done.then(() => show(false));
+        else show(false);
+    });
 
     // The cursor goes after two seconds still, and comes back with the mouse.
     let idle = 0;
@@ -5938,10 +6407,12 @@ function bootAudience() {
             currentFileType = 'pptx';
             document.title = message.name ? `${t('audienceTitle')} – ${message.name}` : t('audienceTitle');
             index = message.index || 0;
-            show();
+            // The show opens with the first slide's transition, from black.
+            stage.replaceChildren();
+            show(true);
         } else if (message.type === 'oxi:show:go') {
             index = message.index || 0;
-            show();
+            show(!!message.animate);
         } else if (message.type === 'oxi:show:end') {
             pres = null;
             stage.replaceChildren();
@@ -5954,6 +6425,8 @@ function bootAudience() {
     let pending = 0;
     overlay.addEventListener('click', () => {
         clearTimeout(pending);
+        // "On Mouse Click" off: a click does not move on.
+        if (pres?.slides?.[index]?.transition?.advance_on_click === false) return;
         pending = setTimeout(() => audienceSend({ type: 'oxi:show:key', step: 1 }), 250);
     });
     overlay.addEventListener('dblclick', () => { clearTimeout(pending); audienceFullscreen(); });
