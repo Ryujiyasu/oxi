@@ -1972,6 +1972,20 @@ impl FontMetricsRegistry {
                 .or_else(|| runtime::resolve(family, false, false)) {
                 return (m).into();
             }
+            // OXI_UD_KYOKASHO_ALIAS_WIDTHS (2026-12-03, default ON, opt-out _DISABLE): an old
+            // «UD デジタル 教科書体 NK-R» name that is no longer installed is drawn from the
+            // renamed face (legacy_face_alias), and its advances come from there too. The
+            // table entry holds only ASCII, so the NK face's narrow marks (。、 0.5 em,
+            // 『』 0.65 em, （） 0.62 em) read a full em and were then squeezed; Word sets
+            // them at their own width. devS crawl__23aa1e65 «定）。日常…»: Word 23.64 to 日,
+            // Oxi 19.9 after squeezing, one character more on every line.
+            if !crate::env_flag!("OXI_UD_KYOKASHO_ALIAS_WIDTHS_DISABLE") {
+                if let Some((base, bold)) = legacy_face_alias(family) {
+                    if let Some(m) = runtime::resolve(base, bold, false) {
+                        return (m).into();
+                    }
+                }
+            }
         }
         // Try exact match first
         if let Some(m) = self.fonts.get(family) {

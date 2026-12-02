@@ -10496,6 +10496,35 @@ impl<'a> ParagraphLayouter<'a> {
                     (page.margin.top * 20.0).round() as i32
                 };
                 let cells = (line_height * 20.0 / pitch_tw_i as f32).round().max(1.0) as i32;
+                // OXI_LM2_RUBY_ROWS (2026-12-03, default ON, opt-out _DISABLE): a ruby line on
+                // a linesAndChars grid takes S1638's rows too -- ceil(union / pitch), the base
+                // lowered by (added rows) / 2 + exp / 2. This branch never reached the S1638
+                // block (it sits in the non-LM2 else). devS crawl__ba5586c4 (ＭＳ 明朝, pitch
+                // 18.2): the title «宗谷地区…» (12pt, ruby 6pt raised 11, union 20.5) spans two
+                // rows in Word (title→next baseline 26.16 vs 18.1 for 10.5pt ruby lines whose
+                // union 17.4 fits one); Oxi gave one and every later line sat 10pt high.
+                let cells = if ruby_para_expansion_pt > 0.0
+                    && !crate::env_flag!("OXI_LM2_RUBY_ROWS_DISABLE")
+                    && !crate::env_flag!("OXI_S1638_DISABLE")
+                    && line.fragments.iter().any(|f| para.runs.get(f.run_index).map_or(false, |r| r.ruby.is_some()))
+                {
+                    let pitch_f = pitch_tw_i as f32 / 20.0;
+                    let nat = natural_line_heights.get(line_idx).copied().unwrap_or(line_height);
+                    let (exp, union) = self.s1641_line_ruby_union(line, para, para_font_size);
+                    let union = union.max(nat);
+                    let rows = (((union - 0.01) / pitch_f).ceil() as i32).max(cells);
+                    // The base drops exp / 2 even when the rows do not change: ba5586c4's
+                    // one-row 10.5pt ruby lines (exp 3.46) sit 1.71-1.81 under Oxi's.
+                    if exp > 0.0 {
+                        let shift = (rows - cells) as f32 * pitch_f * 0.5 + exp * 0.5;
+                        for el in elements[flow_elements_start..].iter_mut() {
+                            el.y += shift;
+                        }
+                    }
+                    rows
+                } else {
+                    cells
+                };
                 let cur_tw = (cursor.cursor_y * 20.0).round() as i32;
                 let offset = (cur_tw - margin_tw).max(0);
                 let cell_remainder = offset % pitch_tw_i;

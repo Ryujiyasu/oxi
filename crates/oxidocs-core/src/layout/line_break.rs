@@ -2725,7 +2725,14 @@ impl<'a> LineBreaker<'a> {
             let prop_punct_registry = !crate::env_flag!("OXI_PROP_PUNCT_REGISTRY_DISABLE");
             let narrow_punctuation_natural = !lines_and_chars && cjk_metrics.map_or(false, |m| {
                 ['\u{3001}', '\u{3002}'].iter().all(|&ch| {
-                    let width = if prop_punct_registry && m.char_widths.is_empty() {
+                    // OXI_NARROW_PUNCT_RUNTIME (2026-12-03, default ON, opt-out _DISABLE): a face
+                    // read from the installed file carries only its ASCII advances in the table;
+                    // its marks come from the registry the breaker uses (devS crawl__23aa1e65,
+                    // UD デジタル 教科書体 NK: 、。 0.5 em, char_width_em fell back to a full em).
+                    let width = if prop_punct_registry && (m.char_widths.is_empty()
+                        || (!m.char_widths.contains_key(&ch)
+                            && !crate::env_flag!("OXI_NARROW_PUNCT_RUNTIME_DISABLE")))
+                    {
                         self.registry.char_width_pt_with_gdi_map(ch, 12.0, m, None) / 12.0
                     } else {
                         m.char_width_em(ch)
@@ -6745,6 +6752,16 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                         && self.doc_body_has_real_cjk
                         && !ch.is_ascii()
                         && !crate::env_flag!("OXI_C15_CJK_SPACE_SHRINK_DISABLE")
+                        // OXI_BALANCE_SPACE_NOSHRINK (2026-12-02, default ON, opt-out _DISABLE):
+                        // a space balanceSingleByteDoubleByteWidth widened to half a cell does
+                        // not shrink. `_pb_balspace_gen.py` (BIZ UDPゴシック 12, jc both, compat 15,
+                        // right indent swept 4 tw): with 3 / 1 spaces Word's first-line threshold
+                        // sits 48 / 28 tw under Oxi's (the whole credit) with the setting on, and
+                        // matches it (4 / 12 tw) with it off; compressPunctuation changes nothing.
+                        // devS crawl__ba1d8e57 «…（第 5 次） 「…子供の姿|で» is 10 tw over and Word
+                        // wraps «で».
+                        && !(self.balance_single_byte_double_byte_width
+                            && !crate::env_flag!("OXI_BALANCE_SPACE_NOSHRINK_DISABLE"))
                     {
                         // A space right after an opening bracket lends nothing: blind-A
                         // ja/technical__52b9cff8 p1 «…付「 第20 回東洋» (ＭＳ 明朝 12, two 6pt
