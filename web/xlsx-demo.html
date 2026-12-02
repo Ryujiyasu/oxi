@@ -4789,20 +4789,40 @@ function fieldOf(text) {
   return /[\t\n\r"]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
-function selectionText() {
+// What another program gets is what the cells show, as Excel gives it: a
+// formula's result, a date as a date. Pasting back into this sheet wants the
+// cells themselves, so `copied` keeps those beside the text that went out.
+let copied = null;
+
+/** The selection as the grid shows it, or (`stored`) as it holds it. */
+function selectionGrid(stored) {
   const box = region();
   const lines = [];
   for (let row = box.top; row <= box.bottom; row++) {
     const cells = [];
     for (let col = box.left; col <= box.right; col++) {
-      cells.push(fieldOf(contentOf(heldAt(row, col))));
+      const cell = heldAt(row, col);
+      cells.push(stored ? contentOf(cell) : cell ? shownText({ ...cell, style: cell.style || {} }) : '');
     }
-    lines.push(cells.join('\t'));
+    lines.push(cells);
   }
-  return lines.join('\n');
+  return lines;
+}
+
+function selectionText() {
+  return selectionGrid(false).map(line => line.map(fieldOf).join('\t')).join('\n');
+}
+
+/** Put the selection on the clipboard, and remember what it holds. */
+function copyOut(event) {
+  const text = selectionText();
+  event.clipboardData.setData('text/plain', text);
+  event.clipboardData.setData('text/html', selectionHtml());
+  copied = { text, cells: selectionGrid(true) };
 }
 
 function selectionHtml() {
+  const shown = selectionGrid(false);
   const box = region();
   const safe = (text) => text.replace(/[&<>]/g, (one) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;',
@@ -4811,7 +4831,7 @@ function selectionHtml() {
   for (let row = box.top; row <= box.bottom; row++) {
     const cells = [];
     for (let col = box.left; col <= box.right; col++) {
-      cells.push('<td>' + safe(contentOf(heldAt(row, col))) + '</td>');
+      cells.push('<td>' + safe(shown[row - box.top][col - box.left]) + '</td>');
     }
     lines.push('<tr>' + cells.join('') + '</tr>');
   }
@@ -4901,8 +4921,7 @@ function busyElsewhere() {
 
 document.addEventListener('copy', (event) => {
   if (busyElsewhere()) return;
-  event.clipboardData.setData('text/plain', selectionText());
-  event.clipboardData.setData('text/html', selectionHtml());
+  copyOut(event);
   event.preventDefault();
 });
 
@@ -4914,8 +4933,7 @@ let cutFrom = null;
 
 document.addEventListener('cut', (event) => {
   if (busyElsewhere()) return;
-  event.clipboardData.setData('text/plain', selectionText());
-  event.clipboardData.setData('text/html', selectionHtml());
+  copyOut(event);
   event.preventDefault();
   // The formatting travels with the cells. Cutting a column of dates and
   // pasting it elsewhere should not turn them into serial numbers on the way,
@@ -4954,7 +4972,9 @@ document.addEventListener('paste', (event) => {
         for (let col = moving.left; col <= moving.right; col++) put(row, col, '');
       }
     }
-    pasteGrid(asGrid(text), moving);
+    // Our own copy comes back as the cells it was, formulas and all; text
+    // from anywhere else is read as the values it shows.
+    pasteGrid(copied && copied.text === text ? copied.cells : asGrid(text), moving);
   });
   paint();
 });

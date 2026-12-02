@@ -60,7 +60,7 @@ function liftBinding(name) {
 const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH'].map(liftBinding).join('\n');
 
 const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside',
-  'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionText', 'fieldOf',
+  'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionGrid', 'selectionText', 'fieldOf',
   'asGrid', 'change', 'restore', 'undo', 'redo', 'remember', 'edited',
   'calculationPendingSave', 'markSaved', 'markSteps', 'put', 'heldAt', 'bandStyleAt',
   // put() asks these before it writes: a protected sheet and a validated
@@ -311,7 +311,7 @@ export { select, seat, box, cells, seed, put, tally, countBox, stepInside,
          lineAt, holdPanes, aGeom, holdAt, bandsOf, onScreen, scrolledTo,
          freezeHere, frozenAt,
          monthSeries, monthAt, asDate, asSerial,
-         pasteGrid, clearSelection, selectionText, asGrid, fieldOf, region,
+         pasteGrid, clearSelection, selectionText, selectionGrid, asGrid, fieldOf, region,
          change, undo, redo, unsaved, forget, rule, wearRules, findNext,
          wearMerge, merged, mergesMet,
          wearFace, wearSize, wearInk, wearFill, agreedOn,
@@ -739,6 +739,19 @@ grid.select(1, 0, 2, 1);
 is('a copied block holds only what is inside it', grid.selectionText(), 'a\tb\nc\td');
 grid.seed(2, 0, '');
 is('an empty cell inside it is an empty field', grid.selectionText(), 'a\tb\n\td');
+
+// What leaves for another program is what the cells show, as Excel gives it:
+// a formula's result rather than the formula quoted and its quotes doubled.
+// Our own paste still gets the formula.
+grid.forget();
+grid.seed(1, 0, 'a');
+const copiedCell = grid.sheetOf().rows.find(line => line.index === 1).cells[0];
+copiedCell.formula = 'IF($B$4="","",B4)';
+copiedCell.value = {Number: 200};
+grid.select(1, 0, 1, 0);
+is('a copied formula goes out as its result', grid.selectionText(), '200');
+is('and stays a formula for our own paste', grid.selectionGrid(true), [['=IF($B$4="","",B4)']]);
+grid.forget();
 
 const out = (block) =>
   block.map((line) => line.map(grid.fieldOf).join('\t')).join('\n');
