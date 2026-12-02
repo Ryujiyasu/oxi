@@ -54,6 +54,23 @@ const BRIDGE = `
 const __oxiVscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 if (__oxiVscode) {
     document.body.classList.add('oxi-vscode-host');
+    // A slide show asks VS Code for the whole screen: the webview may not
+    // take the browser's full screen itself.
+    document.addEventListener('oxi:slideshow', (event) => {
+        __oxiVscode.postMessage({ type: 'oxi:slideshow', active: !!(event.detail && event.detail.active) });
+    });
+    // The presenter view's audience window is a second editor panel, which
+    // the extension opens and passes messages to and from; full screen for it
+    // is VS Code's own.
+    openAudienceWindow = (name) => {
+        __oxiVscode.postMessage({ type: 'oxi:audience:open', name });
+        return {
+            send: (message) => __oxiVscode.postMessage({ type: 'oxi:audience:send', message }),
+            close: () => __oxiVscode.postMessage({ type: 'oxi:audience:close' }),
+        };
+    };
+    audienceSend = (message) => __oxiVscode.postMessage({ type: 'oxi:audience:reply', message });
+    audienceFullscreen = () => __oxiVscode.postMessage({ type: 'oxi:audience:fullscreen' });
     const __oxiToBase64 = (bytes) => {
         let s = '';
         for (let i = 0; i < bytes.length; i += 0x8000) {
