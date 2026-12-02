@@ -2849,15 +2849,14 @@ function paintSelection(ink, view) {
   const w = far.x + far.w - corner.x;
   const h = far.y + far.h - corner.y;
   if (spread()) {
+    // The block is tinted all but the cell that takes what is typed, which
+    // keeps its own fill, rules and words, as in Excel.
     ink.fillStyle = 'rgba(46, 125, 79, .10)';
-    ink.fillRect(x, y, w, h);
-    // The cell that takes what is typed stays white inside the block.
+    ink.beginPath();
+    ink.rect(x, y, w, h);
     const here = rectOf(at.row, at.col);
-    if (here) {
-      ink.fillStyle = '#FFFFFF';
-      ink.fillRect(here.x + 1, here.y + 1, here.w - 1, here.h - 1);
-      paintOne(ink, at.row, at.col, here);
-    }
+    if (here) ink.rect(here.x + 1, here.y + 1, here.w - 1, here.h - 1);
+    ink.fill('evenodd');
   }
   ink.strokeStyle = '#2E7D4F';
   ink.lineWidth = 2;
@@ -2902,32 +2901,6 @@ function paintSelection(ink, view) {
       ink.fill();
     }
   }
-  ink.restore();
-}
-
-/** One cell repainted over the white of the active box inside a selection. */
-function paintOne(ink, row, col, rect) {
-  const cell = heldAt(row, col);
-  if (!cell) return;
-  const text = shownText(cell);
-  if (text === '') return;
-  const style = cell.style || {};
-  const font = fontOf(style);
-  const room = gutters(font);
-  const placed = style.horizontal_align || (isNumber(cell) ? 'right' : 'left');
-  const size = Math.round((style.font_size ?? book?.default_style?.font_size ?? 11) * 96 / 72);
-  ink.save();
-  ink.beginPath();
-  ink.rect(rect.x, rect.y, rect.w, rect.h);
-  ink.clip();
-  ink.font = font;
-  ink.fillStyle = tint(style.font_color, '#000000');
-  const ran = inkWidth(font, text);
-  const wide = rect.w - room[0] - room[1];
-  const spot = placed === 'right' ? rect.x + rect.w - room[1] - ran
-    : placed === 'center' || placed === 'centre' ? rect.x + room[0] + (wide - ran) / 2
-      : rect.x + room[0];
-  ink.fillText(text, spot, rect.y + rect.h - Math.round(size * .28));
   ink.restore();
 }
 
