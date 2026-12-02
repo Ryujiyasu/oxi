@@ -1665,6 +1665,8 @@ const fillPatterns = new WeakMap();
 let colorCalls = 0;
 let strikeCalls = [];
 let textCalls = [];
+let gridCalls = [];
+let gridRowCalls = [];
 let finalSmoothing = null;
 // The independent Native image comparison exercises the WASM color resolver.
 // This isolated canvas test supplies RGB and palette results for the brush.
@@ -1711,6 +1713,7 @@ ${lift('advance')}
 ${lift('inkWidth')}
 ${lift('gutters')}
 const breakLines = (font, text) => text.split('\\n');
+${lift('spotOf')}
 ${lift('paintCells')}
 export function paint(sheet) {
   strikeCalls = [];
@@ -1721,9 +1724,17 @@ export function paint(sheet) {
       fills.push([x, y, w, h, this.fillStyle]);
     },
     createPattern(tile, repeat) { if (repeat !== 'repeat') throw Error('pattern must repeat'); return {pixels: tile.pixels}; },
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, setLineDash() {},
+    beginPath() {}, stroke() {}, setLineDash() {},
+    moveTo(x, y) { this.pen = [x, y]; },
+    lineTo(x, y) {
+      if (this.strokeStyle === '#D9D9D9' && this.pen[0] === x) gridCalls.push([x, this.pen[1], y]);
+      if (this.strokeStyle === '#D9D9D9' && this.pen[1] === y) gridRowCalls.push([y, this.pen[0], x]);
+      this.pen = [x, y];
+    },
     save() {}, restore() {}, rect() {}, clip() {},
     fillText(text, x, y) { textCalls.push([text, x, y, this.font]); }};
+  gridCalls = [];
+  gridRowCalls = [];
   paintCells(ink, sheet, {x0: 0, x1: 20, y0: 0, y1: 20, dx: 0, dy: 0}, {w: 20, h: 20});
   finalSmoothing = ink.imageSmoothingEnabled;
   return fills.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -1733,12 +1744,32 @@ export function calls() { return colorCalls; }
 export function smoothing() { return finalSmoothing; }
 export function strikes() { return strikeCalls; }
 export function text() { return textCalls; }
+export function grid() { return gridCalls; }
+export function gridRows() { return gridRowCalls; }
 export function rule(over) { conditional.clear(); if (over) conditional.set('0,0', over); }
 `));
 is('canvas paints band formatting on empty cells and keeps an explicit cell style',
   bandPainter.paint({rows: [{index: 1, cells: [{col: 0, style: {bg_color: '0000FF'}}]}],
     band_styles: {rows: [[1, {bg_color: 'FF0000'}]], columns: [[0, {bg_color: '00FF00'}]]}}),
   [[0, 0, 10, 10, '#0000FF'], [10, 0, 10, 10, '#FF0000'], [0, 10, 10, 10, '#00FF00']]);
+// Excel leaves the grid out where text runs on over an empty neighbour, so the
+// line between A1 and B1 stops at row 1 and the one past the text stays.
+bandPainter.paint({rows: [{index: 1, cells: [{col: 0, text: 'MMMM'}]}]});
+is('run-on text hides the grid it crosses', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [{index: 1, cells: [{col: 0, text: 'MMMM'}, {col: 1, text: 'x'}]}]});
+is('text stopped by a filled neighbour leaves the grid', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 0, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [{index: 1, cells: [{col: 1, text: 'MMMM'}]}]});
+is('left-aligned text leaves the grid behind it', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 0, 20], [20.5, 0, 20]]);
+// A merge is one cell, so no grid runs through it either way.
+bandPainter.paint({rows: [], merge_cells: [{start_row: 1, end_row: 1, start_col: 0, end_col: 1}]});
+is('a merge across columns has no line between them', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [], merge_cells: [{start_row: 1, end_row: 2, start_col: 0, end_col: 0}]});
+is('a merge down rows has no line between them', bandPainter.gridRows(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
 // Native 12pt Arial uses a one-pixel stroke four pixels above the baseline.
 // The real WASM metrics are compared independently with Native images; this
 // canvas harness checks that painting requests the effective face/style and
