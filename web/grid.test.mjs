@@ -57,10 +57,11 @@ function liftBinding(name) {
 // The fill's tables come across as they are written, not as a copy: the eleven
 // lists were read out of Excel, and a test holding its own copy of them would
 // go on passing after the page's had drifted.
-const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH'].map(liftBinding).join('\n');
+const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH', 'PATIENCE', 'HOPELESS',
+  'MAX_ROW', 'MAX_COL', 'stretches'].map(liftBinding).join('\n');
 
 const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside',
-  'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionText', 'fieldOf',
+  'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionGrid', 'selectionText', 'fieldOf',
   'asGrid', 'change', 'restore', 'undo', 'redo', 'remember', 'edited',
   'calculationPendingSave', 'markSaved', 'markSteps', 'put', 'heldAt', 'bandStyleAt',
   // put() asks these before it writes: a protected sheet and a validated
@@ -75,7 +76,7 @@ const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside
   'faceOf', 'wearFace', 'wearSize', 'wearInk', 'wearFill', 'agreedOn',
   'calcCost',
   'restyle', 'allWear', 'toggle', 'alignTo', 'setHeight',
-  'holdPanes', 'freezeHere', 'bandsOf', 'onScreen',
+  'holdPanes', 'freezeHere', 'bandsOf', 'onScreen', 'stretchOf', 'indexAt',
   'monthSeries', 'monthAt'].map(lift).join('\n');
 
 // Everything the lifted code reaches for that lives in the page's DOM. The
@@ -311,11 +312,11 @@ export { select, seat, box, cells, seed, put, tally, countBox, stepInside,
          lineAt, holdPanes, aGeom, holdAt, bandsOf, onScreen, scrolledTo,
          freezeHere, frozenAt,
          monthSeries, monthAt, asDate, asSerial,
-         pasteGrid, clearSelection, selectionText, asGrid, fieldOf, region,
+         pasteGrid, clearSelection, selectionText, selectionGrid, asGrid, fieldOf, region,
          change, undo, redo, unsaved, forget, rule, wearRules, findNext,
          wearMerge, merged, mergesMet,
          wearFace, wearSize, wearInk, wearFill, agreedOn,
-         calcCost, shapeBook };
+         calcCost, shapeBook, HOPELESS, indexAt, MAX_ROW };
 `));
 
 let failures = 0;
@@ -355,6 +356,21 @@ is('fourteen thousand cells and two thousand formulas does not — 344ms',
   wouldRun(14568, 2529), false);
 is('and six hundred thousand cells certainly does not — 22 seconds',
   wouldRun(645209, 0), false);
+
+// Over the budget is not the same as never tried. The estimate errs heavy, so
+// the page tries anything short of HOPELESS and lets the measured time close
+// the gate; a journal workbook of six thousand formulas, which the estimate
+// put over and which therefore never updated as you typed, is now worked out.
+const wouldTry = (cells, formulas) => {
+  grid.shapeBook(cells, formulas);
+  return grid.calcCost() <= grid.HOPELESS;
+};
+is('six thousand formulas over three sheets is tried',
+  wouldTry(6100, 6000), true);
+is('so is fourteen thousand cells — the clock closes the gate if it must',
+  wouldTry(14568, 2529), true);
+is('six hundred thousand cells is not even tried — the first go would hang',
+  wouldTry(645209, 0), false);
 
 
 // ── Finding something ───────────────────────────────────────────────────────
@@ -739,6 +755,19 @@ grid.select(1, 0, 2, 1);
 is('a copied block holds only what is inside it', grid.selectionText(), 'a\tb\nc\td');
 grid.seed(2, 0, '');
 is('an empty cell inside it is an empty field', grid.selectionText(), 'a\tb\n\td');
+
+// What leaves for another program is what the cells show, as Excel gives it:
+// a formula's result rather than the formula quoted and its quotes doubled.
+// Our own paste still gets the formula.
+grid.forget();
+grid.seed(1, 0, 'a');
+const copiedCell = grid.sheetOf().rows.find(line => line.index === 1).cells[0];
+copiedCell.formula = 'IF($B$4="","",B4)';
+copiedCell.value = {Number: 200};
+grid.select(1, 0, 1, 0);
+is('a copied formula goes out as its result', grid.selectionText(), '200');
+is('and stays a formula for our own paste', grid.selectionGrid(true), [['=IF($B$4="","",B4)']]);
+grid.forget();
 
 const out = (block) =>
   block.map((line) => line.map(grid.fieldOf).join('\t')).join('\n');
@@ -1665,6 +1694,8 @@ const fillPatterns = new WeakMap();
 let colorCalls = 0;
 let strikeCalls = [];
 let textCalls = [];
+let gridCalls = [];
+let gridRowCalls = [];
 let finalSmoothing = null;
 // The independent Native image comparison exercises the WASM color resolver.
 // This isolated canvas test supplies RGB and palette results for the brush.
@@ -1711,6 +1742,7 @@ ${lift('advance')}
 ${lift('inkWidth')}
 ${lift('gutters')}
 const breakLines = (font, text) => text.split('\\n');
+${lift('spotOf')}
 ${lift('paintCells')}
 export function paint(sheet) {
   strikeCalls = [];
@@ -1721,9 +1753,17 @@ export function paint(sheet) {
       fills.push([x, y, w, h, this.fillStyle]);
     },
     createPattern(tile, repeat) { if (repeat !== 'repeat') throw Error('pattern must repeat'); return {pixels: tile.pixels}; },
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, setLineDash() {},
+    beginPath() {}, stroke() {}, setLineDash() {},
+    moveTo(x, y) { this.pen = [x, y]; },
+    lineTo(x, y) {
+      if (this.strokeStyle === '#D9D9D9' && this.pen[0] === x) gridCalls.push([x, this.pen[1], y]);
+      if (this.strokeStyle === '#D9D9D9' && this.pen[1] === y) gridRowCalls.push([y, this.pen[0], x]);
+      this.pen = [x, y];
+    },
     save() {}, restore() {}, rect() {}, clip() {},
     fillText(text, x, y) { textCalls.push([text, x, y, this.font]); }};
+  gridCalls = [];
+  gridRowCalls = [];
   paintCells(ink, sheet, {x0: 0, x1: 20, y0: 0, y1: 20, dx: 0, dy: 0}, {w: 20, h: 20});
   finalSmoothing = ink.imageSmoothingEnabled;
   return fills.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -1733,12 +1773,35 @@ export function calls() { return colorCalls; }
 export function smoothing() { return finalSmoothing; }
 export function strikes() { return strikeCalls; }
 export function text() { return textCalls; }
+export function grid() { return gridCalls; }
+export function gridRows() { return gridRowCalls; }
 export function rule(over) { conditional.clear(); if (over) conditional.set('0,0', over); }
 `));
 is('canvas paints band formatting on empty cells and keeps an explicit cell style',
   bandPainter.paint({rows: [{index: 1, cells: [{col: 0, style: {bg_color: '0000FF'}}]}],
     band_styles: {rows: [[1, {bg_color: 'FF0000'}]], columns: [[0, {bg_color: '00FF00'}]]}}),
   [[0, 0, 10, 10, '#0000FF'], [10, 0, 10, 10, '#FF0000'], [0, 10, 10, 10, '#00FF00']]);
+// Excel leaves the grid out where text runs on over an empty neighbour, so the
+// line between A1 and B1 stops at row 1 and the one past the text stays.
+bandPainter.paint({rows: [{index: 1, cells: [{col: 0, text: 'MMMM'}]}]});
+is('run-on text hides the grid it crosses', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [{index: 1, cells: [{col: 0, text: 'MMMM'}, {col: 1, text: 'x'}]}]});
+is('text stopped by a filled neighbour leaves the grid', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 0, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [{index: 1, cells: [{col: 1, text: 'MMMM'}]}]});
+is('left-aligned text leaves the grid behind it', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 0, 20], [20.5, 0, 20]]);
+// A merge is one cell, so no grid runs through it either way.
+bandPainter.paint({rows: [], merge_cells: [{start_row: 1, end_row: 1, start_col: 0, end_col: 1}]});
+is('a merge across columns has no line between them', bandPainter.grid(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+bandPainter.paint({rows: [], merge_cells: [{start_row: 1, end_row: 2, start_col: 0, end_col: 0}]});
+is('a merge down rows has no line between them', bandPainter.gridRows(),
+  [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+// A sheet that turns the grid off (<sheetView showGridLines="0">) gets none.
+bandPainter.paint({rows: [], hide_grid_lines: true});
+is('a sheet with the grid off draws no grid', [bandPainter.grid(), bandPainter.gridRows()], [[], []]);
 // Native 12pt Arial uses a one-pixel stroke four pixels above the baseline.
 // The real WASM metrics are compared independently with Native images; this
 // canvas harness checks that painting requests the effective face/style and
@@ -1852,6 +1915,17 @@ is('typing in a blank row preserves its inherited style', grid.styleAt(2, 25), {
 is('typing in a blank column preserves its inherited style', grid.styleAt(40, 1), {bg_color: '00FF00'});
 is('typing inherited formatting selects the complete save path', grid.beyond(), true);
 delete grid.sheetOf().band_styles;
+
+
+// Scrolling past the written cells: the grid asks which row a pixel lands on,
+// inside what is laid out and past it, where rows go on at the last height.
+{
+  const tops = [0, 0, 20, 40, 60];   // rows 1..3, each twenty pixels
+  is('a pixel inside the laid-out rows finds its row', grid.indexAt(tops, 25, 1, grid.MAX_ROW), 2);
+  is('a pixel on a row\'s top edge is that row', grid.indexAt(tops, 40, 1, grid.MAX_ROW), 3);
+  is('past the laid-out rows they go on at the last height', grid.indexAt(tops, 100, 1, grid.MAX_ROW), 5);
+  is('and stop at the last row Excel has', grid.indexAt(tops, 1e12, 1, grid.MAX_ROW), 1048576);
+}
 
 console.log(failures === 0
   ? '\nthe grid behaves'

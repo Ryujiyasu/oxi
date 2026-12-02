@@ -711,7 +711,9 @@ const I18N = {
     addSheet: 'Add a sheet',
     oneSheet: 'A workbook must keep at least one sheet.',
     badName: 'A sheet name cannot be over 31 characters or contain : \\ / ? * [ ]',
-    tooSlow: 'too slow to work out formulas as you type — Excel will do it on open',
+    tooSlow: 'Formulas are not worked out as you type in this workbook (too slow) — press F9 to work them out; Excel will on open',
+    tooLarge: 'Formulas are not worked out as you type in this workbook (too large) — press F9 to work them out; Excel will on open',
+    calcFailed: 'Formulas could not be worked out: ',
     macroTitle: 'Macros', macroWorkbook: 'Workbook', macroSource: 'VBA source', macroProc: 'Procedure',
     macroArgs: 'Arguments (JSON array)', close: 'Close', run: 'Run',
     noWorkbook: 'No workbook is open.',
@@ -791,7 +793,9 @@ const I18N = {
     addSheet: 'シートを追加',
     oneSheet: 'ブックにはシートが少なくとも 1 枚必要です。',
     badName: 'シート名は 31 文字以内で、: \\ / ? * [ ] は使えません',
-    tooSlow: '入力のたびに数式を計算するには重すぎます — 開いたときに Excel が計算します',
+    tooSlow: 'このブックは計算に時間がかかるため、入力のたびの数式の再計算を止めています。F9 キーで再計算できます（Excel では開いたときに計算されます）',
+    tooLarge: 'このブックは大きいため、入力のたびの数式の再計算を止めています。F9 キーで再計算できます（Excel では開いたときに計算されます）',
+    calcFailed: '数式を計算できませんでした: ',
     macroTitle: 'マクロ', macroWorkbook: 'ブック', macroSource: 'VBA ソース', macroProc: 'プロシージャ',
     macroArgs: '引数（JSON 配列）', close: '閉じる', run: '実行',
     noWorkbook: '開いているブックはありません。',
@@ -1254,8 +1258,23 @@ function paintCellText(ink, text, x, baseline, measured) {
     return;
   }
   for (let index = 0; index < measured.letters.length; index += 1) {
-    ink.fillText(measured.letters[index], x, baseline);
-    x += measured.advances[index];
+    const letter = measured.letters[index];
+    const room = measured.advances[index];
+    // The advances are Excel's, from the cell's own face. Where the machine
+    // has not got that face (Aptos Narrow on a Mac or Linux), the browser's
+    // stand-in can be wider, and its digits would run into each other; such
+    // a glyph is narrowed to the room Excel gives it.
+    const drawn = advance(ink.font, letter);
+    if (drawn > room + 0.5 && room > 0) {
+      ink.save();
+      ink.translate(x, baseline);
+      ink.scale(room / drawn, 1);
+      ink.fillText(letter, 0, 0);
+      ink.restore();
+    } else {
+      ink.fillText(letter, x, baseline);
+    }
+    x += room;
   }
 }
 
@@ -1464,6 +1483,58 @@ function mergeMap(sheet) {
  */
 let geom = null;
 
+// The last row and column Excel has (row numbers count from 1, columns from 0).
+const MAX_ROW = 1048576;
+const MAX_COL = 16383;
+
+// How far down and across the person has gone on each sheet, by name, so the
+// grid keeps reaching there when the sheet is laid out again after an edit.
+const stretches = new Map();
+function stretchOf(sheet) {
+  let gone = stretches.get(sheet.name);
+  if (!gone) stretches.set(sheet.name, gone = { rows: 0, cols: 0 });
+  return gone;
+}
+
+/**
+ * Grow the grid when the person nears its far edge, the way Excel adds rows
+ * and columns under a scrollbar pulled to its end. Returns whether it grew.
+ */
+function stretchToView() {
+  const sheet = sheetNow();
+  if (!geom || !sheet) return false;
+  const gone = stretchOf(sheet);
+  const h = sheetBox.clientHeight, w = sheetBox.clientWidth;
+  let grew = false;
+  if (sheetBox.scrollTop + 2 * h > geom.headHigh + geom.paperDown && geom.lastRow < MAX_ROW) {
+    const want = indexAt(geom.tops, sheetBox.scrollTop + 2 * h, 1, MAX_ROW);
+    if (want > gone.rows) { gone.rows = want; grew = true; }
+  }
+  if (sheetBox.scrollLeft + 2 * w > geom.headWide + geom.paperAcross && geom.lastCol < MAX_COL) {
+    const want = indexAt(geom.cols, sheetBox.scrollLeft + 2 * w, 0, MAX_COL);
+    if (want > gone.cols) { gone.cols = want; grew = true; }
+  }
+  return grew;
+}
+
+/**
+ * The row (or column) at `px` along `edges`, where `edges[first]` is where the
+ * first one starts. Past the laid-out edges it counts on at the last size.
+ */
+function indexAt(edges, px, first, most) {
+  const end = edges.length - 1;
+  if (px < edges[end]) {
+    let low = first, high = end - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (edges[mid] <= px) low = mid; else high = mid - 1;
+    }
+    return low;
+  }
+  const size = Math.max(1, edges[end] - edges[end - 1]);
+  return Math.min(most, end - 1 + Math.ceil((px - edges[end]) / size));
+}
+
 function layout() {
   const sheet = sheetNow();
   if (!sheet) { geom = null; return null; }
@@ -1497,6 +1568,11 @@ function layout() {
   // And far enough that there is somewhere to type in an empty sheet.
   lastCol = Math.max(lastCol, 9);
   lastRow = Math.max(lastRow, 24);
+  // Past what is written, the grid reaches as far as the person has gone:
+  // scrolled or stepped to. Those rows are laid out by the cheap rule below,
+  // not measured, because there is nothing in them to measure.
+  const gone = stretchOf(sheet);
+  lastCol = Math.min(Math.max(lastCol, gone.cols), MAX_COL);
 
   const hiddenCols = new Set(sheet.hidden_cols || []);
   const cols = [0];
@@ -1544,22 +1620,42 @@ function layout() {
   // no scrollbar; the drawing runs to the edge of the window whatever the
   // sheet holds, and a screenful further, so that the grid never runs out from
   // under a box that turns out to be bigger than it measured.
-  const paper = { across: cols[lastCol + 1], down: tops[lastRow + 1] };
-  const room = 400;
-  const view = {
-    w: (sheetBox ? sheetBox.clientWidth : 0) + room,
-    h: (sheetBox ? sheetBox.clientHeight : 0) + room,
-  };
-  const spare = columnPixels(widthOf(sheet, lastCol + 1));
-  while (cols[cols.length - 1] < view.w && lastCol < 16383) {
-    lastCol += 1;
-    cols.push(cols[cols.length - 1] + spare);
-  }
+  // Excel's grid never ends where the writing does: a scrollbar can always be
+  // pulled a screen further, and pulling it grows the sheet again (see the
+  // scroll handler). So the scroll runs one window past the written cells or
+  // past where the person has gone, whichever is further.
   const line = Math.trunc((sheet.default_row_height || 15) * 96 / 72);
-  while (tops[tops.length - 1] < view.h && lastRow < 1048575) {
+  const cheapRow = (index) => {
+    const row = held.get(index);
+    if (row && row.hidden) return 0;
+    if (row && row.custom_height && row.height) return Math.trunc(row.height * 96 / 72);
+    return line;
+  };
+  while (lastRow < Math.min(gone.rows, MAX_ROW)) {
     lastRow += 1;
-    tops.push(tops[tops.length - 1] + line);
+    tops.push(tops[tops.length - 1] + cheapRow(lastRow));
   }
+  const window_ = {
+    w: sheetBox ? sheetBox.clientWidth : 0,
+    h: sheetBox ? sheetBox.clientHeight : 0,
+  };
+  const paper = {
+    across: cols[lastCol + 1] + (lastCol < MAX_COL ? window_.w : 0),
+    down: tops[lastRow + 1] + (lastRow < MAX_ROW ? window_.h : 0),
+  };
+  const room = 400;
+  const view = { w: paper.across + room, h: paper.down + room };
+  while (cols[cols.length - 1] < view.w && lastCol < MAX_COL) {
+    lastCol += 1;
+    cols.push(cols[cols.length - 1]
+      + (hiddenCols.has(lastCol) ? 0 : columnPixels(widthOf(sheet, lastCol))));
+  }
+  while (tops[tops.length - 1] < view.h && lastRow < MAX_ROW) {
+    lastRow += 1;
+    tops.push(tops[tops.length - 1] + cheapRow(lastRow));
+  }
+  paper.across = Math.min(paper.across, cols[lastCol + 1]);
+  paper.down = Math.min(paper.down, tops[lastRow + 1]);
 
   // The row-number strip is as wide as the widest number it has to show.
   const pen = measurer();
@@ -2457,6 +2553,14 @@ function saysShape(ink, said, box) {
   ink.restore();
 }
 
+/** Where a line of `ran` pixels starts between a cell's gutters. */
+function spotOf(placed, left, right, wide, ran) {
+  return placed === 'right' ? right - ran
+    : placed === 'center' || placed === 'centre' || placed === 'centerContinuous'
+      ? left + (wide - ran) / 2
+      : left;
+}
+
 /** Every cell of one band: grounds first, then rules, then the words. */
 function paintCells(ink, sheet, band, view) {
   const seen = {
@@ -2511,21 +2615,130 @@ function paintCells(ink, sheet, band, view) {
     paintCellFill(ink, held.cell.style, held.box);
   }
 
+  const indent = indentStep();
+  const strikes = new Map();
+  const measuredText = new Map();
+  const measure = (style, text, font) => {
+    const key = `${font}|${text}`;
+    if (!measuredText.has(key)) measuredText.set(key, cellTextMetrics(style, text, font));
+    return measuredText.get(key);
+  };
+  // Plain text runs on over empty neighbours and stops at the first cell
+  // that holds anything or belongs to a merge, as in Excel: left-aligned text
+  // to the right, right-aligned to the left, centred both ways.
+  const rowsByIndex = new Map(sheet.rows.map(r => [r.index, r]));
+  const runOn = (row, col, placed, box) => {
+    const filled = new Set();
+    for (const other of rowsByIndex.get(row)?.cells || []) {
+      if (other.col !== col && shownText(other) !== '') filled.add(other.col);
+    }
+    const stops = c => filled.has(c) || !!geom.covered.get(`${row},${c}`);
+    let left = box.left, right = box.right;
+    if (placed !== 'right') {
+      for (let c = col + 1; c <= geom.lastCol && right < band.x1; c += 1) {
+        if (stops(c)) break;
+        right = boxOf(row, c).right;
+      }
+    }
+    if (placed === 'right' || placed === 'center' || placed === 'centre' || placed === 'centerContinuous') {
+      for (let c = col - 1; c >= 0 && left > band.x0; c -= 1) {
+        if (stops(c)) break;
+        left = boxOf(row, c).left;
+      }
+    }
+    return { left, right };
+  };
+  // Lay the words out before the grid is drawn: as in Excel, the grid
+  // between cells is left out where run-on text crosses it.
+  const laid = [];
+  const crossed = new Map();
+  const skip = (gaps, at, from, to) => {
+    if (!gaps.has(at)) gaps.set(at, []);
+    gaps.get(at).push([from, to]);
+  };
+  for (const held of drawn) {
+    const covered = geom.covered.get(`${held.row},${held.cell.col}`);
+    if (covered && !covered.anchor) continue;
+    const text = shownText(held.cell);
+    if (text === '') continue;
+    const cell = held.cell;
+    const box = held.box;
+    const style = cell.style || {};
+    const font = fontOf(style);
+    const room = gutters(font);
+    const pushed = indent * (style.indent || 0);
+    const numeric = isNumber(cell);
+    const placed = style.horizontal_align
+      || (numeric ? 'right' : style.stacked_text ? 'center' : 'left');
+    const left = box.left + room[0] + (placed === 'left' ? pushed : 0);
+    const right = box.right - room[1] - (placed === 'right' ? pushed : 0);
+    const wide = right - left;
+    const lines = style.wrap_text
+      ? breakLines(font, text, wide)
+      : [text.split('\n').join('')];
+    // A cell's text is clipped to what it may cover: a wrapped or merged one
+    // keeps to itself, a plain one runs on over an empty neighbour.
+    const runsOn = !style.wrap_text && !covered && !numeric;
+    const span = runsOn ? runOn(held.row, cell.col, placed, box) : box;
+    if (runsOn && !style.stacked_text && (span.left < box.left || span.right > box.right)) {
+      const ran = measure(style, lines[0], font).width;
+      const spot = spotOf(placed, left, right, wide, ran);
+      const reach = [Math.max(span.left, spot), Math.min(span.right, spot + ran)];
+      for (let c = 0; c <= geom.lastCol + 1; c += 1) {
+        const edge = geom.cols[c];
+        if (edge <= reach[0] || edge >= reach[1]) continue;
+        skip(crossed, c, box.top, box.bottom);
+      }
+    }
+    laid.push({ held, covered, text, style, font, placed, left, right, wide, lines, span });
+  }
+
+  // A merge is one cell: no grid runs through it.
+  const crossedRows = new Map();
+  for (const held of sheet.merge_cells || []) {
+    const top = geom.tops[held.start_row], bottom = geom.tops[Math.min(held.end_row, geom.lastRow) + 1];
+    const left = geom.cols[held.start_col], right = geom.cols[Math.min(held.end_col, geom.lastCol) + 1];
+    if (top === undefined || left === undefined || bottom < band.y0 || top > band.y1
+      || right < band.x0 || left > band.x1) continue;
+    for (let col = held.start_col + 1; col <= Math.min(held.end_col, geom.lastCol); col += 1) {
+      skip(crossed, col, top, bottom);
+    }
+    for (let row = held.start_row + 1; row <= Math.min(held.end_row, geom.lastRow); row += 1) {
+      skip(crossedRows, row, left, right);
+    }
+  }
+
   // The grid Excel shows behind a sheet, which is not part of the sheet.
+  // `line(from, to)` draws one stretch; the gaps are where it is left out.
+  const gapped = (gaps, start, end, line) => {
+    let from = start;
+    for (const [low, high] of (gaps || []).sort((x, y) => x[0] - y[0])) {
+      if (low > from) line(from, Math.min(low, end));
+      from = Math.max(from, high);
+    }
+    if (from < end) line(from, end);
+  };
+  // A sheet can turn it off (<sheetView showGridLines="0">), as a form that
+  // rules its own lines does.
+  const grid = sheet.hide_grid_lines ? -1 : geom.lastCol + 1;
   ink.strokeStyle = '#D9D9D9';
   ink.lineWidth = 1;
   ink.beginPath();
-  for (let col = 0; col <= geom.lastCol + 1; col += 1) {
+  for (let col = 0; col <= grid; col += 1) {
     const edge = geom.cols[col];
     if (edge < band.x0 - 1 || edge > band.x1 + 1) continue;
-    ink.moveTo(edge + .5, band.y0);
-    ink.lineTo(edge + .5, Math.min(band.y1, seen.bottom));
+    gapped(crossed.get(col), band.y0, Math.min(band.y1, seen.bottom), (from, to) => {
+      ink.moveTo(edge + .5, from);
+      ink.lineTo(edge + .5, to);
+    });
   }
-  for (let row = 1; row <= geom.lastRow + 1; row += 1) {
+  for (let row = 1; row <= (sheet.hide_grid_lines ? 0 : geom.lastRow + 1); row += 1) {
     const edge = geom.tops[row];
     if (edge < band.y0 - 1 || edge > band.y1 + 1) continue;
-    ink.moveTo(band.x0, edge + .5);
-    ink.lineTo(Math.min(band.x1, seen.right), edge + .5);
+    gapped(crossedRows.get(row), band.x0, Math.min(band.x1, seen.right), (from, to) => {
+      ink.moveTo(from, edge + .5);
+      ink.lineTo(to, edge + .5);
+    });
   }
   ink.stroke();
 
@@ -2569,48 +2782,8 @@ function paintCells(ink, sheet, band, view) {
     }
   }
 
-  const indent = indentStep();
-  const strikes = new Map();
-  const measuredText = new Map();
-  const measure = (style, text, font) => {
-    const key = `${font}|${text}`;
-    if (!measuredText.has(key)) measuredText.set(key, cellTextMetrics(style, text, font));
-    return measuredText.get(key);
-  };
-  // Plain text runs on over empty neighbours and stops at the first cell
-  // that holds anything or belongs to a merge, as in Excel: left-aligned text
-  // to the right, right-aligned to the left, centred both ways.
-  const rowsByIndex = new Map(sheet.rows.map(r => [r.index, r]));
-  const runOn = (row, col, placed, box) => {
-    const filled = new Set();
-    for (const other of rowsByIndex.get(row)?.cells || []) {
-      if (other.col !== col && shownText(other) !== '') filled.add(other.col);
-    }
-    const stops = c => filled.has(c) || !!geom.covered.get(`${row},${c}`);
-    let left = box.left, right = box.right;
-    if (placed !== 'right') {
-      for (let c = col + 1; c <= geom.lastCol && right < band.x1; c += 1) {
-        if (stops(c)) break;
-        right = boxOf(row, c).right;
-      }
-    }
-    if (placed === 'right' || placed === 'center' || placed === 'centre' || placed === 'centerContinuous') {
-      for (let c = col - 1; c >= 0 && left > band.x0; c -= 1) {
-        if (stops(c)) break;
-        left = boxOf(row, c).left;
-      }
-    }
-    return { left, right };
-  };
-  for (const held of drawn) {
-    const covered = geom.covered.get(`${held.row},${held.cell.col}`);
-    if (covered && !covered.anchor) continue;
-    const text = shownText(held.cell);
-    if (text === '') continue;
-    const cell = held.cell;
+  for (const { held, text, style, font, placed, left, right, wide, lines, span } of laid) {
     const box = held.box;
-    const style = cell.style || {};
-    const font = fontOf(style);
     let strike;
     if (style.strikethrough) {
       if (!strikes.has(font)) {
@@ -2621,17 +2794,6 @@ function paintCells(ink, sheet, band, view) {
       }
       strike = strikes.get(font);
     }
-    const room = gutters(font);
-    const pushed = indent * (style.indent || 0);
-    const numeric = isNumber(cell);
-    const placed = style.horizontal_align
-      || (numeric ? 'right' : style.stacked_text ? 'center' : 'left');
-    const left = box.left + room[0] + (placed === 'left' ? pushed : 0);
-    const right = box.right - room[1] - (placed === 'right' ? pushed : 0);
-    const wide = right - left;
-    const lines = style.wrap_text
-      ? breakLines(font, text, wide)
-      : [text.split('\n').join('')];
 
     ink.font = font;
     ink.fillStyle = tint(style.font_color, '#000000');
@@ -2643,10 +2805,6 @@ function paintCells(ink, sheet, band, view) {
       : place === 'center' || place === 'centre' ? Math.floor(slack / 2) : slack);
 
     ink.save();
-    // A cell's text is clipped to what it may cover: a wrapped or merged one
-    // keeps to itself, a plain one runs on over an empty neighbour.
-    const runsOn = !style.wrap_text && !covered && !numeric;
-    const span = runsOn ? runOn(held.row, cell.col, placed, box) : box;
     ink.beginPath();
     ink.rect(span.left, box.top, span.right - span.left, box.bottom - box.top);
     ink.clip();
@@ -2664,10 +2822,7 @@ function paintCells(ink, sheet, band, view) {
       lines.forEach((one, step) => {
         const measured = measure(style, one, font);
         const ran = measured.width;
-        const spot = placed === 'right' ? right - ran
-          : placed === 'center' || placed === 'centre' || placed === 'centerContinuous'
-            ? left + (wide - ran) / 2
-            : left;
+        const spot = spotOf(placed, left, right, wide, ran);
         const base = down + line * step + Math.round(size * .92);
         paintCellText(ink, one, spot, base, measured);
         if (style.underline) ink.fillRect(spot, base + 2, ran, 1);
@@ -2793,15 +2948,14 @@ function paintSelection(ink, view) {
   const w = far.x + far.w - corner.x;
   const h = far.y + far.h - corner.y;
   if (spread()) {
+    // The block is tinted all but the cell that takes what is typed, which
+    // keeps its own fill, rules and words, as in Excel.
     ink.fillStyle = 'rgba(46, 125, 79, .10)';
-    ink.fillRect(x, y, w, h);
-    // The cell that takes what is typed stays white inside the block.
+    ink.beginPath();
+    ink.rect(x, y, w, h);
     const here = rectOf(at.row, at.col);
-    if (here) {
-      ink.fillStyle = '#FFFFFF';
-      ink.fillRect(here.x + 1, here.y + 1, here.w - 1, here.h - 1);
-      paintOne(ink, at.row, at.col, here);
-    }
+    if (here) ink.rect(here.x + 1, here.y + 1, here.w - 1, here.h - 1);
+    ink.fill('evenodd');
   }
   ink.strokeStyle = '#2E7D4F';
   ink.lineWidth = 2;
@@ -2846,32 +3000,6 @@ function paintSelection(ink, view) {
       ink.fill();
     }
   }
-  ink.restore();
-}
-
-/** One cell repainted over the white of the active box inside a selection. */
-function paintOne(ink, row, col, rect) {
-  const cell = heldAt(row, col);
-  if (!cell) return;
-  const text = shownText(cell);
-  if (text === '') return;
-  const style = cell.style || {};
-  const font = fontOf(style);
-  const room = gutters(font);
-  const placed = style.horizontal_align || (isNumber(cell) ? 'right' : 'left');
-  const size = Math.round((style.font_size ?? book?.default_style?.font_size ?? 11) * 96 / 72);
-  ink.save();
-  ink.beginPath();
-  ink.rect(rect.x, rect.y, rect.w, rect.h);
-  ink.clip();
-  ink.font = font;
-  ink.fillStyle = tint(style.font_color, '#000000');
-  const ran = inkWidth(font, text);
-  const wide = rect.w - room[0] - room[1];
-  const spot = placed === 'right' ? rect.x + rect.w - room[1] - ran
-    : placed === 'center' || placed === 'centre' ? rect.x + room[0] + (wide - ran) / 2
-      : rect.x + room[0];
-  ink.fillText(text, spot, rect.y + rect.h - Math.round(size * .28));
   ink.restore();
 }
 
@@ -3266,6 +3394,11 @@ function describeCell(address, cell) {
 
 // Anything past this and the sheet would visibly stop responding.
 const PATIENCE = 300;
+// The estimate errs heavy on purpose, so a workbook it puts over PATIENCE is
+// still tried: `recompute` times the real thing and closes the gate if it was
+// slow. Only one this far over is not tried at all, because that first try
+// would itself hang the page.
+const HOPELESS = PATIENCE * 10;
 let liveCalc = true;
 let anyFormulas = false;
 let weight = 0;
@@ -3311,14 +3444,17 @@ function sayCalc(why) {
 
 function weighCalc() {
   weight = calcCost();
-  liveCalc = weight <= PATIENCE;
-  sayCalc(liveCalc ? '' :
-    'too large to work out formulas as you type — Excel will do it on open');
+  liveCalc = weight <= HOPELESS;
+  sayCalc(liveCalc ? '' : t('tooLarge'));
 }
 
-/** Ask the engine what everything comes to now. */
-function recompute() {
-  if (!book || !anyFormulas || !liveCalc) return;
+/**
+ * Ask the engine what everything comes to now. `asked` is F9: it works the
+ * formulas out even where they are not worked out as you type, as Excel's
+ * manual calculation does.
+ */
+function recompute(asked) {
+  if (!book || !anyFormulas || (!liveCalc && !asked)) return;
   const started = performance.now();
   try {
     // The browser has no clock the engine can reach, so it is told what the
@@ -3334,12 +3470,12 @@ function recompute() {
     // A formula the evaluator cannot read is not a reason to stop showing the
     // sheet; leave every cached value as it was.
     liveCalc = false;
-    sayCalc(`formulas could not be worked out: ${error}`);
+    sayCalc(t('calcFailed') + error);
     return;
   }
   // The estimate is a guess about a machine this code has never run on. What
   // it actually took is not, so let that have the last word.
-  if (performance.now() - started > PATIENCE) {
+  if (performance.now() - started > PATIENCE && liveCalc) {
     liveCalc = false;
     sayCalc(t('tooSlow'));
   }
@@ -3606,11 +3742,21 @@ function facesUsed() {
   return seen;
 }
 
-/** Offer the workbook's own faces. Called when a workbook is opened. */
+// After the workbook's own, the faces Office offers on a Japanese machine.
+// Oxi draws each of them (from a metric-compatible stand-in where the machine
+// has not got it), and a name chosen here is what the file is saved with.
+const OFFICE_FACES = ['游ゴシック', '游明朝', 'ＭＳ Ｐゴシック', 'ＭＳ ゴシック',
+  'ＭＳ Ｐ明朝', 'ＭＳ 明朝', 'メイリオ', 'Meiryo UI', 'BIZ UDPゴシック',
+  'BIZ UDゴシック', 'BIZ UDP明朝', 'BIZ UD明朝', 'Calibri', 'Cambria', 'Arial',
+  'Century', 'Times New Roman', 'Segoe UI', 'Verdana', 'Courier New'];
+
+/** Offer the workbook's own faces, then Office's. Called when one is opened. */
 function sayFaces() {
   if (!faceList || !book) return;
   faceList.innerHTML = '';
-  for (const name of facesUsed()) {
+  const offered = facesUsed();
+  for (const name of OFFICE_FACES) if (!offered.includes(name)) offered.push(name);
+  for (const name of offered) {
     const option = document.createElement('option');
     option.value = name;
     faceList.appendChild(option);
@@ -4010,15 +4156,40 @@ if (rulesBox) {
   });
 }
 if (faceBox) {
-  // Enter applies it and hands the keyboard back; leaving the box applies it
-  // too, since typing a name and clicking away plainly means it.
+  // A browser offers only the suggestions that match what the box holds, so
+  // with the current face in it the list is that one face. The box is emptied
+  // while it has the focus — the face stays on show as its placeholder — and
+  // what it held comes back if nothing was chosen.
+  let wearing = '';
+  faceBox.addEventListener('focus', () => {
+    wearing = faceBox.value;
+    faceBox.placeholder = wearing;
+    faceBox.value = '';
+  });
+  const chosen = () => {
+    const name = faceBox.value.trim();
+    if (name && name !== wearing) wearFace(name);
+  };
+  faceBox.addEventListener('blur', () => {
+    faceBox.placeholder = t('font');
+    if (!faceBox.value.trim()) faceBox.value = wearing;
+  });
+  // Enter applies it and hands the keyboard back; picking from the list or
+  // leaving the box applies it too, since that plainly means it.
   faceBox.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { faceBox.value = ''; focusGrid(); return; }
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    wearFace(faceBox.value);
+    chosen();
     focusGrid();
   });
-  faceBox.addEventListener('change', () => wearFace(faceBox.value));
+  faceBox.addEventListener('change', chosen);
+  // Picking from the list arrives as an input with no keystroke behind it.
+  faceBox.addEventListener('input', (event) => {
+    if (event.inputType && event.inputType !== 'insertReplacementText') return;
+    chosen();
+    focusGrid();
+  });
 }
 if (sizeBox) {
   sizeBox.addEventListener('keydown', (event) => {
@@ -4733,20 +4904,40 @@ function fieldOf(text) {
   return /[\t\n\r"]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
-function selectionText() {
+// What another program gets is what the cells show, as Excel gives it: a
+// formula's result, a date as a date. Pasting back into this sheet wants the
+// cells themselves, so `copied` keeps those beside the text that went out.
+let copied = null;
+
+/** The selection as the grid shows it, or (`stored`) as it holds it. */
+function selectionGrid(stored) {
   const box = region();
   const lines = [];
   for (let row = box.top; row <= box.bottom; row++) {
     const cells = [];
     for (let col = box.left; col <= box.right; col++) {
-      cells.push(fieldOf(contentOf(heldAt(row, col))));
+      const cell = heldAt(row, col);
+      cells.push(stored ? contentOf(cell) : cell ? shownText({ ...cell, style: cell.style || {} }) : '');
     }
-    lines.push(cells.join('\t'));
+    lines.push(cells);
   }
-  return lines.join('\n');
+  return lines;
+}
+
+function selectionText() {
+  return selectionGrid(false).map(line => line.map(fieldOf).join('\t')).join('\n');
+}
+
+/** Put the selection on the clipboard, and remember what it holds. */
+function copyOut(event) {
+  const text = selectionText();
+  event.clipboardData.setData('text/plain', text);
+  event.clipboardData.setData('text/html', selectionHtml());
+  copied = { text, cells: selectionGrid(true) };
 }
 
 function selectionHtml() {
+  const shown = selectionGrid(false);
   const box = region();
   const safe = (text) => text.replace(/[&<>]/g, (one) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;',
@@ -4755,7 +4946,7 @@ function selectionHtml() {
   for (let row = box.top; row <= box.bottom; row++) {
     const cells = [];
     for (let col = box.left; col <= box.right; col++) {
-      cells.push('<td>' + safe(contentOf(heldAt(row, col))) + '</td>');
+      cells.push('<td>' + safe(shown[row - box.top][col - box.left]) + '</td>');
     }
     lines.push('<tr>' + cells.join('') + '</tr>');
   }
@@ -4845,8 +5036,7 @@ function busyElsewhere() {
 
 document.addEventListener('copy', (event) => {
   if (busyElsewhere()) return;
-  event.clipboardData.setData('text/plain', selectionText());
-  event.clipboardData.setData('text/html', selectionHtml());
+  copyOut(event);
   event.preventDefault();
 });
 
@@ -4858,8 +5048,7 @@ let cutFrom = null;
 
 document.addEventListener('cut', (event) => {
   if (busyElsewhere()) return;
-  event.clipboardData.setData('text/plain', selectionText());
-  event.clipboardData.setData('text/html', selectionHtml());
+  copyOut(event);
   event.preventDefault();
   // The formatting travels with the cells. Cutting a column of dates and
   // pasting it elsewhere should not turn them into serial numbers on the way,
@@ -4898,7 +5087,9 @@ document.addEventListener('paste', (event) => {
         for (let col = moving.left; col <= moving.right; col++) put(row, col, '');
       }
     }
-    pasteGrid(asGrid(text), moving);
+    // Our own copy comes back as the cells it was, formulas and all; text
+    // from anywhere else is read as the values it shows.
+    pasteGrid(copied && copied.text === text ? copied.cells : asGrid(text), moving);
   });
   paint();
 });
@@ -5222,11 +5413,19 @@ function extent() {
 // `extend` keeps the anchor where it is and drags the far corner of the
 // selection to the new cell, which is what Shift does to every movement key.
 function goTo(row, col, keepTabHome, extend) {
-  const bounds = extent();
+  // A step can leave the laid-out grid — Excel's runs to row 1,048,576 — and
+  // the grid follows it there.
   const spot = {
-    row: Math.min(Math.max(1, row), bounds.rows),
-    col: Math.min(Math.max(0, col), bounds.cols),
+    row: Math.min(Math.max(1, row), MAX_ROW),
+    col: Math.min(Math.max(0, col), MAX_COL),
   };
+  const sheet = sheetNow();
+  if (geom && sheet && (spot.row > geom.lastRow || spot.col > geom.lastCol)) {
+    const gone = stretchOf(sheet);
+    gone.rows = Math.max(gone.rows, spot.row);
+    gone.cols = Math.max(gone.cols, spot.col);
+    draw();
+  }
   reach = { row: spot.row, col: spot.col };
   if (!extend) {
     at = { row: spot.row, col: spot.col };
@@ -5645,6 +5844,11 @@ function onKey(event) {
       event.preventDefault();
       edit(null);
       break;
+    case 'F9':
+      event.preventDefault();
+      recompute(true);
+      draw();
+      break;
     case 'Escape':
       event.preventDefault();
       dropCut();
@@ -5769,7 +5973,7 @@ sheetBox.addEventListener('scroll', () => {
       editor.input.style.top = `${sheetBox.scrollTop + rect.y}px`;
     }
   }
-  paintSheet();
+  if (stretchToView()) draw(); else paintSheet();
 }, { passive: true });
 
 window.addEventListener('resize', () => { if (geom) paintSheet(); });
@@ -5903,6 +6107,7 @@ async function open(data, name, modifiedMilliseconds) {
     return;
   }
   shown = 0;
+  stretches.clear();
   weighCalc();
   markConditional();
   markFrozen();
@@ -6119,6 +6324,7 @@ function reportMacro(execution) {
 
 function clearClosedMacroWorkbookView() {
   book = null; source = null; fileName = ''; macroSourceFileMetadata = undefined; shown = 0; geom = null;
+  stretches.clear();
   macroProjectSource = ''; macroSourceBound = false; macroSourceBaseline = '';
   macroSourceDirty = false; macroSourceRevision++;
   beyondValues = false; conditional.clear();

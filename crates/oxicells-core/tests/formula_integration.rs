@@ -67,6 +67,7 @@ fn eval(formula: &str, inputs: &[(u32, u32, CellValue)]) -> CellValue {
         first_font: None,
         frozen_rows: 0,
         frozen_cols: 0,
+        hide_grid_lines: false,
         merge_cells: vec![],
         hidden_cols: Vec::new(),
         auto_filter: None,

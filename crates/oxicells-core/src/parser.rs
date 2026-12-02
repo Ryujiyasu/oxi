@@ -5349,6 +5349,8 @@ fn parse_worksheet(
     let mut default_row_height: f32 = 15.0;
     let mut frozen_rows: u32 = 0;
     let mut frozen_cols: u32 = 0;
+    let mut hide_grid_lines = false;
+    let mut seen_sheet_view = false;
     let mut default_row_custom = false;
     // The fonts <col> styles put on their columns. A row's height is
     // measured from these, not from the number the sheet or the row states.
@@ -5416,6 +5418,12 @@ fn parse_worksheet(
                 let name = local_name(e.name().as_ref());
                 note_unsupported(&name, &mut unsupported);
                 match name.as_str() {
+                    // <sheetView showGridLines="0"> hides the grid. Only the
+                    // first view is the one Excel opens with.
+                    "sheetView" if !seen_sheet_view => {
+                        seen_sheet_view = true;
+                        hide_grid_lines = matches!(get_attr(&e, "showGridLines").as_deref(), Some("0") | Some("false"));
+                    }
                     "sheetProtection" => {
                         protected = is_true(get_attr(&e, "sheet").as_deref());
                         protection = Some(sheet_protection_from(&e));
@@ -5767,6 +5775,12 @@ fn parse_worksheet(
                     "sheetProtection" => {
                         protected = is_true(get_attr(&e, "sheet").as_deref());
                         protection = Some(sheet_protection_from(&e));
+                    }
+                    // <sheetView showGridLines="0"> hides the grid. Only the
+                    // first view is the one Excel opens with.
+                    "sheetView" if !seen_sheet_view => {
+                        seen_sheet_view = true;
+                        hide_grid_lines = matches!(get_attr(&e, "showGridLines").as_deref(), Some("0") | Some("false"));
                     }
                     // <tabColor rgb="FF00B050"/> -- the sheet tab's colour.
                     "tabColor" => {
@@ -6140,6 +6154,7 @@ fn parse_worksheet(
         first_font,
         frozen_rows,
         frozen_cols,
+        hide_grid_lines,
         merge_cells,
         auto_filter,
         declared_range,
