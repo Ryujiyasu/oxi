@@ -57,7 +57,7 @@ function liftBinding(name) {
 // The fill's tables come across as they are written, not as a copy: the eleven
 // lists were read out of Excel, and a test holding its own copy of them would
 // go on passing after the page's had drifted.
-const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH'].map(liftBinding).join('\n');
+const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH', 'PATIENCE', 'HOPELESS'].map(liftBinding).join('\n');
 
 const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside',
   'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionGrid', 'selectionText', 'fieldOf',
@@ -315,7 +315,7 @@ export { select, seat, box, cells, seed, put, tally, countBox, stepInside,
          change, undo, redo, unsaved, forget, rule, wearRules, findNext,
          wearMerge, merged, mergesMet,
          wearFace, wearSize, wearInk, wearFill, agreedOn,
-         calcCost, shapeBook };
+         calcCost, shapeBook, HOPELESS };
 `));
 
 let failures = 0;
@@ -355,6 +355,21 @@ is('fourteen thousand cells and two thousand formulas does not — 344ms',
   wouldRun(14568, 2529), false);
 is('and six hundred thousand cells certainly does not — 22 seconds',
   wouldRun(645209, 0), false);
+
+// Over the budget is not the same as never tried. The estimate errs heavy, so
+// the page tries anything short of HOPELESS and lets the measured time close
+// the gate; a journal workbook of six thousand formulas, which the estimate
+// put over and which therefore never updated as you typed, is now worked out.
+const wouldTry = (cells, formulas) => {
+  grid.shapeBook(cells, formulas);
+  return grid.calcCost() <= grid.HOPELESS;
+};
+is('six thousand formulas over three sheets is tried',
+  wouldTry(6100, 6000), true);
+is('so is fourteen thousand cells — the clock closes the gate if it must',
+  wouldTry(14568, 2529), true);
+is('six hundred thousand cells is not even tried — the first go would hang',
+  wouldTry(645209, 0), false);
 
 
 // ── Finding something ───────────────────────────────────────────────────────

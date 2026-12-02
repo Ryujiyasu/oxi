@@ -711,7 +711,9 @@ const I18N = {
     addSheet: 'Add a sheet',
     oneSheet: 'A workbook must keep at least one sheet.',
     badName: 'A sheet name cannot be over 31 characters or contain : \\ / ? * [ ]',
-    tooSlow: 'too slow to work out formulas as you type — Excel will do it on open',
+    tooSlow: 'Formulas are not worked out as you type in this workbook (too slow) — press F9 to work them out; Excel will on open',
+    tooLarge: 'Formulas are not worked out as you type in this workbook (too large) — press F9 to work them out; Excel will on open',
+    calcFailed: 'Formulas could not be worked out: ',
     macroTitle: 'Macros', macroWorkbook: 'Workbook', macroSource: 'VBA source', macroProc: 'Procedure',
     macroArgs: 'Arguments (JSON array)', close: 'Close', run: 'Run',
     noWorkbook: 'No workbook is open.',
@@ -791,7 +793,9 @@ const I18N = {
     addSheet: 'シートを追加',
     oneSheet: 'ブックにはシートが少なくとも 1 枚必要です。',
     badName: 'シート名は 31 文字以内で、: \\ / ? * [ ] は使えません',
-    tooSlow: '入力のたびに数式を計算するには重すぎます — 開いたときに Excel が計算します',
+    tooSlow: 'このブックは計算に時間がかかるため、入力のたびの数式の再計算を止めています。F9 キーで再計算できます（Excel では開いたときに計算されます）',
+    tooLarge: 'このブックは大きいため、入力のたびの数式の再計算を止めています。F9 キーで再計算できます（Excel では開いたときに計算されます）',
+    calcFailed: '数式を計算できませんでした: ',
     macroTitle: 'マクロ', macroWorkbook: 'ブック', macroSource: 'VBA ソース', macroProc: 'プロシージャ',
     macroArgs: '引数（JSON 配列）', close: '閉じる', run: '実行',
     noWorkbook: '開いているブックはありません。',
@@ -3295,6 +3299,11 @@ function describeCell(address, cell) {
 
 // Anything past this and the sheet would visibly stop responding.
 const PATIENCE = 300;
+// The estimate errs heavy on purpose, so a workbook it puts over PATIENCE is
+// still tried: `recompute` times the real thing and closes the gate if it was
+// slow. Only one this far over is not tried at all, because that first try
+// would itself hang the page.
+const HOPELESS = PATIENCE * 10;
 let liveCalc = true;
 let anyFormulas = false;
 let weight = 0;
@@ -3340,14 +3349,17 @@ function sayCalc(why) {
 
 function weighCalc() {
   weight = calcCost();
-  liveCalc = weight <= PATIENCE;
-  sayCalc(liveCalc ? '' :
-    'too large to work out formulas as you type — Excel will do it on open');
+  liveCalc = weight <= HOPELESS;
+  sayCalc(liveCalc ? '' : t('tooLarge'));
 }
 
-/** Ask the engine what everything comes to now. */
-function recompute() {
-  if (!book || !anyFormulas || !liveCalc) return;
+/**
+ * Ask the engine what everything comes to now. `asked` is F9: it works the
+ * formulas out even where they are not worked out as you type, as Excel's
+ * manual calculation does.
+ */
+function recompute(asked) {
+  if (!book || !anyFormulas || (!liveCalc && !asked)) return;
   const started = performance.now();
   try {
     // The browser has no clock the engine can reach, so it is told what the
@@ -3363,12 +3375,12 @@ function recompute() {
     // A formula the evaluator cannot read is not a reason to stop showing the
     // sheet; leave every cached value as it was.
     liveCalc = false;
-    sayCalc(`formulas could not be worked out: ${error}`);
+    sayCalc(t('calcFailed') + error);
     return;
   }
   // The estimate is a guess about a machine this code has never run on. What
   // it actually took is not, so let that have the last word.
-  if (performance.now() - started > PATIENCE) {
+  if (performance.now() - started > PATIENCE && liveCalc) {
     liveCalc = false;
     sayCalc(t('tooSlow'));
   }
@@ -5693,6 +5705,11 @@ function onKey(event) {
     case 'F2':
       event.preventDefault();
       edit(null);
+      break;
+    case 'F9':
+      event.preventDefault();
+      recompute(true);
+      draw();
       break;
     case 'Escape':
       event.preventDefault();
