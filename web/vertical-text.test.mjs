@@ -92,9 +92,13 @@ for (const [file, entry] of [
         ? '\nrenderText(ctx, elem);' : '\nrenderPageToCanvas(ctx, { elements: [elem] });');
     }
     const drawEntry = new Function('ctx', 'elem', 'renderVerticalText',
-      'textBaseline', 'drawRegisteredText', 'get_font_glyph_outline', body);
+      'textBaseline', 'drawRegisteredText', 'get_font_glyph_outline', 'fontLoader', body);
+    // The pages ask their font loader whether a stand-in face paints the run;
+    // false is the machine's own face, which these expectations assume.
+    const fontLoader = { standInFit: () => false };
     const draw = (ctx, elem, vertical) => drawEntry(ctx, elem, vertical,
-      textBaseline, drawRegisteredText, () => assert.fail('Plain text requested a font outline'));
+      textBaseline, drawRegisteredText, () => assert.fail('Plain text requested a font outline'),
+      fontLoader);
     const ctx = canvas();
     draw(ctx, { ...column, kind: 'text', text: '日本' }, renderVerticalText);
     assert.deepEqual(ctx.calls, [['fillText', '日', 24, 38.5], ['fillText', '本', 24, 48.5]]);

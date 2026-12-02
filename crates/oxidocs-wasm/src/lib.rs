@@ -1820,6 +1820,7 @@ pub fn edit_pptx_with_splits(
 
 /// One structural edit on a .pptx, from JavaScript. `op` names the edit; slide
 /// and shape indices are 0-based and use the same shape count as the text edits.
+#[cfg(any(feature = "suite", feature = "slides"))]
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum JsSlideStructOp {
