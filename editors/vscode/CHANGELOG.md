@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Slide shows fill the screen.** Starting a slide show turns on Zen Mode
+  (the window goes full screen; the side bar, panel and status bar are
+  hidden), and ending it with Esc or on the last slide puts the layout back.
+  Before, the show only filled the editor tab.
+
 ## 0.9.15
 
 - **CSV and TSV files open as a spreadsheet.** *Oxidocs: Open as spreadsheet*

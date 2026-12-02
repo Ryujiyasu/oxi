@@ -228,7 +228,18 @@ class OxiEditorProvider {
     }
 
     document.panel = panel;
+    // A slide show runs in Zen Mode, which makes the window full screen and
+    // hides the side bar, panel and status bar; the show's end (or the tab
+    // closing mid-show) puts the layout back. Only a Zen Mode the show turned
+    // on is turned off again.
+    let zenForShow = false;
+    const setShowZen = (on) => {
+      if (on === zenForShow) return;
+      zenForShow = on;
+      vscode.commands.executeCommand('workbench.action.toggleZenMode');
+    };
     panel.onDidDispose(() => {
+      setShowZen(false);
       if (document.panel === panel) document.panel = null;
     });
     panel.webview.html = withWebviewHead(html, panel.webview, mediaRoot, page);
@@ -256,6 +267,9 @@ class OxiEditorProvider {
               redo: () => document.panel?.webview.postMessage({ type: 'oxi:redo' }),
             });
           }
+          break;
+        case 'oxi:slideshow':
+          setShowZen(!!msg.active);
           break;
         case 'oxi:requestUndo':
           vscode.commands.executeCommand('undo');

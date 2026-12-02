@@ -5540,6 +5540,7 @@ function startSlideShow(from = 0) {
         window.removeEventListener('resize', show);
         if (document.fullscreenElement === overlay) document.exitFullscreen().catch(() => {});
         overlay.remove();
+        document.dispatchEvent(new CustomEvent('oxi:slideshow', { detail: { active: false } }));
     };
     const go = (next) => {
         if (next >= count) return end();
@@ -5566,6 +5567,9 @@ function startSlideShow(from = 0) {
     document.body.appendChild(overlay);
     overlay.focus();
     show();
+    // A host that can make its own window full screen (the VS Code extension,
+    // whose webview may not ask the browser for it) is told the show is on.
+    document.dispatchEvent(new CustomEvent('oxi:slideshow', { detail: { active: true } }));
     if (overlay.requestFullscreen) {
         overlay.requestFullscreen().then(() => {
             document.addEventListener('fullscreenchange', onFullscreen);

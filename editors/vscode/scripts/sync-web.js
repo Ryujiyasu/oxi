@@ -54,6 +54,11 @@ const BRIDGE = `
 const __oxiVscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 if (__oxiVscode) {
     document.body.classList.add('oxi-vscode-host');
+    // A slide show asks VS Code for the whole screen: the webview may not
+    // take the browser's full screen itself.
+    document.addEventListener('oxi:slideshow', (event) => {
+        __oxiVscode.postMessage({ type: 'oxi:slideshow', active: !!(event.detail && event.detail.active) });
+    });
     const __oxiToBase64 = (bytes) => {
         let s = '';
         for (let i = 0; i < bytes.length; i += 0x8000) {
