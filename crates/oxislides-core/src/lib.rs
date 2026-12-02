@@ -8,6 +8,7 @@ pub mod font_adv_local;
 pub mod ir;
 pub mod layout;
 mod normalize;
+pub mod notes;
 pub mod parser;
 pub mod structure;
 pub mod theme;
@@ -18,6 +19,14 @@ pub use parser::parse_pptx;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speaker_notes_come_with_their_slides() {
+        let data = include_bytes!("../../../tests/fixtures/speaker_notes.pptx");
+        let pres = parse_pptx(data).expect("parse failed");
+        let notes: Vec<Option<&str>> = pres.slides.iter().map(|s| s.notes.as_deref()).collect();
+        assert_eq!(notes, vec![Some("最初に挨拶\n売上は 120%\n次の行"), None, Some("A & B <C>")]);
+    }
 
     #[test]
     fn test_parse_basic_pptx() {

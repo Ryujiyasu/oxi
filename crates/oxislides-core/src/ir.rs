@@ -256,6 +256,10 @@ pub struct Slide {
     /// same reason: a picture fill has no single colour and no ramp.
     #[serde(default)]
     pub background_image: Option<SlideBackgroundImage>,
+    /// The slide's speaker notes as plain text, one line per paragraph, for
+    /// the presenter view. None when the slide has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 /// A slide background picture fill.
