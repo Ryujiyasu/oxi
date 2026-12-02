@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.15
 
 - **CSV and TSV files open as a spreadsheet.** *Oxidocs: Open as spreadsheet*
   (title bar button, Explorer right-click, or *Open With…*) shows a `.csv` /
@@ -9,6 +9,35 @@
   quoting; formulas are saved as their results, as Excel does. Only fields
   that read back unchanged become numbers, so `007` and `1.50` are kept.
   Text files still open in the text editor by default.
+- **Workbooks written without cell references** (the Marketplace's own
+  report, for one) no longer draw every column on top of each other in
+  column A, and their ISO dates (`t="d"`) read as dates.
+
+PowerPoint decks get the editing they were missing:
+- **New Slide** on Home and Insert, and Ctrl+M: after the current slide, on
+  its layout (Title and Content after a title slide), with the layout's
+  empty placeholders ready to type into.
+- **Slides menu** on the thumbnails (right-click): Cut, Copy, Paste, New,
+  Duplicate and Delete, also as Ctrl+X/C/V, Ctrl+D and Delete. Slides paste
+  between decks opened in the same tab session. Text copy and paste inside a
+  text box is unchanged.
+- **Insert › Text Box**: click or drag on the slide and type.
+- **Insert › Picture**: from a file, by pasting, or by dropping an image on
+  the slide; placed at its own size, shrunk to fit and centred.
+- **Design › Themes and Variants**: Office's colour schemes and font pairs.
+  Only the theme part of the file changes.
+- Every one of these marks the file modified, is saved with Ctrl+S, and is
+  undone with Ctrl+Z.
+
+Spreadsheets:
+- **Pivot tables, Solver and charts** in the Excel editor: insert a pivot
+  table or a chart from the selection, refresh pivots, run the sheet's
+  Solver model. Charts in the workbook are now drawn on the grid.
+
+Word documents:
+- **Vertical text** (縦書き), such as a table cell's label, can be clicked,
+  typed into and selected. Before, a click below its first character landed
+  in the next cell.
 
 ## 0.9.14
 
