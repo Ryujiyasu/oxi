@@ -1258,8 +1258,23 @@ function paintCellText(ink, text, x, baseline, measured) {
     return;
   }
   for (let index = 0; index < measured.letters.length; index += 1) {
-    ink.fillText(measured.letters[index], x, baseline);
-    x += measured.advances[index];
+    const letter = measured.letters[index];
+    const room = measured.advances[index];
+    // The advances are Excel's, from the cell's own face. Where the machine
+    // has not got that face (Aptos Narrow on a Mac or Linux), the browser's
+    // stand-in can be wider, and its digits would run into each other; such
+    // a glyph is narrowed to the room Excel gives it.
+    const drawn = advance(ink.font, letter);
+    if (drawn > room + 0.5 && room > 0) {
+      ink.save();
+      ink.translate(x, baseline);
+      ink.scale(room / drawn, 1);
+      ink.fillText(letter, 0, 0);
+      ink.restore();
+    } else {
+      ink.fillText(letter, x, baseline);
+    }
+    x += room;
   }
 }
 
@@ -2626,10 +2641,13 @@ function paintCells(ink, sheet, band, view) {
     }
     if (from < end) line(from, end);
   };
+  // A sheet can turn it off (<sheetView showGridLines="0">), as a form that
+  // rules its own lines does.
+  const grid = sheet.hide_grid_lines ? -1 : geom.lastCol + 1;
   ink.strokeStyle = '#D9D9D9';
   ink.lineWidth = 1;
   ink.beginPath();
-  for (let col = 0; col <= geom.lastCol + 1; col += 1) {
+  for (let col = 0; col <= grid; col += 1) {
     const edge = geom.cols[col];
     if (edge < band.x0 - 1 || edge > band.x1 + 1) continue;
     gapped(crossed.get(col), band.y0, Math.min(band.y1, seen.bottom), (from, to) => {
@@ -2637,7 +2655,7 @@ function paintCells(ink, sheet, band, view) {
       ink.lineTo(edge + .5, to);
     });
   }
-  for (let row = 1; row <= geom.lastRow + 1; row += 1) {
+  for (let row = 1; row <= (sheet.hide_grid_lines ? 0 : geom.lastRow + 1); row += 1) {
     const edge = geom.tops[row];
     if (edge < band.y0 - 1 || edge > band.y1 + 1) continue;
     gapped(crossedRows.get(row), band.x0, Math.min(band.x1, seen.right), (from, to) => {
@@ -3647,11 +3665,21 @@ function facesUsed() {
   return seen;
 }
 
-/** Offer the workbook's own faces. Called when a workbook is opened. */
+// After the workbook's own, the faces Office offers on a Japanese machine.
+// Oxi draws each of them (from a metric-compatible stand-in where the machine
+// has not got it), and a name chosen here is what the file is saved with.
+const OFFICE_FACES = ['游ゴシック', '游明朝', 'ＭＳ Ｐゴシック', 'ＭＳ ゴシック',
+  'ＭＳ Ｐ明朝', 'ＭＳ 明朝', 'メイリオ', 'Meiryo UI', 'BIZ UDPゴシック',
+  'BIZ UDゴシック', 'BIZ UDP明朝', 'BIZ UD明朝', 'Calibri', 'Cambria', 'Arial',
+  'Century', 'Times New Roman', 'Segoe UI', 'Verdana', 'Courier New'];
+
+/** Offer the workbook's own faces, then Office's. Called when one is opened. */
 function sayFaces() {
   if (!faceList || !book) return;
   faceList.innerHTML = '';
-  for (const name of facesUsed()) {
+  const offered = facesUsed();
+  for (const name of OFFICE_FACES) if (!offered.includes(name)) offered.push(name);
+  for (const name of offered) {
     const option = document.createElement('option');
     option.value = name;
     faceList.appendChild(option);
@@ -4051,15 +4079,40 @@ if (rulesBox) {
   });
 }
 if (faceBox) {
-  // Enter applies it and hands the keyboard back; leaving the box applies it
-  // too, since typing a name and clicking away plainly means it.
+  // A browser offers only the suggestions that match what the box holds, so
+  // with the current face in it the list is that one face. The box is emptied
+  // while it has the focus — the face stays on show as its placeholder — and
+  // what it held comes back if nothing was chosen.
+  let wearing = '';
+  faceBox.addEventListener('focus', () => {
+    wearing = faceBox.value;
+    faceBox.placeholder = wearing;
+    faceBox.value = '';
+  });
+  const chosen = () => {
+    const name = faceBox.value.trim();
+    if (name && name !== wearing) wearFace(name);
+  };
+  faceBox.addEventListener('blur', () => {
+    faceBox.placeholder = t('font');
+    if (!faceBox.value.trim()) faceBox.value = wearing;
+  });
+  // Enter applies it and hands the keyboard back; picking from the list or
+  // leaving the box applies it too, since that plainly means it.
   faceBox.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { faceBox.value = ''; focusGrid(); return; }
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    wearFace(faceBox.value);
+    chosen();
     focusGrid();
   });
-  faceBox.addEventListener('change', () => wearFace(faceBox.value));
+  faceBox.addEventListener('change', chosen);
+  // Picking from the list arrives as an input with no keystroke behind it.
+  faceBox.addEventListener('input', (event) => {
+    if (event.inputType && event.inputType !== 'insertReplacementText') return;
+    chosen();
+    focusGrid();
+  });
 }
 if (sizeBox) {
   sizeBox.addEventListener('keydown', (event) => {

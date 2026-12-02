@@ -1798,6 +1798,9 @@ is('a merge across columns has no line between them', bandPainter.grid(),
 bandPainter.paint({rows: [], merge_cells: [{start_row: 1, end_row: 2, start_col: 0, end_col: 0}]});
 is('a merge down rows has no line between them', bandPainter.gridRows(),
   [[0.5, 0, 20], [10.5, 10, 20], [20.5, 0, 20]]);
+// A sheet that turns the grid off (<sheetView showGridLines="0">) gets none.
+bandPainter.paint({rows: [], hide_grid_lines: true});
+is('a sheet with the grid off draws no grid', [bandPainter.grid(), bandPainter.gridRows()], [[], []]);
 // Native 12pt Arial uses a one-pixel stroke four pixels above the baseline.
 // The real WASM metrics are compared independently with Native images; this
 // canvas harness checks that painting requests the effective face/style and

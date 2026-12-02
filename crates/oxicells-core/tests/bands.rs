@@ -38,6 +38,7 @@ fn a_sheet(name: &str) -> Sheet {
         first_font: None,
         frozen_rows: 0,
         frozen_cols: 0,
+        hide_grid_lines: false,
         merge_cells: Vec::new(),
         hidden_cols: Vec::new(),
         declared_range: None,

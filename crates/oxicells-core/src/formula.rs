@@ -1066,6 +1066,7 @@ mod tests {
             first_font: None,
             frozen_rows: 0,
             frozen_cols: 0,
+            hide_grid_lines: false,
             merge_cells: vec![],
             hidden_cols: vec![],
             auto_filter: None,

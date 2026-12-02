@@ -261,6 +261,7 @@ fn result_arrays_retain_element_type_bounds_and_resize_contract() {
                 first_font: None,
                 frozen_rows: 0,
                 frozen_cols: 0,
+                hide_grid_lines: false,
                 drawings: Vec::new(),
                 comments: Vec::new(),
                 threaded_comments: Vec::new(),
