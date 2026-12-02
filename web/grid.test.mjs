@@ -57,7 +57,8 @@ function liftBinding(name) {
 // The fill's tables come across as they are written, not as a copy: the eleven
 // lists were read out of Excel, and a test holding its own copy of them would
 // go on passing after the page's had drifted.
-const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH', 'PATIENCE', 'HOPELESS'].map(liftBinding).join('\n');
+const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH', 'PATIENCE', 'HOPELESS',
+  'MAX_ROW', 'MAX_COL', 'stretches'].map(liftBinding).join('\n');
 
 const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside',
   'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionGrid', 'selectionText', 'fieldOf',
@@ -75,7 +76,7 @@ const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside
   'faceOf', 'wearFace', 'wearSize', 'wearInk', 'wearFill', 'agreedOn',
   'calcCost',
   'restyle', 'allWear', 'toggle', 'alignTo', 'setHeight',
-  'holdPanes', 'freezeHere', 'bandsOf', 'onScreen',
+  'holdPanes', 'freezeHere', 'bandsOf', 'onScreen', 'stretchOf', 'indexAt',
   'monthSeries', 'monthAt'].map(lift).join('\n');
 
 // Everything the lifted code reaches for that lives in the page's DOM. The
@@ -315,7 +316,7 @@ export { select, seat, box, cells, seed, put, tally, countBox, stepInside,
          change, undo, redo, unsaved, forget, rule, wearRules, findNext,
          wearMerge, merged, mergesMet,
          wearFace, wearSize, wearInk, wearFill, agreedOn,
-         calcCost, shapeBook, HOPELESS };
+         calcCost, shapeBook, HOPELESS, indexAt, MAX_ROW };
 `));
 
 let failures = 0;
@@ -1914,6 +1915,17 @@ is('typing in a blank row preserves its inherited style', grid.styleAt(2, 25), {
 is('typing in a blank column preserves its inherited style', grid.styleAt(40, 1), {bg_color: '00FF00'});
 is('typing inherited formatting selects the complete save path', grid.beyond(), true);
 delete grid.sheetOf().band_styles;
+
+
+// Scrolling past the written cells: the grid asks which row a pixel lands on,
+// inside what is laid out and past it, where rows go on at the last height.
+{
+  const tops = [0, 0, 20, 40, 60];   // rows 1..3, each twenty pixels
+  is('a pixel inside the laid-out rows finds its row', grid.indexAt(tops, 25, 1, grid.MAX_ROW), 2);
+  is('a pixel on a row\'s top edge is that row', grid.indexAt(tops, 40, 1, grid.MAX_ROW), 3);
+  is('past the laid-out rows they go on at the last height', grid.indexAt(tops, 100, 1, grid.MAX_ROW), 5);
+  is('and stop at the last row Excel has', grid.indexAt(tops, 1e12, 1, grid.MAX_ROW), 1048576);
+}
 
 console.log(failures === 0
   ? '\nthe grid behaves'
