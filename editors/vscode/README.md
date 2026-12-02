@@ -1,13 +1,39 @@
-# Oxidocs — Word, Excel and PowerPoint in VS Code, next to your AI agent
+# Oxidocs — Office Editor for Word, Excel & PowerPoint
 
-Ask Claude Code, or any other coding agent, to write or fix a `.docx`, `.xlsx`
-or `.pptx`, and watch the result appear in the tab beside it. Oxidocs draws the
-pages the way Microsoft Office does, and redraws them each time the agent saves
-the file. You stay on the same page, slide or sheet.
+Open, **edit and save** `.docx`, `.xlsx` and `.pptx` in VS Code **without
+losing their formatting**. Oxidocs lays out pages the way Microsoft Office
+does, and when you save it writes back only what you changed: the rest of the
+file is kept as it was. Everything runs locally in the editor's
+webview. Nothing is uploaded, and there is no telemetry.
 
-You can also open, edit and save these files yourself, with a Word-style
-ribbon. Everything runs locally in the editor's webview. Oxidocs uploads nothing
-and sends no telemetry.
+## What sets it apart
+
+Most Office extensions for VS Code convert a document to HTML with a general
+library, or render each slide to a picture with LibreOffice. That is fine for a
+glance. It is not what the person who opens the file in Office will see, and a
+file rebuilt from HTML on save loses what HTML cannot hold. Oxidocs is its own
+engine (Rust + WebAssembly), measured page by page against Microsoft Office.
+
+| | Typical HTML-based viewer | LibreOffice to images | **Oxidocs** |
+|---|---|---|---|
+| Layout | approximate (HTML flow) | LibreOffice's | **Office's, measured** |
+| Edit and save | read-only, or the file is rebuilt | read-only | **only your edits are written** |
+| Edits Word, Excel and PowerPoint | one or two, if any | none | **all three** |
+| Excel formulas and VBA macros | — | — | **recalculated as you type; macros run** |
+| Needs another program | no | LibreOffice | **no** |
+
+- **Word:** a ribbon editor with paragraphs, tables, lists, styles, headers and
+  footers, footnotes, comments, Track Changes and page setup, all saved into
+  the file. Japanese typography is a first-class target: kinsoku, the
+  document grid, ruby, vertical writing.
+- **Excel:** a cell editor with formulas that recalculate as you type, VBA
+  macros, formatting, merges, freeze panes, pivot tables, Solver and charts.
+  CSV and TSV open as a sheet and save back in their own encoding
+  (UTF-8, Shift_JIS, UTF-16), delimiter and quoting.
+- **PowerPoint:** a slide editor with new slides, text boxes, pictures, themes
+  and transitions, and a full-screen slide show with a presenter view.
+- **Next to your AI agent:** when Claude Code or any other agent writes the
+  file, the tab redraws it in place (see below).
 
 ## Watch your agent work on Office files
 
@@ -106,8 +132,9 @@ marks.
   edits, the tab shows the file as modified, and *Revert File* reloads it from
   disk. Saving changes only what you edited. Oxidocs rewrites the edited runs and
   cells inside the original package and keeps everything else as it was.
-- **Spreadsheets and decks:** the formatting buttons change only the view. They
-  are not saved yet.
+- **Spreadsheets and decks:** cell formatting, merges, column widths and frozen
+  panes are saved into the workbook; new slides, text boxes, pictures, themes
+  and transitions are saved into the deck.
 - **First open:** large documents take a moment the first time. The engine and
   its font metric tables are a single WebAssembly module.
 
