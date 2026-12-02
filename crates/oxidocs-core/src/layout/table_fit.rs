@@ -6334,7 +6334,21 @@ impl<'a> TableFitLayouter<'a> {
                                                 let legacy = self.compat_mode < 15 && self.compress_punctuation;
                                                 let kern = run.style.kern.or_else(|| para.style.default_run_style.as_ref().and_then(|r| r.kern))
                                                     .map_or(false, |k| k > 0.0 && font_size >= k);
-                                                (legacy && kinsoku::is_yakumono_closing(ch)
+                                                // OXI_CELL_KERN_CLOSE_PAIR (2026-12-02, default ON, opt-out
+                                                // _DISABLE): under w:kern a compat-15 cell bills a closing
+                                                // mark before another mark at half an em too.
+                                                // `_pb_cellpair_gen.py` (HG丸ｺﾞｼｯｸM-PRO 11, «「職業（進路）」
+                                                // …（週８時間）» 41 marks-and-kanji, kern 2): Word holds one line
+                                                // down to an 8800tw cell (429.2pt = 451 - 4 x 5.5) for center /
+                                                // left / both, wraps from 8700; without w:kern it wraps at
+                                                // 9000 (= Oxi). devS crawl__3616ea58's 通年 row (one line in
+                                                // Word, two in Oxi) pushed the page's last paragraph to p3.
+                                                // (Not on a proportional face -- OXI_PROP_PAIR, as the render.)
+                                                let close_kern = kern
+                                                    && super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
+                                                    && !['\u{3001}', '\u{3002}'].iter()
+                                                        .all(|&m| { let w = cm.char_width_em(m); w > 0.0 && w < 0.99 });
+                                                ((legacy || close_kern) && kinsoku::is_yakumono_closing(ch)
                                                     && kinsoku::is_yakumono_trigger(next))
                                                     || ((legacy || kern) && kinsoku::is_yakumono_opening(ch)
                                                         && kinsoku::is_yakumono_opening(next))
@@ -6378,7 +6392,11 @@ impl<'a> TableFitLayouter<'a> {
                                                 .balance_single_byte_double_byte_width
                                                 && crate::font::is_fullwidth(ch)
                                                 && (crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE")
-                                                    || cm.char_width_em(ch) >= 0.98)
+                                                    || !super::balance_spacing_once(
+                                                        ch,
+                                                        cm.char_width_em('う') < 0.98,
+                                                        cm.char_width_em(ch) < 0.98,
+                                                    ))
                                                 && run.style.fit_text.is_none() && !run.style.ruby_spread
                                             {
                                                 cs
@@ -6590,6 +6608,8 @@ impl<'a> TableFitLayouter<'a> {
                                             // is billed whole (fits 220tw, wraps 240tw).
                                             let pair_end_credit = if !crate::env_flag!("OXI_CELL_KERN_PAIR_DISABLE")
                                                 && !(self.compat_mode < 15 && self.compress_punctuation)
+                                                // the pair is billed at half already (OXI_CELL_KERN_CLOSE_PAIR)
+                                                && !super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
                                                 && kinsoku::is_yakumono_trigger(ch)
                                                 && (s586_run_offset + s586_ci).checked_sub(1)
                                                     .and_then(|i| s586_para_chars.get(i).copied())
@@ -8853,7 +8873,10 @@ impl<'a> TableFitLayouter<'a> {
                                     if !crate::env_flag!("OXI_CELL_KERN_PAIR_DISABLE")
                                         && !(grid_char_pitch.is_some_and(|p| p > 0.0) && grid_char_cw_ratio.is_some_and(|r| r > 0.0))
                                     {
-                                        let legacy = self.compat_mode < 15 && self.compress_punctuation;
+                                        // OXI_CELL_KERN_CLOSE_PAIR: the wrap now bills a kerned closing
+                                        // pair at half too, so its pieces only redistribute, as legacy.
+                                        let legacy = (self.compat_mode < 15 && self.compress_punctuation)
+                                            || super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment);
                                         for line in lines.iter_mut() {
                                             let firsts: Vec<Option<char>> = line.iter().map(|f| f.0.chars().next()).collect();
                                             let mut out = Vec::with_capacity(line.len());

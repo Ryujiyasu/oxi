@@ -137,6 +137,40 @@ fn s958_center_slack(center_tab_stop_tw: Option<(i32, i32)>, current_width_tw: i
     }
 }
 
+/// OXI_CELL_KERN_CLOSE_PAIR scope: a compat-15 cell paragraph that is not justified
+/// (`_pb_cellpair_gen.py` center / left arms). A justified cell already credits its
+/// marks' compression capacity, so billing the pair at half there counts the same
+/// marks twice (tests/fixtures/cell_pair_boundaries kern_15: «甲乙、「丙丁戊己庚|辛»).
+/// HELD OPT-IN (OXI_CELL_KERN_CLOSE_PAIR=1, default OFF = byte-identical): even on
+/// left-aligned cells the fixture's kern_15 / compress_15 MS Mincho arms then hold
+/// «辛» that Word wraps -- the existing cell credits already cover part of the pair,
+/// so the half bill over-fits. Both truths agree the pair is half (9 marks-and-kanji
+/// fit 89.2pt only at 89.25); the credit stack has to be untangled first.
+pub(crate) fn cell_close_pair_on(compat_mode: u32, explicit: bool, align: &crate::ir::Alignment) -> bool {
+    crate::env_flag!("OXI_CELL_KERN_CLOSE_PAIR")
+        && explicit
+        && compat_mode >= 15
+        && !matches!(align, crate::ir::Alignment::Justify | crate::ir::Alignment::Distribute)
+}
+
+/// OXI_BALANCE_PROP_KANA (2026-12-02, default ON, opt-out _DISABLE): under
+/// balanceSingleByteDoubleByteWidth a PROPORTIONAL face takes a run's w:spacing once
+/// on its kana and on «、。», twice on everything else -- by character class, not by
+/// the glyph's width. `_pb_spacing2xb_gen.py` (BIZ UDPゴシック / ＭＳ Ｐゴシック 12pt,
+/// spacing 18): 漢 +1.8, «（）「」・» (6pt glyphs) +1.8, «あいうカキクケ» +0.83..0.95
+/// (い is a full 12pt glyph and still once), «、。» +0.83..0.9; BIZ UDゴシック and
+/// ＭＳ 明朝 take +1.8 on every character. devS crawl__f704ef6c's BIZ UDP headers draw
+/// «（» at 7.8. A face is proportional when its «う» is narrower than the em.
+/// `narrow` is the former test (the glyph's own advance under 0.98 em).
+pub(crate) fn balance_spacing_once(ch: char, face_prop: bool, narrow: bool) -> bool {
+    if crate::env_flag!("OXI_BALANCE_PROP_KANA_DISABLE") {
+        return narrow;
+    }
+    face_prop
+        && (matches!(ch, '\u{3041}'..='\u{309F}' | '\u{30A0}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}')
+            || matches!(ch, '、' | '。'))
+}
+
 /// S-LATCJK (2026-08-19, ★default ON, opt-out `OXI_LATCJK_DISABLE`): does
 /// LATINEM's true-em break reach this document?
 ///
@@ -759,7 +793,8 @@ fn autospace_cell_segments(
             // one-cell arms (spacing 22, charSpace 9011, balance): Word advances
             // kanji 14.87, Oxi drew 13.80 -- one spacing short.
             let balance_extra = if crate::font::is_fullwidth(ch)
-                && (crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE") || metrics.char_width_em(ch) >= 0.98)
+                && (crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE")
+                    || !balance_spacing_once(ch, metrics.char_width_em('う') < 0.98, metrics.char_width_em(ch) < 0.98))
             {
                 balance_cs
             } else {
@@ -776,7 +811,21 @@ fn autospace_cell_segments(
     // the squeezed advances (outside a grid nothing else reads these adjustments).
     let adj_split = split_on_adjustments
         && char_width_adjustments.iter().any(|a| a.abs() > 1e-4);
-    if !de && !dn && !balance_spaces && !adj_split {
+    // OXI_CELL_BALANCE_NOGRID (2026-12-02, default ON, opt-out _DISABLE): outside a
+    // character grid a cell glyph still takes balance's second spacing (the cell wrap
+    // already measures it; the grid branch above draws it). `_pb_spacing2xb_gen.py`
+    // cell arm (BIZ UDPゴシック 12, spacing 18, lines grid only): Word 漢 13.79,
+    // Oxi drew 12.9 -- one spacing short on every glyph (devS crawl__f704ef6c headers).
+    let nogrid_balance: Vec<f32> = if balance_cs > 0.0
+        && !crate::env_flag!("OXI_CELL_BALANCE_NOGRID_DISABLE")
+    {
+        let face_prop = metrics.char_width_em('う') < 0.98;
+        text.chars().map(|c| if crate::font::is_fullwidth(c)
+            && !balance_spacing_once(c, face_prop, metrics.char_width_em(c) < 0.98)
+        { balance_cs } else { 0.0 }).collect()
+    } else { Vec::new() };
+    let balance_split = nogrid_balance.iter().any(|b| *b > 0.0);
+    if !de && !dn && !balance_spaces && !adj_split && !balance_split {
         return None;
     }
     let chars: Vec<char> = text.chars().collect();
@@ -816,6 +865,14 @@ fn autospace_cell_segments(
             }
         }
     }
+    if balance_split {
+        for i in 0..chars.len() {
+            if nogrid_balance.get(i).is_some_and(|b| *b > 0.0) {
+                any = true;
+                if i + 1 < chars.len() { split_before[i + 1] = true; }
+            }
+        }
+    }
     if !any {
         return None;
     }
@@ -836,6 +893,7 @@ fn autospace_cell_segments(
         if adj_split {
             seg_w += char_width_adjustments.get(i).copied().unwrap_or(0.0);
         }
+        seg_w += nogrid_balance.get(i).copied().unwrap_or(0.0);
         seg.push(chars[i]);
     }
     if !seg.is_empty() {
@@ -23290,7 +23348,12 @@ cells={} pitch={:.2} text={:?}",
                     let legacy = self.compat_mode < 15 && self.compress_punctuation;
                     let kern = run.style.kern.or_else(|| para.style.default_run_style.as_ref().and_then(|r| r.kern))
                         .map_or(false, |k| k > 0.0 && font_size >= k);
-                    (legacy && kinsoku::is_yakumono_closing(ch) && kinsoku::is_yakumono_trigger(next))
+                    // OXI_CELL_KERN_CLOSE_PAIR: as the cell wrap (table_fit).
+                    let close_kern = kern
+                        && cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
+                        && !['\u{3001}', '\u{3002}'].iter()
+                            .all(|&m| { let w = cm.char_width_em(m); w > 0.0 && w < 0.99 });
+                    ((legacy || close_kern) && kinsoku::is_yakumono_closing(ch) && kinsoku::is_yakumono_trigger(next))
                         || ((legacy || kern) && kinsoku::is_yakumono_opening(ch) && kinsoku::is_yakumono_opening(next))
                 }) {
                     cw = cw.min(font_size * 0.5);
@@ -23319,7 +23382,8 @@ cells={} pitch={:.2} text={:?}",
                 // balance doubling via resolve_fit_text_runs). Mirrors cell renderer fix.
                 let balance_extra_cs = if self.balance_single_byte_double_byte_width
                     && crate::font::is_fullwidth(ch)
-                    && (crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE") || cm.char_width_em(ch) >= 0.98)
+                    && (crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE")
+                        || !balance_spacing_once(ch, cm.char_width_em('う') < 0.98, cm.char_width_em(ch) < 0.98))
                     && run.style.fit_text.is_none() && !run.style.ruby_spread
                 {
                     cs

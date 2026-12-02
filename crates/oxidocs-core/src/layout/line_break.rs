@@ -707,7 +707,7 @@ impl<'a> LineBreaker<'a> {
             ($sty:expr) => {{
                 if crate::env_flag!("OXI_DBGWRAP") {
                     let tail: Vec<String> = current_line.fragments.iter().rev().take(3).map(|f| f.text.clone()).collect();
-                    eprintln!("[WRAP-SEED] tail={:?} nfrag={} cw_tw={} lines={}", tail, current_line.fragments.len(), current_width_tw, lines.len());
+                    eprintln!("[WRAP-SEED] at={} tail={:?} nfrag={} cw_tw={} cw={:.1} lines={}", line!(), tail, current_line.fragments.len(), current_width_tw, current_width, lines.len());
                 }
                 // OXI_WRAP_TRAIL_SPACES (2026-10-18, default ON, opt-out _DISABLE): with
                 // <w:wrapTrailSpaces/> the first space of the run stays at the line end and
@@ -1168,7 +1168,41 @@ impl<'a> LineBreaker<'a> {
                         || legacy_latin_exact)
                         && !crate::env_flag!("OXI_S1061_DISABLE"))
                         || crate::env_flag!("OXI_S1061");
-                    let word_width_tw = if s1061b {
+                    // OXI_CJKTAB_S1061 (2026-12-02, default ON, opt-out _DISABLE): on a
+                    // CJK body the tw track does not carry a tab's jump (TABTW's
+                    // compensating pair) while the float track does, so the exact sum
+                    // above charged the whole jump to the next word. devS crawl__e215632c
+                    // header «様式 指導医-4　 ⇥　×23  　×12 1/1» (center stop 4252, the
+                    // segment cannot centre, so Word collapses the tab and keeps «1/1» on
+                    // the line); `_pb_ctab_cjk_gen.py` c26-c34 / k30: one line in both
+                    // modes in Word, Oxi wrapped only in mode 15 (mode 14 takes the
+                    // word's own width). Measure the word alone when the tracks disagree
+                    // by more than a point. Scope: the line's last tab is a CENTER tab --
+                    // its segment ends at max(stop + S/2, pen before the tab + S) (S the
+                    // segment so far plus this word). A left tab's jump is real room
+                    // (blind-A ja/correspondence__03dac448's hanging list lines kept
+                    // «測定試» / «2 回測» past the margin when every tab was excluded).
+                    let s1061_cjk_tab_end: Option<f32> = if s1061b
+                        && self.doc_body_has_real_cjk
+                        && current_width * 20.0 - current_width_tw as f32 > 20.0
+                        && !crate::env_flag!("OXI_CJKTAB_S1061_DISABLE")
+                    {
+                        match rc_prev_tab {
+                            Some((stop_rel, cw_before, cw_after, TabStopAlignment::Center, nj))
+                                if nj == lines.len() =>
+                            {
+                                let seg = (current_width - cw_after).max(0.0) + word_width;
+                                Some((stop_rel + seg / 2.0).max(cw_before + seg))
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let s1061_cjk_tab = s1061_cjk_tab_end.is_some();
+                    let word_width_tw = if let Some(end) = s1061_cjk_tab_end {
+                        ((end * 20.0 - 0.01).ceil() as i32 - current_width_tw).max((word_width * 20.0 - 0.01).ceil() as i32)
+                    } else if s1061b {
                         ((current_width + word_width) * 20.0 - 0.01).ceil() as i32
                             - current_width_tw
                     } else {
@@ -1176,7 +1210,9 @@ impl<'a> LineBreaker<'a> {
                     };
                     // Fit uses the unrounded compression capacity. Keep the
                     // emitted glyph advance independent of that fit-only credit.
-                    let word_fit_width_tw = if s1061b {
+                    let word_fit_width_tw = if s1061_cjk_tab {
+                        word_width_tw
+                    } else if s1061b {
                         ((current_width + word_width - latin_space_credit_remainder) * 20.0
                             - if !crate::env_flag!("OXI_SPACE_CREDIT_FIXED_DISABLE") { 0.0 } else { 0.01 }).ceil() as i32
                             - current_width_tw
@@ -3830,7 +3866,11 @@ impl<'a> LineBreaker<'a> {
                 };
                 let balance_prop_once = !crate::env_flag!("OXI_BALANCE_PROP_ONCE_DISABLE")
                     && !vertical
-                    && width_before_tracking < 0.98 * font_size * prop_em;
+                    && super::balance_spacing_once(
+                        ch,
+                        char_metrics.char_width_em('う') < 0.98,
+                        width_before_tracking < 0.98 * font_size * prop_em,
+                    );
                 if self.balance_single_byte_double_byte_width
                     && if vertical && crate::font::vertical_font_advance_on() {
                         LayoutEngine::vertical_balance_spacing_char(ch)
