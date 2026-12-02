@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.17
+
+Spreadsheet fixes:
+- **The grid goes on past the last written cell.** Scrolling and the arrow
+  keys used to stop there. Now, as in Excel, the scrollbar always reaches a
+  screen further. Nearing the end adds about another screen of rows and
+  columns, and the arrow keys can step beyond it.
+- **No gridlines through text that runs on, or inside merged cells.**
+- **Sheets with gridlines turned off** (View › Gridlines unticked) now show
+  none.
+- **Selecting a block keeps the active cell's own fill.** It used to turn
+  white.
+- **Copying a formula cell puts its shown value on the clipboard**, as Excel
+  does. Pasting back into the sheet still pastes the formula.
+- **Larger workbooks recalculate as you type.** Before, a workbook of a few
+  thousand formulas was refused. Where it is still too large, F9 recalculates.
+- **The font box lists every common Office face** (游ゴシック,
+  ＭＳ Ｐゴシック, メイリオ, BIZ UD, Calibri, Arial…). Clicking it no longer
+  filters the list down to the current font.
+- **Digits no longer overlap** where the stand-in font is wider than
+  Excel's.
+
 ## 0.9.16
 
 - **Slide shows fill the screen.** Starting a slide show turns on Zen Mode
