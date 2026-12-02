@@ -874,6 +874,45 @@ input[type="file"] { display: none; }
     pointer-events: none;
 }
 
+/* Presenter view: the current slide, the next, the notes and a timer */
+.presenter {
+    position: fixed; inset: 0; z-index: 10000;
+    display: flex; flex-direction: column;
+    background: #1f1f1f; color: #eee; outline: none;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+.presenter button {
+    background: #3a3a3a; color: #eee; border: 1px solid #555; border-radius: 4px;
+    padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.presenter button:hover { background: #4a4a4a; }
+.pv-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #111; flex-wrap: wrap; }
+.pv-timer { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 4.5em; }
+.pv-clock { font-size: 15px; opacity: .75; font-variant-numeric: tabular-nums; }
+.pv-count { font-size: 15px; opacity: .9; }
+.pv-status { flex: 1; font-size: 12px; opacity: .7; min-width: 0; }
+.pv-status.warn { color: #ffb74d; opacity: 1; }
+.pv-main { flex: 1; display: flex; min-height: 0; gap: 14px; padding: 14px; }
+.pv-current { flex: 2.2; display: flex; align-items: center; justify-content: center; min-width: 0; background: #000; cursor: pointer; }
+.pv-stage { display: flex; align-items: center; justify-content: center; }
+.pv-side { flex: 1; display: flex; flex-direction: column; min-width: 220px; gap: 8px; min-height: 0; }
+.pv-label { font-size: 13px; opacity: .7; }
+.pv-next { aspect-ratio: 16 / 9; width: 100%; background: #000; display: flex; align-items: center; justify-content: center; }
+.pv-end-of-show { font-size: 13px; opacity: .6; }
+.pv-notes-head { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.pv-notes-head .pv-label { flex: 1; }
+.pv-notes { flex: 1; overflow: auto; white-space: pre-wrap; line-height: 1.5; background: #2a2a2a; border-radius: 4px; padding: 10px 12px; min-height: 0; }
+.pv-notes.empty { opacity: .5; font-style: italic; }
+.pv-nav { display: flex; justify-content: center; gap: 12px; padding: 0 0 12px; }
+.pv-nav button { font-size: 18px; padding: 6px 24px; }
+
+/* The audience's window: the slide alone on black, no cursor once it rests */
+html.oxi-audience body > *:not(.slideshow) { display: none !important; }
+html.oxi-audience, html.oxi-audience body { background: #000; overflow: hidden; }
+.slideshow.audience { cursor: default; }
+.slideshow.audience.idle { cursor: none; }
+.audience-wait { color: rgba(255, 255, 255, .45); font-size: 14px; }
+
 /* Spreadsheet styles */
 .sheet-tabs {
     display: flex;
@@ -1136,6 +1175,14 @@ input[type="file"] { display: none; }
 </style>
 </head>
 <body>
+<script>
+// The audience's window of a presenter view (see startPresenterView) shows
+// nothing of the page but the slide, from the first paint.
+if (new URLSearchParams(location.search).has('audience')
+    || document.querySelector('meta[name="oxi-mode"][content="audience"]')) {
+    document.documentElement.classList.add('oxi-audience');
+}
+</script>
 
 <div class="title-bar" id="titleBar" style="display:none">
     <div class="qat">
@@ -1340,6 +1387,15 @@ const I18N = {
         bsSave: 'Save', bsExport: 'Export', bsSettings: 'Settings', bsAbout: 'About Oxi',
         bsTheme: 'Theme', bsThemeLight: 'Light', bsThemeDark: 'Dark', bsThemeAuto: 'Auto',
         bsAiProvider: 'AI Provider', bsNone: 'None',
+        // Presenter view
+        audienceTitle: 'Oxidocs Slide Show', pvWaiting: 'Waiting for the presenter…',
+        pvNext: 'Next slide', pvEndOfShow: 'End of slide show', pvNotes: 'Notes', pvNoNotes: 'No notes for this slide',
+        pvSmaller: 'Smaller notes', pvLarger: 'Larger notes', pvElapsed: 'Time since the show started',
+        pvPause: 'Pause the timer', pvResume: 'Resume the timer', pvReset: 'Restart the timer',
+        pvPrev: 'Previous slide', pvNextBtn: 'Next slide', pvEndShow: 'End Show',
+        pvAudience: 'Open the audience window',
+        pvAudienceHint: 'Move the audience window to the projector, or share only that window in Zoom or Teams. F or a double click there: full screen.',
+        pvBlocked: 'The audience window was blocked. Allow pop-ups for this page, then open it again.',
     },
     ja: {
         subtitle: 'ドキュメント ビューア & エディタ — .docx / .xlsx / .pptx / .pdf (Rust + Wasm)',
@@ -1401,6 +1457,15 @@ const I18N = {
         bsSave: '保存', bsExport: 'エクスポート', bsSettings: '設定', bsAbout: 'Oxiについて',
         bsTheme: 'テーマ', bsThemeLight: 'ライト', bsThemeDark: 'ダーク', bsThemeAuto: '自動',
         bsAiProvider: 'AIプロバイダー', bsNone: 'なし',
+        // 発表者ツール
+        audienceTitle: 'Oxidocs スライドショー', pvWaiting: '発表者ツールからの表示を待っています…',
+        pvNext: '次のスライド', pvEndOfShow: 'スライド ショーの最後です', pvNotes: 'ノート', pvNoNotes: 'このスライドにノートはありません',
+        pvSmaller: 'ノートの文字を小さく', pvLarger: 'ノートの文字を大きく', pvElapsed: '開始からの経過時間',
+        pvPause: 'タイマーを一時停止', pvResume: 'タイマーを再開', pvReset: 'タイマーをリセット',
+        pvPrev: '前のスライド', pvNextBtn: '次のスライド', pvEndShow: 'スライド ショーの終了',
+        pvAudience: '聴衆用ウィンドウを開く',
+        pvAudienceHint: '聴衆用ウィンドウをプロジェクターへ移すか、Zoom / Teams でそのウィンドウだけを共有してください。そのウィンドウで F キーかダブルクリックすると全画面です。',
+        pvBlocked: '聴衆用ウィンドウがブロックされました。このページのポップアップを許可してから、もう一度開いてください。',
     }
 };
 
@@ -1433,6 +1498,7 @@ const RIBBON_JA = {
     'Square (角印)': '角印', 'Strikethrough': '取り消し線', 'Table': '表', 'Text Box': 'テキスト ボックス',
     'Underline': '下線', 'Undo (Ctrl+Z)': '元に戻す (Ctrl+Z)', 'Variants': 'バリエーション',
     'Duplicate Slide': 'スライドの複製', 'Delete Slide': 'スライドの削除',
+    'Presenter View (Alt+F5)': '発表者ツール (Alt+F5)',
     'Verify Signatures': '署名の検証', 'Zoom In': '拡大', 'Zoom Out': '縮小',
     'Font Family': 'フォント', 'Font Size': 'フォント サイズ', 'Font Color': 'フォントの色', 'Highlight Color': '蛍光ペンの色',
 };
@@ -2288,6 +2354,7 @@ function buildRibbon(format) {
                 { label: 'Start', items: [
                     { text: '▶', title: 'From Beginning', action: () => startSlideShow(0) },
                     { text: '▷', title: 'From Current Slide', action: () => startSlideShow(currentSlideIndex) },
+                    { text: '🖥', title: 'Presenter View (Alt+F5)', action: () => startPresenterView(currentSlideIndex) },
                 ]},
             ]},
         ];
@@ -2404,6 +2471,13 @@ document.addEventListener('keydown', (e) => {
         else if (e.key === 'u') { e.preventDefault(); document.execCommand('underline'); }
         else if (e.key === 'h' || e.key === 'f') { e.preventDefault(); toggleFindReplace(); }
         else if (e.key === 'z' && !e.shiftKey && undoPptxPackageIfNothingElse()) { e.preventDefault(); }
+    }
+    // Alt+F5: the presenter view, as in PowerPoint. (Plain F5 is left alone:
+    // in VS Code it starts the debugger.)
+    if (e.altKey && e.key === 'F5' && currentFileType === 'pptx' && !AUDIENCE_MODE) {
+        e.preventDefault();
+        startPresenterView(currentSlideIndex);
+        return;
     }
     if (e.key === 'Escape') {
         const dlg = document.getElementById('findReplaceDialog');
@@ -5578,6 +5652,329 @@ function startSlideShow(from = 0) {
     }
 }
 
+// === PRESENTER VIEW ===
+//
+// PowerPoint's presenter view: the presenter keeps the current slide, the
+// next one, the speaker notes and a timer, while the audience sees only the
+// slide in a window of its own. That window is ordinary and resizable, so it
+// can go to a projector (F or a double click makes it full screen) or, with a
+// single screen, be the one window shared in Zoom or Teams.
+//
+// The audience window is this same page opened in audience mode. It is sent
+// the deck once and then which slide to show; a click or a key there is sent
+// back, and the presenter decides. In a browser the window is window.open's;
+// the VS Code bridge replaces `openAudienceWindow` with a second editor panel
+// and `audienceSend` with its own messages.
+
+const AUDIENCE_MODE = document.documentElement.classList.contains('oxi-audience');
+
+/** The deck as text: the IR holds Maps and byte arrays JSON would lose. */
+function packDeck(ir) {
+    return JSON.stringify(ir, (key, value) => {
+        if (value instanceof Map) return { __oxiMap: [...value] };
+        if (ArrayBuffer.isView(value)) return { __oxiBytes: Array.from(value) };
+        return value;
+    });
+}
+function unpackDeck(text) {
+    return JSON.parse(text, (key, value) => {
+        if (value && typeof value === 'object') {
+            if (Array.isArray(value.__oxiMap)) return new Map(value.__oxiMap);
+            if (Array.isArray(value.__oxiBytes)) return new Uint8Array(value.__oxiBytes);
+        }
+        return value;
+    });
+}
+
+/** Opens the audience window; null when the browser refused (a pop-up blocker). */
+let openAudienceWindow = () => {
+    const url = location.href.split('#')[0].split('?')[0] + '?audience=1';
+    const width = Math.max(640, Math.min(1280, (screen.availWidth || 1280) - 80));
+    const height = Math.round(width * 9 / 16);
+    const win = window.open(url, 'oxi-audience', `popup=yes,width=${width},height=${height}`);
+    if (!win) return null;
+    return {
+        source: win,
+        send: (message) => { try { win.postMessage(message, '*'); } catch { /* closed */ } },
+        close: () => { try { win.close(); } catch { /* closed */ } },
+        isClosed: () => win.closed,
+    };
+};
+/** How the audience window answers the presenter. */
+let audienceSend = (message) => {
+    try { window.opener && window.opener.postMessage(message, '*'); } catch { /* presenter gone */ }
+};
+/** Full screen for the audience window; the VS Code bridge asks VS Code instead. */
+let audienceFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+};
+
+/** A slide drawn into `container`, as large as fits in width × height. */
+function drawSlideFitted(container, pres, index, width, height) {
+    const slide = pres.slides[index];
+    if (!slide || width <= 0 || height <= 0) { container.replaceChildren(); return; }
+    const scale = Math.min(width / pres.slide_width, height / pres.slide_height);
+    const box = document.createElement('div');
+    box.className = 'slideshow-slide';
+    box.style.width = (pres.slide_width * scale) + 'px';
+    box.style.height = (pres.slide_height * scale) + 'px';
+    applyStyles(box, slideBackgroundCss(slide));
+    buildSlideContent(box, slide, index, scale, false);
+    container.replaceChildren(box);
+}
+
+/** "0:05" / "1:02:03" */
+function formatElapsed(ms) {
+    const total = Math.floor(ms / 1000);
+    const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+function startPresenterView(from = 0) {
+    const pres = currentDocIR;
+    if (currentFileType !== 'pptx' || !pres || !pres.slides || !pres.slides.length) return;
+    if (document.querySelector('.presenter')) return;
+    const count = pres.slides.length;
+    let index = Math.max(0, Math.min(count - 1, from || 0));
+
+    const view = document.createElement('div');
+    view.className = 'presenter';
+    view.tabIndex = 0;
+    view.innerHTML = `
+        <div class="pv-bar">
+            <span class="pv-timer" title="${t('pvElapsed')}">0:00</span>
+            <button class="pv-pause" title="${t('pvPause')}">⏸</button>
+            <button class="pv-reset" title="${t('pvReset')}">↺</button>
+            <span class="pv-clock"></span>
+            <span class="pv-count"></span>
+            <span class="pv-status"></span>
+            <button class="pv-open">${t('pvAudience')}</button>
+            <button class="pv-end">${t('pvEndShow')}</button>
+        </div>
+        <div class="pv-main">
+            <div class="pv-current"><div class="pv-stage"></div></div>
+            <div class="pv-side">
+                <div class="pv-label">${t('pvNext')}</div>
+                <div class="pv-next"></div>
+                <div class="pv-notes-head">
+                    <span class="pv-label">${t('pvNotes')}</span>
+                    <button class="pv-smaller" title="${t('pvSmaller')}">A−</button>
+                    <button class="pv-larger" title="${t('pvLarger')}">A+</button>
+                </div>
+                <div class="pv-notes"></div>
+            </div>
+        </div>
+        <div class="pv-nav">
+            <button class="pv-prev" title="${t('pvPrev')}">◀</button>
+            <button class="pv-next-btn" title="${t('pvNextBtn')}">▶</button>
+        </div>`;
+    const $ = (selector) => view.querySelector(selector);
+    const stage = $('.pv-stage'), next = $('.pv-next'), notes = $('.pv-notes');
+    const status = $('.pv-status'), openButton = $('.pv-open');
+
+    let notesSize = Number(localStorage.getItem('oxiNotesSize')) || 20;
+    const applyNotesSize = () => { notes.style.fontSize = notesSize + 'px'; };
+    applyNotesSize();
+
+    const show = () => {
+        const current = $('.pv-current');
+        drawSlideFitted(stage, pres, index, current.clientWidth - 16, current.clientHeight - 16);
+        if (index + 1 < count) {
+            drawSlideFitted(next, pres, index + 1, next.clientWidth, next.clientHeight || next.clientWidth * 9 / 16);
+        } else {
+            const done = document.createElement('div');
+            done.className = 'pv-end-of-show';
+            done.textContent = t('pvEndOfShow');
+            next.replaceChildren(done);
+        }
+        const text = pres.slides[index].notes;
+        notes.classList.toggle('empty', !text);
+        notes.textContent = text || t('pvNoNotes');
+        notes.scrollTop = 0;
+        $('.pv-count').textContent = `${index + 1} / ${count}`;
+        link?.send({ type: 'oxi:show:go', index });
+    };
+
+    // The timer runs from the start; pausing keeps what it has counted.
+    let counted = 0, since = performance.now(), paused = false;
+    const tick = () => {
+        const elapsed = counted + (paused ? 0 : performance.now() - since);
+        $('.pv-timer').textContent = formatElapsed(elapsed);
+        const now = new Date();
+        $('.pv-clock').textContent = now.toLocaleTimeString(currentLang === 'ja' ? 'ja-JP' : undefined, { hour: '2-digit', minute: '2-digit' });
+    };
+    const ticker = setInterval(tick, 500);
+    $('.pv-pause').addEventListener('click', () => {
+        if (paused) { since = performance.now(); paused = false; }
+        else { counted += performance.now() - since; paused = true; }
+        $('.pv-pause').textContent = paused ? '▶' : '⏸';
+        $('.pv-pause').title = t(paused ? 'pvResume' : 'pvPause');
+        tick();
+    });
+    $('.pv-reset').addEventListener('click', () => { counted = 0; since = performance.now(); tick(); });
+    $('.pv-smaller').addEventListener('click', () => { notesSize = Math.max(10, notesSize - 2); localStorage.setItem('oxiNotesSize', notesSize); applyNotesSize(); });
+    $('.pv-larger').addEventListener('click', () => { notesSize = Math.min(64, notesSize + 2); localStorage.setItem('oxiNotesSize', notesSize); applyNotesSize(); });
+
+    // The audience window.
+    let link = null;
+    let watch = 0;
+    const connect = () => {
+        link = openAudienceWindow(currentFileName || 'slides.pptx');
+        status.textContent = link ? t('pvAudienceHint') : t('pvBlocked');
+        status.classList.toggle('warn', !link);
+        openButton.hidden = !!link;
+        clearInterval(watch);
+        if (link && link.isClosed) {
+            watch = setInterval(() => { if (link && link.isClosed()) end(); }, 500);
+        }
+    };
+    const onMessage = (event) => {
+        const message = event.data;
+        if (!message || typeof message.type !== 'string' || !message.type.startsWith('oxi:show:')) return;
+        if (link && link.source && event.source !== link.source) return;
+        if (message.type === 'oxi:show:ready') {
+            link?.send({ type: 'oxi:show:deck', deck: packDeck(pres), name: currentFileName || '', index });
+        } else if (message.type === 'oxi:show:key') {
+            step(message.step);
+        } else if (message.type === 'oxi:show:closed') {
+            end();
+        }
+    };
+    const step = (what) => {
+        if (what === 'end') return end();
+        if (what === 'first') return go(0);
+        if (what === 'last') return go(count - 1);
+        go(index + (what === -1 ? -1 : 1));
+    };
+
+    let ended = false;
+    const end = () => {
+        if (ended) return;
+        ended = true;
+        clearInterval(ticker);
+        clearInterval(watch);
+        window.removeEventListener('message', onMessage);
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', show);
+        if (link) { link.send({ type: 'oxi:show:end' }); link.close(); }
+        link = null;
+        view.remove();
+    };
+    const go = (to) => {
+        // Past the last slide the show ends, as PowerPoint's does.
+        if (to >= count) return end();
+        index = Math.max(0, to);
+        show();
+    };
+    const onKey = (event) => {
+        if (event.target && event.target.closest && event.target.closest('button') && (event.key === ' ' || event.key === 'Enter')) return;
+        const key = event.key;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) go(index + 1);
+        else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) go(index - 1);
+        else if (key === 'Home') go(0);
+        else if (key === 'End') go(count - 1);
+        else if (key === 'Escape') end();
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+    $('.pv-prev').addEventListener('click', () => go(index - 1));
+    $('.pv-next-btn').addEventListener('click', () => go(index + 1));
+    $('.pv-current').addEventListener('click', () => go(index + 1));
+    $('.pv-end').addEventListener('click', end);
+    openButton.addEventListener('click', connect);
+
+    window.addEventListener('message', onMessage);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', show);
+    document.body.appendChild(view);
+    view.focus();
+    connect();
+    tick();
+    show();
+}
+
+/** This page as the audience's window: the slide alone, on black. */
+function bootAudience() {
+    document.title = t('audienceTitle');
+    const overlay = document.createElement('div');
+    overlay.className = 'slideshow audience';
+    overlay.tabIndex = 0;
+    const stage = document.createElement('div');
+    stage.className = 'slideshow-stage';
+    const wait = document.createElement('div');
+    wait.className = 'audience-wait';
+    wait.textContent = t('pvWaiting');
+    stage.append(wait);
+    overlay.append(stage);
+    document.body.appendChild(overlay);
+    overlay.focus();
+
+    let pres = null;
+    let index = 0;
+    const show = () => {
+        if (pres) drawSlideFitted(stage, pres, index, overlay.clientWidth, overlay.clientHeight);
+    };
+    window.addEventListener('resize', show);
+
+    // The cursor goes after two seconds still, and comes back with the mouse.
+    let idle = 0;
+    const wake = () => {
+        overlay.classList.remove('idle');
+        clearTimeout(idle);
+        idle = setTimeout(() => overlay.classList.add('idle'), 2000);
+    };
+    overlay.addEventListener('mousemove', wake);
+    wake();
+
+    window.addEventListener('message', (event) => {
+        const message = event.data;
+        if (!message || typeof message.type !== 'string') return;
+        if (message.type === 'oxi:show:deck') {
+            pres = unpackDeck(message.deck);
+            currentDocIR = pres;
+            currentFileType = 'pptx';
+            document.title = message.name ? `${t('audienceTitle')} – ${message.name}` : t('audienceTitle');
+            index = message.index || 0;
+            show();
+        } else if (message.type === 'oxi:show:go') {
+            index = message.index || 0;
+            show();
+        } else if (message.type === 'oxi:show:end') {
+            pres = null;
+            stage.replaceChildren();
+            window.close();
+        }
+    });
+
+    // Clicks and keys here are the presenter's to act on. A double click is
+    // full screen, so a single click waits a moment to be sure it is one.
+    let pending = 0;
+    overlay.addEventListener('click', () => {
+        clearTimeout(pending);
+        pending = setTimeout(() => audienceSend({ type: 'oxi:show:key', step: 1 }), 250);
+    });
+    overlay.addEventListener('dblclick', () => { clearTimeout(pending); audienceFullscreen(); });
+    overlay.addEventListener('contextmenu', (event) => { event.preventDefault(); audienceSend({ type: 'oxi:show:key', step: -1 }); });
+    document.addEventListener('keydown', (event) => {
+        const key = event.key;
+        let step = null;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) step = 1;
+        else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) step = -1;
+        else if (key === 'Home') step = 'first';
+        else if (key === 'End') step = 'last';
+        else if (key === 'Escape') step = document.fullscreenElement ? null : 'end';
+        else if (key === 'f' || key === 'F') { audienceFullscreen(); event.preventDefault(); return; }
+        if (step === null) return;
+        event.preventDefault();
+        audienceSend({ type: 'oxi:show:key', step });
+    }, true);
+    window.addEventListener('pagehide', () => audienceSend({ type: 'oxi:show:closed' }));
+    audienceSend({ type: 'oxi:show:ready' });
+}
+
 // Where the engine breaks this paragraph, if it can measure the family.
 //
 // The wrap is applied as explicit line boxes so the text a person edits sits
@@ -6117,7 +6514,8 @@ fileInput.addEventListener('change', () => {
     if (fileInput.files.length) handleFile(fileInput.files[0]);
 });
 
-initialize();
+const engineReady = initialize();
+if (AUDIENCE_MODE) engineReady.then(bootAudience);
 
 // === NEW DOCUMENT ===
 function createNewDocument() {

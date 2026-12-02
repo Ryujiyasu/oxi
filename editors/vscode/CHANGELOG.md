@@ -6,6 +6,14 @@
   (the window goes full screen; the side bar, panel and status bar are
   hidden), and ending it with Esc or on the last slide puts the layout back.
   Before, the show only filled the editor tab.
+- **Presenter view** (Slide Show › Presenter View, or Alt+F5), as in
+  PowerPoint: the current slide, the next one, the speaker notes (A− / A+ to
+  size them), the slide number, a timer you can pause or restart, and the
+  clock. The audience sees only the slide, in a window of its own that opens
+  beside the editor and moves to a separate window: drag it to the projector,
+  or with one screen share just that window in Zoom or Teams. F or a double
+  click there makes it full screen. Clicks and keys in either window drive
+  both; closing either ends the show.
 
 ## 0.9.15
 

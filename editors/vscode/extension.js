@@ -238,8 +238,17 @@ class OxiEditorProvider {
       zenForShow = on;
       vscode.commands.executeCommand('workbench.action.toggleZenMode');
     };
+    // The presenter view's audience window: a second panel running the same
+    // page in audience mode, moved to a window of its own where VS Code can.
+    let audience = null;
+    const closeAudience = () => {
+      const open = audience;
+      audience = null;
+      if (open) open.dispose();
+    };
     panel.onDidDispose(() => {
       setShowZen(false);
+      closeAudience();
       if (document.panel === panel) document.panel = null;
     });
     panel.webview.html = withWebviewHead(html, panel.webview, mediaRoot, page);
@@ -270,6 +279,31 @@ class OxiEditorProvider {
           break;
         case 'oxi:slideshow':
           setShowZen(!!msg.active);
+          break;
+        case 'oxi:audience:open':
+          if (audience) {
+            audience.reveal(undefined, true);
+          } else {
+            openAudiencePanel(mediaRoot, String(msg.name || basename(document.uri)), panel)
+              .then((opened) => {
+                audience = opened;
+                opened.onDidDispose(() => {
+                  // Closed by the person rather than by the show's end: the
+                  // presenter view ends too.
+                  if (audience === opened) {
+                    audience = null;
+                    panel.webview.postMessage({ type: 'oxi:show:closed' });
+                  }
+                });
+              })
+              .catch((err) => vscode.window.showErrorMessage(`Oxidocs: ${err.message || err}`));
+          }
+          break;
+        case 'oxi:audience:send':
+          audience?.webview.postMessage(msg.message);
+          break;
+        case 'oxi:audience:close':
+          closeAudience();
           break;
         case 'oxi:requestUndo':
           vscode.commands.executeCommand('undo');
@@ -373,7 +407,45 @@ function basename(uri) {
  * <base> pointing at the extension's media directory, and a policy that lets
  * WebAssembly compile.
  */
-function withWebviewHead(html, webview, mediaRoot, page) {
+/**
+ * The audience's window of a presenter view: the PowerPoint page in audience
+ * mode, showing nothing but the slide. It is opened beside the presenter and
+ * then moved to a window of its own (VS Code 1.86+), which can go to the
+ * projector, or be the one window shared in a video call. Its messages go to
+ * the presenter's page.
+ */
+async function openAudiencePanel(mediaRoot, name, presenter) {
+  const title = (vscode.env.language || '').startsWith('ja') ? 'Oxidocs スライドショー' : 'Oxidocs Slide Show';
+  const panel = vscode.window.createWebviewPanel(
+    'oxi.slideShowAudience',
+    `${title} – ${name}`,
+    { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false },
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [mediaRoot] }
+  );
+  panel.iconPath = vscode.Uri.joinPath(mediaRoot, '..', 'icon.png');
+  const raw = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(mediaRoot, 'index.html'));
+  const html = new TextDecoder('utf-8').decode(raw);
+  panel.webview.html = withWebviewHead(html, panel.webview, mediaRoot, 'index.html',
+    '<meta name="oxi-mode" content="audience">\n');
+  panel.webview.onDidReceiveMessage((msg) => {
+    if (!msg) return;
+    if (msg.type === 'oxi:audience:reply') {
+      presenter.webview.postMessage(msg.message);
+    } else if (msg.type === 'oxi:audience:fullscreen') {
+      // The webview may not take the browser's full screen; the window it is
+      // in can be made full screen instead.
+      vscode.commands.executeCommand('workbench.action.toggleFullScreen');
+    }
+  });
+  try {
+    await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
+  } catch {
+    // Before VS Code 1.86 there are no editor windows: it stays beside.
+  }
+  return panel;
+}
+
+function withWebviewHead(html, webview, mediaRoot, page, extraHead = '') {
   const base = webview.asWebviewUri(mediaRoot).toString();
   const csp = [
     "default-src 'none'",
@@ -406,7 +478,8 @@ function withWebviewHead(html, webview, mediaRoot, page) {
   const head =
     `<base href="${base}/">\n` +
     `<meta http-equiv="Content-Security-Policy" content="${csp}">\n` +
-    `<style>${hidden} { display: none !important; }</style>\n`;
+    `<style>${hidden} { display: none !important; }</style>\n` +
+    extraHead;
 
   if (html.includes('<head>')) {
     return html.replace('<head>', `<head>\n${head}`);

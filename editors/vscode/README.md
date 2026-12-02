@@ -78,6 +78,10 @@ marks.
   agent, a script, `git checkout`), the tab redraws it and keeps your place. If
   the tab has unsaved edits, Oxidocs asks first.
 - **Renders** `.docx`, `.xlsx` and `.pptx` in a VS Code tab.
+- **Presenter view for decks:** *Slide Show › Presenter View* (Alt+F5) shows
+  the current and next slide, the speaker notes and a timer, and puts the
+  slide alone in a separate window for the projector, or for sharing just
+  that window in a video call.
 - **CSV and TSV as a spreadsheet:** open a `.csv` or `.tsv` with
   **Oxidocs: Open as spreadsheet** (the table button on the editor's title bar,
   or right-click → *Open With…*). Edit it as a sheet, with formulas, and Ctrl+S
