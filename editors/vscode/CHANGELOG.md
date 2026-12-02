@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.16
 
 - **Slide shows fill the screen.** Starting a slide show turns on Zen Mode
   (the window goes full screen; the side bar, panel and status bar are
