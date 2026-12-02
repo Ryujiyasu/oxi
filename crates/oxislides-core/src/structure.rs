@@ -523,6 +523,24 @@ pub fn delete_shape(data: &[u8], slide: usize, shape: usize) -> Result<Vec<u8>, 
     pkg.write()
 }
 
+/// Give slide `slide` the transition `transition`, or take its transition
+/// away when None. Only the transition element of the slide part changes.
+pub fn set_transition(
+    data: &[u8],
+    slide: usize,
+    transition: Option<&crate::transition::SlideTransition>,
+) -> Result<Vec<u8>, PptxError> {
+    let mut pkg = Package::read(data)?;
+    let part = slide_part(&pkg, slide)?;
+    let xml = pkg.text(&part)?;
+    let new_xml = crate::transition::with_transition(&xml, transition);
+    if new_xml == xml {
+        return Ok(data.to_vec());
+    }
+    pkg.set(&part, new_xml.into_bytes());
+    pkg.write()
+}
+
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
@@ -1211,6 +1229,28 @@ mod tests {
         nums.sort();
         nums.dedup();
         assert_eq!(nums.len(), ids.len());
+    }
+
+    #[test]
+    fn a_transition_is_set_read_back_and_removed_touching_only_its_slide() {
+        use crate::transition::SlideTransition;
+        let mut t = SlideTransition::new("push");
+        t.direction = Some("u".into());
+        t.duration_ms = 1200;
+        let out = set_transition(DECK, 1, Some(&t)).unwrap();
+        let pres = crate::parser::parse_pptx(&out).unwrap();
+        assert_eq!(pres.slides[1].transition.as_ref(), Some(&t));
+        assert_eq!(pres.slides[0].transition, crate::parser::parse_pptx(DECK).unwrap().slides[0].transition);
+        // Every other part is the original's.
+        let (a, b) = (Package::read(DECK).unwrap(), Package::read(&out).unwrap());
+        for p in &a.parts {
+            if p.name != "ppt/slides/slide2.xml" {
+                assert_eq!(a.get(&p.name), b.get(&p.name), "{}", p.name);
+            }
+        }
+        let cleared = set_transition(&out, 1, None).unwrap();
+        assert_eq!(crate::parser::parse_pptx(&cleared).unwrap().slides[1].transition, None);
+        assert_eq!(Package::read(&cleared).unwrap().get("ppt/slides/slide2.xml"), a.get("ppt/slides/slide2.xml"));
     }
 
     #[test]

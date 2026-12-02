@@ -4231,6 +4231,7 @@ fn parse_slide(
     Ok(Slide {
         index: slide_index,
         notes: None,
+        transition: None,
         shapes,
         background_color: if slide_has_own_bg {
             slide_background_color
@@ -7303,6 +7304,7 @@ pub fn parse_pptx(data: &[u8]) -> Result<Presentation, PptxError> {
                 )?;
                 let mut slide = slide;
                 slide.notes = crate::notes::slide_notes(&mut archive, &slide_target, &slide_rels_path);
+                slide.transition = crate::transition::slide_transition(&slide_xml);
                 slides.push(slide);
             }
             None => {

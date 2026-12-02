@@ -1831,6 +1831,8 @@ enum JsSlideStructOp {
     DeleteShape { slide: usize, shape: usize },
     AddTextBox { slide: usize, x: f32, y: f32, width: f32, height: f32, text: String, font_size: Option<f32> },
     SetShapeFill { slide: usize, shape: usize, color: Option<String> },
+    /// The slide's transition (Transitions tab), or none to remove it.
+    SetTransition { slide: usize, transition: Option<oxislides_core::transition::SlideTransition> },
 }
 
 /// Apply structural edits (slides: new / duplicate / delete / move; shapes:
@@ -1854,6 +1856,9 @@ pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError
             }
             JsSlideStructOp::SetShapeFill { slide, shape, color } => {
                 st::set_shape_fill(&bytes, slide, shape, color.as_deref())
+            }
+            JsSlideStructOp::SetTransition { slide, transition } => {
+                st::set_transition(&bytes, slide, transition.as_ref())
             }
         };
         bytes = r.map_err(|e| JsError::new(&e.to_string()))?;

@@ -14,6 +14,15 @@
   or with one screen share just that window in Zoom or Teams. F or a double
   click there makes it full screen. Clicks and keys in either window drive
   both; closing either ends the show.
+- **Slide transitions.** A deck's own transitions now play in the slide show
+  and in the presenter view's audience window: Fade (also through black),
+  Push, Wipe, Split, Cover, Uncover, Random Bars, Zoom, Dissolve and Cut,
+  at the file's duration. PowerPoint 2010's newer effects play as the
+  nearest of these (Pan as Push, Doors as Split, Vortex and the like as a
+  fade). Slides set to advance after a time do so by themselves, and "On
+  Mouse Click" off is honoured. The Transitions tab (画面切り替え) sets them:
+  the effect, Effect Options, Duration, Apply to All, Preview, On Mouse
+  Click and After. They are saved into the file and undone with Ctrl+Z.
 
 ## 0.9.15
 
