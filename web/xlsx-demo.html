@@ -5585,6 +5585,16 @@ function onKey(event) {
     if (!saveButton.disabled) save();
     return;
   }
+  // A printable key without Ctrl starts a new value, the way it does in Excel:
+  // you do not open the cell first, you just type. This has to come before the
+  // shortcuts below: they are Ctrl+B, Ctrl+Z, Ctrl+- and so on, and a bare B,
+  // Z or - that reached them used to stop there and never reach the cell, so
+  // "B-PLo" went in as "PLo" and "=SUM(…)" lost its "=".
+  if (event.key.length === 1 && !jump && !event.altKey) {
+    event.preventDefault();
+    edit(event.key);
+    return;
+  }
   const wide = event.shiftKey;
   // Shift walks the corner being dragged; without it, the active cell.
   const from = wide ? reach : at;
@@ -5720,13 +5730,6 @@ function onKey(event) {
       event.preventDefault();
       clearSelection();
       break;
-    default:
-      // A printable key starts a new value, the way it does in Excel: you do
-      // not open the cell first, you just type.
-      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        edit(event.key);
-      }
   }
 }
 
