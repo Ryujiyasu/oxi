@@ -28,6 +28,8 @@ engine (Rust + WebAssembly), measured page by page against Microsoft Office.
   document grid, ruby, vertical writing.
 - **Excel:** a cell editor with formulas that recalculate as you type, VBA
   macros, formatting, merges, freeze panes, pivot tables, Solver and charts.
+  Macro-enabled workbooks (`.xlsm`) open too, and keep their VBA project when
+  saved.
   CSV and TSV open as a sheet and save back in their own encoding
   (UTF-8, Shift_JIS, UTF-16), delimiter and quoting.
 - **PowerPoint:** a slide editor with new slides, text boxes, pictures, themes
@@ -103,7 +105,7 @@ marks.
 - **Follows the file on disk.** When another program writes the file (an
   agent, a script, `git checkout`), the tab redraws it and keeps your place. If
   the tab has unsaved edits, Oxidocs asks first.
-- **Renders** `.docx`, `.xlsx` and `.pptx` in a VS Code tab.
+- **Renders** `.docx`, `.xlsx`, `.xlsm` and `.pptx` in a VS Code tab.
 - **Presenter view for decks:** *Slide Show › Presenter View* (Alt+F5) shows
   the current and next slide, the speaker notes and a timer, and puts the
   slide alone in a separate window for the projector, or for sharing just
