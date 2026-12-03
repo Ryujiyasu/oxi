@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.19
+
+- **Macro-enabled workbooks (`.xlsm`) open in Oxidocs.** They used to open as
+  binary files. They now open in the spreadsheet editor, like `.xlsx`, and get
+  the workbook icon. Saving keeps the VBA project.
+- **Word layout:** Japanese documents.
+  - When the document's default language for Latin text is Japanese, Chinese
+    or Korean, Word adds no extra space between Latin letters or digits and
+    kana or kanji. Oxidocs now does the same.
+  - Tabs in table cells of such documents advance, wrap and justify as in
+    Word.
+
 ## 0.9.18
 
 - **Typing over a spreadsheet cell keeps its first character.** If the first
