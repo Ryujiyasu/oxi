@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.18
+
+- **Typing over a spreadsheet cell keeps its first character.** If the first
+  character was also a Ctrl shortcut key, the cell lost it: `B-PLo` went in
+  as `PLo`, and `=SUM(…)` lost its `=`. The affected keys were
+  a b f i u y z and - + = ; ! " # $ % & ~ `.
+- **Word layout:** Japanese line-grid fixes.
+  - Text-box table rows snap to the line grid.
+  - A half-width run is followed by the right character spacing.
+  - Ruby in table cells is placed correctly.
+  - Text beside a floating table uses its side lane.
+
 ## 0.9.17
 
 Spreadsheet fixes:
