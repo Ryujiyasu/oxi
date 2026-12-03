@@ -11651,12 +11651,26 @@ cells={} pitch={:.2} text={:?}",
                     // TextBox tables don't paginate — use large content_height
                     let mut tb_pages = Vec::new();
                     let mut tb_elems = Vec::new();
+                    // OXI_TXBX_TABLE_GRID (2026-12-03, default ON, opt-out _DISABLE): a table
+                    // in a text box snaps its cell lines to the SECTION's line grid when
+                    // adjustLineHeightInTable is set. Real-document arms (devS
+                    // crawl__8ab6de4d «９月の行事予定», Yu Gothic 10.5 cells, lines grid 360):
+                    // Word rows 18.5 (18 + the 0.5 rule) only with BOTH the flag and the
+                    // docGrid; either one removed gives 18.0 (= Oxi in all four arms).
+                    let txbx_tbl_grid = if self.adjust_line_height_in_table
+                        && !page.doc_grid_no_type
+                        && !crate::env_flag!("OXI_TXBX_TABLE_GRID_DISABLE")
+                    {
+                        page.grid_line_pitch
+                    } else {
+                        None
+                    };
                     let table_elements = self.layout_table(
                         table,
                         inner_x,
                         &mut cursor,
                         inner_width,
-                        None,
+                        txbx_tbl_grid,
                         None,
                         None,
                         0.0,
