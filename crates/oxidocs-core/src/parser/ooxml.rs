@@ -4037,6 +4037,20 @@ fn simple_field_type(e: &quick_xml::events::BytesStart<'_>) -> Option<FieldType>
     }
 }
 
+/// OXI_LATIN_LANG_EA (see layout resolve_font_family): a CJK language in the docDefaults
+/// LATIN slot makes Latin text East Asian, so Word puts no autospace between it and
+/// kana / ideographs (`_pb_langval_wrap.py`: «、2024年に» 0pt where en-US gives 2.95).
+fn latin_lang_ea_doc(styles: &StyleSheet) -> bool {
+    std::env::var_os("OXI_LATIN_LANG_EA_DISABLE").is_none()
+        && styles
+            .effective_doc_default_run_style()
+            .and_then(|s| s.latin_lang.as_deref())
+            .map_or(false, |l| {
+                let l = l.to_ascii_lowercase();
+                l.starts_with("ja") || l.starts_with("zh") || l.starts_with("ko") || l.starts_with("yue")
+            })
+}
+
 fn finish_simple_field(runs: &mut Vec<Run>, start: usize, field: Option<FieldType>, fallback: &RunStyle) {
     let Some(field) = field else { return; };
     let first = (start..runs.len()).find(|&i| !runs[i].text.is_empty())
@@ -5440,6 +5454,10 @@ fn parse_paragraph_with_inline_images_impl(
     // style) supplied -- they never beat a style-linked numbering level's ind.
     let s_nd = std::env::var_os("OXI_NUMIND_OVER_DOCDEFAULTS_DISABLE").is_none();
     let (mut dd_left, mut dd_first) = (false, false);
+    if latin_lang_ea_doc(styles) {
+        style.auto_space_de = false;
+        style.auto_space_dn = false;
+    }
     if let Some(doc_para) = styles.effective_doc_default_para_style() {
         if !style.has_explicit_auto_space_de && doc_para.has_explicit_auto_space_de {
             style.auto_space_de = doc_para.auto_space_de;
@@ -5448,6 +5466,10 @@ fn parse_paragraph_with_inline_images_impl(
         if !style.has_explicit_auto_space_dn && doc_para.has_explicit_auto_space_dn {
             style.auto_space_dn = doc_para.auto_space_dn;
             style.has_explicit_auto_space_dn = true;
+        }
+        if latin_lang_ea_doc(styles) {
+            style.auto_space_de = false;
+            style.auto_space_dn = false;
         }
         if style.space_before.is_none() {
             style.space_before = doc_para.space_before;
@@ -18183,6 +18205,10 @@ fn empty_para_with_defaults(styles: &StyleSheet) -> Paragraph {
     if style.default_run_style.is_none() {
         style.default_run_style = styles.effective_doc_default_run_style().cloned();
     }
+    if latin_lang_ea_doc(styles) {
+        style.auto_space_de = false;
+        style.auto_space_dn = false;
+    }
     if let Some(doc_para) = styles.effective_doc_default_para_style() {
         if !style.has_explicit_auto_space_de && doc_para.has_explicit_auto_space_de {
             style.auto_space_de = doc_para.auto_space_de;
@@ -18191,6 +18217,10 @@ fn empty_para_with_defaults(styles: &StyleSheet) -> Paragraph {
         if !style.has_explicit_auto_space_dn && doc_para.has_explicit_auto_space_dn {
             style.auto_space_dn = doc_para.auto_space_dn;
             style.has_explicit_auto_space_dn = true;
+        }
+        if latin_lang_ea_doc(styles) {
+            style.auto_space_de = false;
+            style.auto_space_dn = false;
         }
         if style.space_before.is_none() {
             style.space_before = doc_para.space_before;

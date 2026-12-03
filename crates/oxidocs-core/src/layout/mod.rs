@@ -5917,6 +5917,21 @@ impl LayoutEngine {
         run_style: &'a RunStyle,
         para_style: &'a ParagraphStyle,
     ) -> Option<&'a str> {
+        if self.latin_lang_ea() {
+            if let Some(ff) = self.latin_lang_ea_family(run_style, para_style) {
+                return Some(ff);
+            }
+        }
+        self.resolve_declared_font_family(run_style, para_style)
+    }
+
+    /// The run's declared ascii face (run, paragraph style, docDefaults), without
+    /// OXI_LATIN_LANG_EA's move to the eastAsia face.
+    fn resolve_declared_font_family<'a>(
+        &'a self,
+        run_style: &'a RunStyle,
+        para_style: &'a ParagraphStyle,
+    ) -> Option<&'a str> {
         if let Some(ref ff) = run_style.font_family {
             return Some(ff.as_str());
         }
@@ -5927,6 +5942,39 @@ impl LayoutEngine {
         }
         // Fallback to document default font (docDefaults rPrDefault)
         self.default_font_family.as_deref()
+    }
+
+    /// OXI_LATIN_LANG_EA (2026-12-03, default ON, opt-out _DISABLE): a document whose
+    /// docDefaults put a CJK language in the LATIN slot (`w:lang w:val="ja"`, S956) is set
+    /// by Word entirely as East Asian text: Latin letters and digits take the face the
+    /// run's CJK characters get (an explicit run ascii face and the run's own w:lang do
+    /// not matter), break between any two characters, and get no autospace next to kana /
+    /// ideographs. `_pb_langval_slice.py` / `_pb_langval_wrap.py` (devS f1fb716e's styles,
+    /// theme, settings; lang val ja / en-US x eastAsiaTheme minorHAnsi / minorEastAsia):
+    /// en-US arms draw ASCII in Calibri, wrap at spaces, 2.95pt around «2024»; ja arms draw
+    /// it in MS-Mincho / YuGothic, «…forest u|ntil», no gap. Word PDFs of six real docs
+    /// with lang val=ja (devS f1fb716e / 8dfe8bb3 / 699b4017 / b894b779, mysignaiguide,
+    /// correspondence__11395292): ASCII glyphs in the eastAsia face (Meiryo UI / MS Mincho /
+    /// MS Gothic), none in the declared Arial / Calibri.
+    pub(crate) fn latin_lang_ea(&self) -> bool {
+        self.doc_latin_lang_cjk && !crate::env_flag!("OXI_LATIN_LANG_EA_DISABLE")
+    }
+
+    fn latin_lang_ea_family<'a>(
+        &'a self,
+        run_style: &'a RunStyle,
+        para_style: &'a ParagraphStyle,
+    ) -> Option<&'a str> {
+        if let Some(ref ff) = run_style.font_family_east_asia {
+            return Some(self.cjk_ea_family_lit(ff.as_str(), run_style.has_explicit_east_asia, !run_style.east_asia_from_theme, true));
+        }
+        if let Some(ref drs) = para_style.default_run_style {
+            if let Some(ref ff) = drs.font_family_east_asia {
+                return Some(self.cjk_ea_family_lit(ff.as_str(), false, !drs.east_asia_from_theme, true));
+            }
+        }
+        self.default_font_family_east_asia.as_deref()
+            .map(|ff| self.cjk_ea_family_lit(ff, false, !self.default_east_asia_from_theme, true))
     }
 
     /// Resolve font family considering East Asian font for CJK characters.
@@ -6799,7 +6847,16 @@ impl LayoutEngine {
                 // (ＭＳ 明朝, c4/c5/c9) gives its own 1.297. mysignaiguide's empty
                 // Arial-17 paragraphs: Word 22.5 (Arial x 1.15), Oxi 25.35.
                 if linked != ff && !crate::env_flag!("OXI_S956_LATIN_EA_ASCII_DISABLE") {
-                    return self.metrics_for(run_style, para_style);
+                    // The DECLARED ascii face: OXI_LATIN_LANG_EA moves visible Latin text
+                    // to the eastAsia face, not this mark (devS f1fb716e: Calibri marks).
+                    return match self.resolve_declared_font_family(run_style, para_style) {
+                        Some(family) => self.registry.get_with_style(
+                            self.s1036_metric_family(run_style, para_style, family, None),
+                            self.resolve_bold(run_style, para_style),
+                            self.resolve_italic(run_style, para_style),
+                        ),
+                        None => self.registry.default_metrics(),
+                    };
                 }
                 return self.registry.get(linked);
             }
@@ -22839,7 +22896,8 @@ cells={} pitch={:.2} text={:?}",
 
     #[allow(unused_assignments)]
     fn cell_tab_word_overflows(&self, para: &Paragraph, pos: usize, current: f32, right: f32, indent_left: f32, first_indent: f32) -> bool {
-        if crate::env_flag!("OXI_CELL_TAB_WORD_FIT_DISABLE") || self.doc_body_has_real_cjk { return false; }
+        if crate::env_flag!("OXI_CELL_TAB_WORD_FIT_DISABLE")
+            || (self.doc_body_has_real_cjk && crate::env_flag!("OXI_CELL_TAB_CJK_DISABLE")) { return false; }
         let (stop, alignment) = self.cell_next_tab_stop(para, current, indent_left, first_indent);
         // OXI_CELL_TAB_ALL: a left tab resolved to a DEFAULT-grid stop strictly
         // BEYOND the cell's right edge wraps (`_pb_tab_overflow_gen.py` cell_k8..k15:
@@ -22857,7 +22915,13 @@ cells={} pitch={:.2} text={:?}",
         if alignment == TabStopAlignment::Left
             && !explicit_next
             && current < right - 0.01
-            && stop > right + 0.01
+            // OXI_CELL_TAB_EDGE_WRAP (2026-12-03, default ON, opt-out _DISABLE): a default
+            // stop landing exactly ON the edge wraps too. `pb_ce` (devS 2033a32c's cell,
+            // 6936tw = 336pt of text, stops 42pt, «（⇥：⇥～⇥：⇥）» and an ASCII twin): Word
+            // moves the last «⇥）» to the next line (at +42); the 336pt stop is the edge.
+            && (stop > right + 0.01
+                || (!crate::env_flag!("OXI_CELL_TAB_EDGE_WRAP_DISABLE")
+                    && (stop * 20.0).round() >= (right * 20.0).round()))
             && !crate::env_flag!("OXI_CELL_TAB_ALL_DISABLE")
         {
             return true;
@@ -22874,6 +22938,10 @@ cells={} pitch={:.2} text={:?}",
                 if matches!(ch, ' ' | '\t' | '\n' | '\x0B' | '\x0C') { break 'runs; }
                 width += self.registry.char_width_pt_with_fallback(ch, fs, m)
                     + r.style.character_spacing.unwrap_or(0.0);
+                // OXI_CELL_TAB_CJK: a CJK character is a word of its own (a break
+                // opportunity follows it). Counting the whole unspaced sentence as one
+                // word wrapped golden d77a's hanging «エ⇥ウェブサイト…» items after the tab.
+                if kinsoku::is_cjk(ch) && !crate::env_flag!("OXI_CELL_TAB_CJK_DISABLE") { break 'runs; }
             }
         }
         stop + width > right
