@@ -214,6 +214,7 @@ fn make_sheet_with_formula(formula: &str, input_values: &[(u32, u32, CellValue)]
         first_font: None,
         frozen_rows: 0,
         frozen_cols: 0,
+        hide_grid_lines: false,
         merge_cells: vec![],
         hidden_cols: Vec::new(),
         auto_filter: None,

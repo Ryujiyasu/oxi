@@ -486,6 +486,12 @@ pub struct Sheet {
     pub frozen_rows: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub frozen_cols: u32,
+    /// `<sheetView showGridLines="0">`: the sheet is shown without the grid
+    /// Excel otherwise draws behind the cells. A form that rules its own
+    /// lines usually turns it off. Only how the sheet is shown on screen;
+    /// printed gridlines are a separate setting.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_grid_lines: bool,
     pub merge_cells: Vec<MergeCell>,
     /// Zero-based indices of the columns that are hidden. Columns have no
     /// record of their own, so this sits beside `col_widths`.
@@ -1084,6 +1090,10 @@ pub struct BorderLine {
     /// edge's default automatic color. Line edits retain theme/palette links.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_reference: Option<Box<CellColorReference>>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn is_zero(value: &u32) -> bool {
