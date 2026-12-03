@@ -1258,8 +1258,23 @@ function paintCellText(ink, text, x, baseline, measured) {
     return;
   }
   for (let index = 0; index < measured.letters.length; index += 1) {
-    ink.fillText(measured.letters[index], x, baseline);
-    x += measured.advances[index];
+    const letter = measured.letters[index];
+    const room = measured.advances[index];
+    // The advances are Excel's, from the cell's own face. Where the machine
+    // has not got that face (Aptos Narrow on a Mac or Linux), the browser's
+    // stand-in can be wider, and its digits would run into each other; such
+    // a glyph is narrowed to the room Excel gives it.
+    const drawn = advance(ink.font, letter);
+    if (drawn > room + 0.5 && room > 0) {
+      ink.save();
+      ink.translate(x, baseline);
+      ink.scale(room / drawn, 1);
+      ink.fillText(letter, 0, 0);
+      ink.restore();
+    } else {
+      ink.fillText(letter, x, baseline);
+    }
+    x += room;
   }
 }
 
@@ -1468,6 +1483,58 @@ function mergeMap(sheet) {
  */
 let geom = null;
 
+// The last row and column Excel has (row numbers count from 1, columns from 0).
+const MAX_ROW = 1048576;
+const MAX_COL = 16383;
+
+// How far down and across the person has gone on each sheet, by name, so the
+// grid keeps reaching there when the sheet is laid out again after an edit.
+const stretches = new Map();
+function stretchOf(sheet) {
+  let gone = stretches.get(sheet.name);
+  if (!gone) stretches.set(sheet.name, gone = { rows: 0, cols: 0 });
+  return gone;
+}
+
+/**
+ * Grow the grid when the person nears its far edge, the way Excel adds rows
+ * and columns under a scrollbar pulled to its end. Returns whether it grew.
+ */
+function stretchToView() {
+  const sheet = sheetNow();
+  if (!geom || !sheet) return false;
+  const gone = stretchOf(sheet);
+  const h = sheetBox.clientHeight, w = sheetBox.clientWidth;
+  let grew = false;
+  if (sheetBox.scrollTop + 2 * h > geom.headHigh + geom.paperDown && geom.lastRow < MAX_ROW) {
+    const want = indexAt(geom.tops, sheetBox.scrollTop + 2 * h, 1, MAX_ROW);
+    if (want > gone.rows) { gone.rows = want; grew = true; }
+  }
+  if (sheetBox.scrollLeft + 2 * w > geom.headWide + geom.paperAcross && geom.lastCol < MAX_COL) {
+    const want = indexAt(geom.cols, sheetBox.scrollLeft + 2 * w, 0, MAX_COL);
+    if (want > gone.cols) { gone.cols = want; grew = true; }
+  }
+  return grew;
+}
+
+/**
+ * The row (or column) at `px` along `edges`, where `edges[first]` is where the
+ * first one starts. Past the laid-out edges it counts on at the last size.
+ */
+function indexAt(edges, px, first, most) {
+  const end = edges.length - 1;
+  if (px < edges[end]) {
+    let low = first, high = end - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (edges[mid] <= px) low = mid; else high = mid - 1;
+    }
+    return low;
+  }
+  const size = Math.max(1, edges[end] - edges[end - 1]);
+  return Math.min(most, end - 1 + Math.ceil((px - edges[end]) / size));
+}
+
 function layout() {
   const sheet = sheetNow();
   if (!sheet) { geom = null; return null; }
@@ -1501,6 +1568,11 @@ function layout() {
   // And far enough that there is somewhere to type in an empty sheet.
   lastCol = Math.max(lastCol, 9);
   lastRow = Math.max(lastRow, 24);
+  // Past what is written, the grid reaches as far as the person has gone:
+  // scrolled or stepped to. Those rows are laid out by the cheap rule below,
+  // not measured, because there is nothing in them to measure.
+  const gone = stretchOf(sheet);
+  lastCol = Math.min(Math.max(lastCol, gone.cols), MAX_COL);
 
   const hiddenCols = new Set(sheet.hidden_cols || []);
   const cols = [0];
@@ -1548,22 +1620,42 @@ function layout() {
   // no scrollbar; the drawing runs to the edge of the window whatever the
   // sheet holds, and a screenful further, so that the grid never runs out from
   // under a box that turns out to be bigger than it measured.
-  const paper = { across: cols[lastCol + 1], down: tops[lastRow + 1] };
-  const room = 400;
-  const view = {
-    w: (sheetBox ? sheetBox.clientWidth : 0) + room,
-    h: (sheetBox ? sheetBox.clientHeight : 0) + room,
-  };
-  const spare = columnPixels(widthOf(sheet, lastCol + 1));
-  while (cols[cols.length - 1] < view.w && lastCol < 16383) {
-    lastCol += 1;
-    cols.push(cols[cols.length - 1] + spare);
-  }
+  // Excel's grid never ends where the writing does: a scrollbar can always be
+  // pulled a screen further, and pulling it grows the sheet again (see the
+  // scroll handler). So the scroll runs one window past the written cells or
+  // past where the person has gone, whichever is further.
   const line = Math.trunc((sheet.default_row_height || 15) * 96 / 72);
-  while (tops[tops.length - 1] < view.h && lastRow < 1048575) {
+  const cheapRow = (index) => {
+    const row = held.get(index);
+    if (row && row.hidden) return 0;
+    if (row && row.custom_height && row.height) return Math.trunc(row.height * 96 / 72);
+    return line;
+  };
+  while (lastRow < Math.min(gone.rows, MAX_ROW)) {
     lastRow += 1;
-    tops.push(tops[tops.length - 1] + line);
+    tops.push(tops[tops.length - 1] + cheapRow(lastRow));
   }
+  const window_ = {
+    w: sheetBox ? sheetBox.clientWidth : 0,
+    h: sheetBox ? sheetBox.clientHeight : 0,
+  };
+  const paper = {
+    across: cols[lastCol + 1] + (lastCol < MAX_COL ? window_.w : 0),
+    down: tops[lastRow + 1] + (lastRow < MAX_ROW ? window_.h : 0),
+  };
+  const room = 400;
+  const view = { w: paper.across + room, h: paper.down + room };
+  while (cols[cols.length - 1] < view.w && lastCol < MAX_COL) {
+    lastCol += 1;
+    cols.push(cols[cols.length - 1]
+      + (hiddenCols.has(lastCol) ? 0 : columnPixels(widthOf(sheet, lastCol))));
+  }
+  while (tops[tops.length - 1] < view.h && lastRow < MAX_ROW) {
+    lastRow += 1;
+    tops.push(tops[tops.length - 1] + cheapRow(lastRow));
+  }
+  paper.across = Math.min(paper.across, cols[lastCol + 1]);
+  paper.down = Math.min(paper.down, tops[lastRow + 1]);
 
   // The row-number strip is as wide as the widest number it has to show.
   const pen = measurer();
@@ -2626,10 +2718,13 @@ function paintCells(ink, sheet, band, view) {
     }
     if (from < end) line(from, end);
   };
+  // A sheet can turn it off (<sheetView showGridLines="0">), as a form that
+  // rules its own lines does.
+  const grid = sheet.hide_grid_lines ? -1 : geom.lastCol + 1;
   ink.strokeStyle = '#D9D9D9';
   ink.lineWidth = 1;
   ink.beginPath();
-  for (let col = 0; col <= geom.lastCol + 1; col += 1) {
+  for (let col = 0; col <= grid; col += 1) {
     const edge = geom.cols[col];
     if (edge < band.x0 - 1 || edge > band.x1 + 1) continue;
     gapped(crossed.get(col), band.y0, Math.min(band.y1, seen.bottom), (from, to) => {
@@ -2637,7 +2732,7 @@ function paintCells(ink, sheet, band, view) {
       ink.lineTo(edge + .5, to);
     });
   }
-  for (let row = 1; row <= geom.lastRow + 1; row += 1) {
+  for (let row = 1; row <= (sheet.hide_grid_lines ? 0 : geom.lastRow + 1); row += 1) {
     const edge = geom.tops[row];
     if (edge < band.y0 - 1 || edge > band.y1 + 1) continue;
     gapped(crossedRows.get(row), band.x0, Math.min(band.x1, seen.right), (from, to) => {
@@ -3647,11 +3742,21 @@ function facesUsed() {
   return seen;
 }
 
-/** Offer the workbook's own faces. Called when a workbook is opened. */
+// After the workbook's own, the faces Office offers on a Japanese machine.
+// Oxi draws each of them (from a metric-compatible stand-in where the machine
+// has not got it), and a name chosen here is what the file is saved with.
+const OFFICE_FACES = ['游ゴシック', '游明朝', 'ＭＳ Ｐゴシック', 'ＭＳ ゴシック',
+  'ＭＳ Ｐ明朝', 'ＭＳ 明朝', 'メイリオ', 'Meiryo UI', 'BIZ UDPゴシック',
+  'BIZ UDゴシック', 'BIZ UDP明朝', 'BIZ UD明朝', 'Calibri', 'Cambria', 'Arial',
+  'Century', 'Times New Roman', 'Segoe UI', 'Verdana', 'Courier New'];
+
+/** Offer the workbook's own faces, then Office's. Called when one is opened. */
 function sayFaces() {
   if (!faceList || !book) return;
   faceList.innerHTML = '';
-  for (const name of facesUsed()) {
+  const offered = facesUsed();
+  for (const name of OFFICE_FACES) if (!offered.includes(name)) offered.push(name);
+  for (const name of offered) {
     const option = document.createElement('option');
     option.value = name;
     faceList.appendChild(option);
@@ -4051,15 +4156,40 @@ if (rulesBox) {
   });
 }
 if (faceBox) {
-  // Enter applies it and hands the keyboard back; leaving the box applies it
-  // too, since typing a name and clicking away plainly means it.
+  // A browser offers only the suggestions that match what the box holds, so
+  // with the current face in it the list is that one face. The box is emptied
+  // while it has the focus — the face stays on show as its placeholder — and
+  // what it held comes back if nothing was chosen.
+  let wearing = '';
+  faceBox.addEventListener('focus', () => {
+    wearing = faceBox.value;
+    faceBox.placeholder = wearing;
+    faceBox.value = '';
+  });
+  const chosen = () => {
+    const name = faceBox.value.trim();
+    if (name && name !== wearing) wearFace(name);
+  };
+  faceBox.addEventListener('blur', () => {
+    faceBox.placeholder = t('font');
+    if (!faceBox.value.trim()) faceBox.value = wearing;
+  });
+  // Enter applies it and hands the keyboard back; picking from the list or
+  // leaving the box applies it too, since that plainly means it.
   faceBox.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { faceBox.value = ''; focusGrid(); return; }
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    wearFace(faceBox.value);
+    chosen();
     focusGrid();
   });
-  faceBox.addEventListener('change', () => wearFace(faceBox.value));
+  faceBox.addEventListener('change', chosen);
+  // Picking from the list arrives as an input with no keystroke behind it.
+  faceBox.addEventListener('input', (event) => {
+    if (event.inputType && event.inputType !== 'insertReplacementText') return;
+    chosen();
+    focusGrid();
+  });
 }
 if (sizeBox) {
   sizeBox.addEventListener('keydown', (event) => {
@@ -5283,11 +5413,19 @@ function extent() {
 // `extend` keeps the anchor where it is and drags the far corner of the
 // selection to the new cell, which is what Shift does to every movement key.
 function goTo(row, col, keepTabHome, extend) {
-  const bounds = extent();
+  // A step can leave the laid-out grid — Excel's runs to row 1,048,576 — and
+  // the grid follows it there.
   const spot = {
-    row: Math.min(Math.max(1, row), bounds.rows),
-    col: Math.min(Math.max(0, col), bounds.cols),
+    row: Math.min(Math.max(1, row), MAX_ROW),
+    col: Math.min(Math.max(0, col), MAX_COL),
   };
+  const sheet = sheetNow();
+  if (geom && sheet && (spot.row > geom.lastRow || spot.col > geom.lastCol)) {
+    const gone = stretchOf(sheet);
+    gone.rows = Math.max(gone.rows, spot.row);
+    gone.cols = Math.max(gone.cols, spot.col);
+    draw();
+  }
   reach = { row: spot.row, col: spot.col };
   if (!extend) {
     at = { row: spot.row, col: spot.col };
@@ -5838,7 +5976,7 @@ sheetBox.addEventListener('scroll', () => {
       editor.input.style.top = `${sheetBox.scrollTop + rect.y}px`;
     }
   }
-  paintSheet();
+  if (stretchToView()) draw(); else paintSheet();
 }, { passive: true });
 
 window.addEventListener('resize', () => { if (geom) paintSheet(); });
@@ -5972,6 +6110,7 @@ async function open(data, name, modifiedMilliseconds) {
     return;
   }
   shown = 0;
+  stretches.clear();
   weighCalc();
   markConditional();
   markFrozen();
@@ -6188,6 +6327,7 @@ function reportMacro(execution) {
 
 function clearClosedMacroWorkbookView() {
   book = null; source = null; fileName = ''; macroSourceFileMetadata = undefined; shown = 0; geom = null;
+  stretches.clear();
   macroProjectSource = ''; macroSourceBound = false; macroSourceBaseline = '';
   macroSourceDirty = false; macroSourceRevision++;
   beyondValues = false; conditional.clear();
