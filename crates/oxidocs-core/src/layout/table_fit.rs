@@ -5786,7 +5786,14 @@ impl<'a> TableFitLayouter<'a> {
                                             // cell paragraph (policies__00148f8d's 567tw cells «\t50» with
                                             // a right stop at 514: Word right-aligns 50 at 333.2 on one
                                             // line; advancing the tab to the stop pushed 50 to line 2).
-                                            let cell_tab_all = !self.doc_body_has_real_cjk
+                                            // OXI_CELL_TAB_CJK (2026-12-03, default ON, opt-out _DISABLE): Japanese
+                                            // cells too. `_pb_celltab_slice.py` (devS 2033a32c's styles / settings,
+                                            // «午前 or 午後を選択してください（⇥：⇥～⇥：⇥）» in a 6936tw cell, default
+                                            // stops 840; sdt / plain / ASCII marks / no exact spacing / no table
+                                            // style / no size): Word puts «：～：）» at +210 / 252 / 294 / 336 from the
+                                            // cell text start, as in the body; Oxi drew each tab one glyph wide.
+                                            let cell_tab_all = (!self.doc_body_has_real_cjk
+                                                    || !crate::env_flag!("OXI_CELL_TAB_CJK_DISABLE"))
                                                 && !crate::env_flag!("OXI_CELL_TAB_ALL_DISABLE")
                                                 && (p_first_line_indent < 0.0 || (ch == '\t' && {
                                                     let indent_off = if is_first_line {
@@ -9672,6 +9679,14 @@ impl<'a> TableFitLayouter<'a> {
                                             .map(|f| vec![0.0; f.0.chars().count()]).collect();
                                         let mut frag_spacing: Vec<f32> = vec![0.0; line.len()];
                                         let mut justify_char_spacing: f32 = 0.0;
+                                        // OXI_CELL_JUSTIFY_AFTER_TAB (2026-12-03, default ON, opt-out _DISABLE):
+                                        // a justified line holding tabs spreads only what follows its last tab.
+                                        // `pb_ce` (devS 2033a32c cell, «午前 or 午後を選択してください（⇥：⇥～⇥：»
+                                        // wrapping before «⇥）»): Word keeps «（» at its natural 249.9; Oxi
+                                        // spread the whole line and set it at 272.4.
+                                        let justify_from: usize = if crate::env_flag!("OXI_CELL_JUSTIFY_AFTER_TAB_DISABLE") { 0 } else {
+                                            line.iter().rposition(|f| f.0.contains('\t')).map_or(0, |i| i + 1)
+                                        };
                                         let mut cell_yaku_even_used = false;
                                         // A justified terminal line may contract its word spaces,
                                         // but must never stretch. Trailing blank fragments are not
@@ -9890,7 +9905,7 @@ impl<'a> TableFitLayouter<'a> {
                                             if slack > 0.0 {
                                                 let space_count = line.iter()
                                         .enumerate()
-                                        .filter(|(i, (text, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _))| *i < line.len() - 1 && text.trim().is_empty() && !text.contains('\t') && !(text.contains('\u{3000}') && cell_ideo_not_word_space))
+                                        .filter(|(i, (text, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _))| *i >= justify_from && *i < line.len() - 1 && text.trim().is_empty() && !text.contains('\t') && !(text.contains('\u{3000}') && cell_ideo_not_word_space))
                                         .count();
                                                 if space_count > 0 {
                                                     let per_space = slack / space_count as f32;
@@ -9917,7 +9932,7 @@ impl<'a> TableFitLayouter<'a> {
                                                         ),
                                                     ) in line.iter().enumerate()
                                                     {
-                                                        if fi < line.len() - 1
+                                                        if fi >= justify_from && fi < line.len() - 1
                                                             && text.trim().is_empty() && !text.contains('\t')
                                                             && !(text.contains('\u{3000}') && cell_ideo_not_word_space)
                                                         {
@@ -9940,7 +9955,7 @@ impl<'a> TableFitLayouter<'a> {
                                                     // fragment boundaries that carry a space on
                                                     // either side (administrative__00018048's
                                                     // justified bullet cells).
-                                                    let bounds: Vec<usize> = (0..line.len() - 1)
+                                                    let bounds: Vec<usize> = (justify_from.min(line.len() - 1)..line.len() - 1)
                                                         .filter(|&i| {
                                                             line[i].0.ends_with(' ')
                                                                 || line[i + 1].0.starts_with(' ')
@@ -9971,7 +9986,7 @@ impl<'a> TableFitLayouter<'a> {
                                                         && line.iter().any(|f| latin_word(&f.0))
                                                         && line.iter().all(|f| f.0.chars().count() <= 1 || latin_word(&f.0));
                                                     let latin_bounds: Vec<usize> = if latin_units {
-                                                        (0..line.len() - 1)
+                                                        (justify_from.min(line.len() - 1)..line.len() - 1)
                                                             .filter(|&i| !(line[i].0.chars().last().is_some_and(|c| c.is_ascii_graphic())
                                                                 && line[i + 1].0.chars().next().is_some_and(|c| c.is_ascii_graphic())))
                                                             .collect()
@@ -9993,7 +10008,7 @@ impl<'a> TableFitLayouter<'a> {
                                                     } else if has_cjk && (slack_ratio > 0.10
                                                         || (slack > 0.0 && !crate::env_flag!("OXI_CELL_CJK_SLACK_DISABLE")))
                                                     {
-                                                        let total_chars: usize = line.iter()
+                                                        let total_chars: usize = line.iter().skip(justify_from)
                                                 .map(|(text, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _)| text.chars().count())
                                                 .sum();
                                                         if total_chars > 1 {
@@ -10023,6 +10038,9 @@ impl<'a> TableFitLayouter<'a> {
                                                             ) in line.iter().enumerate()
                                                             {
                                                                 let n = text.chars().count();
+                                                                if fi < justify_from {
+                                                                    continue;
+                                                                }
                                                                 if n > 1 {
                                                                     frag_width_adj[fi] +=
                                                                         per_char_gap
@@ -11214,7 +11232,7 @@ impl<'a> TableFitLayouter<'a> {
                                                     color: color.clone(),
                                                     highlight: highlight.clone(),
                                                     character_spacing: *cs
-                                                        + justify_char_spacing
+                                                        + if frag_idx >= justify_from { justify_char_spacing } else { 0.0 }
                                                         + grid_cs_adj,
                                                     field_type: _source_style.cell_field_type,
                                                     text_scale: *ts,
@@ -11363,7 +11381,7 @@ impl<'a> TableFitLayouter<'a> {
                                                         *fs,
                                                         &self.registry,
                                                         &fm,
-                                                        *cs + justify_char_spacing + if single_byte_grid.is_some() { 0.0 } else { grid_cs_adj },
+                                                        *cs + if frag_idx >= justify_from { justify_char_spacing } else { 0.0 } + if single_byte_grid.is_some() { 0.0 } else { grid_cs_adj },
                                                         (para.style.auto_space_de && self.doc_autospace()),
                                                         (para.style.auto_space_dn && self.doc_autospace()),
                                                         None,
@@ -11418,7 +11436,7 @@ impl<'a> TableFitLayouter<'a> {
                                                     } else {
                                                         let base: Vec<(String, f32, f32)> = ascell_split.clone()
                                                             .unwrap_or_else(|| vec![(text.clone(), 0.0, (adj_w - aki_leading).max(0.0))]);
-                                                        let cs_r = *cs + justify_char_spacing + grid_cs_adj;
+                                                        let cs_r = *cs + if frag_idx >= justify_from { justify_char_spacing } else { 0.0 } + grid_cs_adj;
                                                         let scale = *ts / 100.0;
                                                         let mut out: Vec<(String, f32, f32, Option<String>)> = Vec::new();
                                                         let mut x = 0.0f32;
@@ -11492,7 +11510,7 @@ impl<'a> TableFitLayouter<'a> {
                                                             color: color.clone(),
                                                             highlight: highlight.clone(),
                                                             character_spacing: *cs
-                                                                + justify_char_spacing
+                                                                + if frag_idx >= justify_from { justify_char_spacing } else { 0.0 }
                                                                 + if single_byte_grid.is_some() { 0.0 } else { grid_cs_adj },
                                                             field_type: _source_style.cell_field_type,
                                                             text_scale: *ts,

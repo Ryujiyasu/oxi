@@ -1477,7 +1477,7 @@ impl<'a> LineBreaker<'a> {
                         // S745: wordWrap=0 — skip the whole-token wrap (1); the
                         // per-char opportunities recorded above make the segment
                         // loop below pack the line to the last fitting char.
-                        let s745_char_wrap = !para_style.word_wrap
+                        let s745_char_wrap = (!para_style.word_wrap || self.latin_lang_ea())
                             && !crate::env_flag!("OXI_S745_DISABLE");
                         // ★Origin B: OR the SHARED S1022 badness into the whole-token
                         // wrap — a c14 token with an internal Latin break (e.g. «for:»)
@@ -8030,7 +8030,7 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                     // wrap left the line short → +1×20). Fitting tokens are
                     // unaffected (opportunities only matter on overflow).
                     if latin_wordwrap
-                        && !para_style.word_wrap
+                        && (!para_style.word_wrap || self.latin_lang_ea())
                         && !crate::env_flag!("OXI_S745_DISABLE")
                     {
                         word_breaks.push((word.chars().count(), word_width));
