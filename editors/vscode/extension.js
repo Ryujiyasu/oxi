@@ -56,7 +56,9 @@ function pageFor(uri) {
   if (/\.docx$/i.test(uri.path)) return 'docs.html';
   // CSV and TSV text opens in the spreadsheet editor as a one-sheet workbook
   // and is saved back as the text it was.
-  if (/\.(xlsx|csv|tsv|tab)$/i.test(uri.path)) return 'xlsx-demo.html';
+  // Macro-enabled workbooks (.xlsm) open there too: the page runs their VBA
+  // and writes the project back on save.
+  if (/\.(xlsx|xlsm|csv|tsv|tab)$/i.test(uri.path)) return 'xlsx-demo.html';
   return 'index.html';
 }
 
