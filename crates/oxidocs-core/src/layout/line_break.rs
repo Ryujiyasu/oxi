@@ -2750,7 +2750,16 @@ impl<'a> LineBreaker<'a> {
             // compat (the generic capacity break squeezed 〔 〕 ） 《 0.2 em each).
             let japanese_language_oikomi = s476_body && !vertical_hz
                 && !narrow_punctuation_natural
-                && (self.compat_mode < 15 || is_justified)
+                // OXI_JLO_UNDECLARED_LEFT (2026-12-03, default ON, opt-out _DISABLE): a
+                // document that declares no compatibilityMode pulls a jc=left line in as
+                // compat 14 does. `_pb_lj_slice.py` (faithful slice of devQ ja/educational
+                // __011ca0c4 p4 «…本来「平», its own settings/styles/theme, right-indent
+                // sweep): Word keeps «「平» up to 1.514 cell for absent / 14 x left / both
+                // alike (15 both 1.686, 15 left 0); Oxi matched every arm but absent x left,
+                // which it broke at natural width -- the line moved one down and p4 ran over.
+                && (self.compat_mode < 15 || is_justified
+                    || (!self.compat_mode_explicit
+                        && !crate::env_flag!("OXI_JLO_UNDECLARED_LEFT_DISABLE")))
                 && !para_off_grid
                 // OXI_JLO_GRID_UNDECLARED (2026-11-29, default ON, opt-out _DISABLE): on a
                 // linesAndChars grid the pull-in is a compat-15 rule, and a document that

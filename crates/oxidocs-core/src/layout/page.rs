@@ -7929,6 +7929,14 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                         }
                                         _ => unreachable!(),
                                     };
+                                    // OXI_FLOAT_SEPARATOR_LANE (2026-12-03, default ON, opt-out _DISABLE): the
+                                    // separator paragraph moves below the float only when the float leaves
+                                    // no lane (>= the floating-table 18.75) beside it. `_pb_floattbl_slice.py`
+                                    // (devQ ja/educational__011ca0c4 p8, compat 14 / none, rules 111.1 .. 515.7
+                                    // or 79.7 .. 484.3 on a 85.1 .. 510.3 column, from-text 7.1): Word keeps the
+                                    // separator and the 11 empty paragraphs after it in the 18.9pt lane (text
+                                    // arm: «あ» at x 85.1 from 327.8); compat 15 (lane 13.3) moves them below.
+                                    let mut float_separator_lane = false;
                                     if replay_pages.len() + 1 == target_page {
                                         let flow_anchor = replay_cursor.cursor_y + saved_cursor_y - baseline_cursor.cursor_y;
                                         let mut positioned_cursor = LayoutCursor::new(absolute_y);
@@ -7960,6 +7968,25 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                             eprintln!("[FLOAT-POSITION] block={} anchor={:.3} end_page={} end_cursor={:.3} text={:?}",
                                                 block_idx, flow_anchor, positioned_pages.len() + 1, positioned_cursor.cursor_y, entries);
                                         }
+                                        if !crate::env_flag!("OXI_FLOAT_SEPARATOR_LANE_DISABLE") {
+                                            let (mut bx0, mut bx1) = (f32::INFINITY, f32::NEG_INFINITY);
+                                            for e in positioned_pages.last().map(|pg| pg.elements.iter()).into_iter().flatten()
+                                                .chain(positioned_pending.iter()).chain(positioned_tail.iter())
+                                            {
+                                                if let LayoutContent::TableBorder { x1, x2, .. } = &e.content {
+                                                    bx0 = bx0.min(x1.min(*x2));
+                                                    bx1 = bx1.max(x1.max(*x2));
+                                                }
+                                            }
+                                            if bx0.is_finite() && bx1 > bx0 {
+                                                let left_lane = bx0 - pos.left_from_text - start_x;
+                                                let right_lane = start_x + content_width - bx1 - pos.right_from_text;
+                                                float_separator_lane = left_lane.max(right_lane) >= 18.75;
+                                                if crate::env_flag!("OXI_DEBUG_FLOAT_FLOW") {
+                                                    eprintln!("[FLOAT-LANE] block={} rules=[{:.2}..{:.2}] lanes {:.2} / {:.2}", block_idx, bx0, bx1, left_lane, right_lane);
+                                                }
+                                            }
+                                        }
                                     }
                                     if crate::env_flag!("OXI_DEBUG_FLOAT_FLOW") {
                                         eprintln!("[FLOAT-REFLOW] block={} previous={} exclusion_bottom={:.3} end_page={} end_cursor={:.3} tail_elements={}",
@@ -7967,7 +7994,7 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                     }
                                     let separator: Vec<LayoutElement> = elements.iter()
                                         .filter(|e| e.paragraph_index == Some(prev_idx + 1)).cloned().collect();
-                                    let can_commit_separator = float_reflow_enabled && prev_idx + 2 == block_idx
+                                    let can_commit_separator = float_reflow_enabled && prev_idx + 2 == block_idx && !float_separator_lane
                                         && page.footnotes.is_empty() && !separator.is_empty()
                                         && separator.iter().all(|e| matches!(&e.content,
                                             LayoutContent::Text { text, .. } if text.chars().all(|c| c == ' ' || c == '\u{a0}')));
@@ -9246,6 +9273,7 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                         // Keeping a floating table intact does not exempt a table
                         // covering the text column from excluding following body text.
                         let mut table_side_bounds = None;
+                        let page_float_lane_on = !crate::env_flag!("OXI_PAGE_FLOAT_LANE_DISABLE");
                         let covers_body = table.style.position.as_ref().is_some_and(|pos| {
                             let (left, width) = if pos.h_anchor.as_deref() == Some("page") {
                                 (0.0, page.size.width)
@@ -9260,7 +9288,9 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                 .and_then(|c| c.margins.as_ref()).and_then(|m| m.left)
                                 .or_else(|| table.style.default_cell_margins.as_ref().and_then(|m| m.left))
                                 .unwrap_or(5.4);
-                            let outer_left = if pos.h_align.is_none() { x - padding } else { x };
+                            let outer_left = if pos.h_align.is_none() { x - padding }
+                                else if page_float_lane_on { x - self.float_table_legacy_shift(table) }
+                                else { x };
                             let left_gap = pos.left_from_text.max(0.5);
                             let right_gap = pos.right_from_text.max(0.5);
                             let left_room = (outer_left - left_gap - start_x).max(0.0);
@@ -9277,12 +9307,23 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                         // band, so the body was laid over the table: ja/reports__1dde6f31's
                         // 8-row table (tblpX -152, w 495.9 in a 496.15 column) — Word sets
                         // «6）安全性» at 612.0 under its bottom, Oxi at the table top 494.8.
+                        // OXI_PAGE_FLOAT_LANE (2026-12-03, default ON, opt-out _DISABLE): the S857
+                        // wide page-anchored float sends the body below it only when it leaves no
+                        // floating-table lane (< 18.75 either side); with a lane the body flows beside
+                        // it as a band. `_pb_floattbl_slice.py` (devQ ja/educational__011ca0c4 p8, a
+                        // 404.5pt float on a 425.2 column, compat 14 / none, rules 111.1 .. 515.7 or
+                        // 79.7 .. 484.3): Word keeps the 12 paragraphs after the anchor in the 18.9pt
+                        // lane («あ» at x 85.1 from 327.8; «⇒教師» 459.8), compat 15 (lane 13.3) puts
+                        // them below (595.3). S857's witness (policies__0009e9db, 471pt on 451) has no lane.
+                        let page_wide_lane = page_float_lane_on && page_float_wide && !covers_body
+                            && table_side_bounds.is_some();
+                        let needs_wrap_below = needs_wrap_below && !page_wide_lane;
                         let needs_wrap_below = needs_wrap_below
                             || ((self.keep_floating_tables_together
                                 || (v_anchor_text && wide_table
                                     && !crate::env_flag!("OXI_WIDE_FLOAT_COVERS_DISABLE")))
                                 && covers_body);
-                        if self.keep_floating_tables_together && !covers_body {
+                        if (self.keep_floating_tables_together || page_wide_lane) && !covers_body {
                             if let Some((left, right)) = table_side_bounds {
                                 s758_bands.push((current_page_idx, candidate_y_top, float_text_bottom,
                                     left, right, false, BodyWrapPolicy::FLOATING_TABLE));

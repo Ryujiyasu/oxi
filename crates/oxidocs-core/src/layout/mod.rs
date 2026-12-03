@@ -18370,6 +18370,16 @@ cells={} pitch={:.2} text={:?}",
     /// ruby line adds 0.6pt = its extra box descent; 16pt adds 1.2; 18pt adds
     /// 2.76 = descent + the ascent that finally tops the ruby). The paragraph
     /// value counted the big run's box AND the whole ruby expansion (+2.0 / +3.9).
+    /// OXI_CELL_RUBY_NOADJUST (2026-12-03, default ON, opt-out _DISABLE): a cell's ruby line
+    /// rounds to grid rows (S1624 / S1625 / S1624e) only when cell lines snap to the grid at
+    /// all -- `adjustLineHeightInTable`. Every S1624 witness (01c5a769, 002abc3e, 160e800d,
+    /// 04a3e3e1) carries it; devS crawl__71cce9db (compat 14, lines 400, no flag) keeps its
+    /// «生徒氏名» ruby line (12pt, ruby 6 raised 11) natural + expansion in Word, where Oxi
+    /// took two 20pt rows and dropped the cell's text 10pt.
+    pub(crate) fn cell_ruby_on_grid(&self) -> bool {
+        self.adjust_line_height_in_table || crate::env_flag!("OXI_CELL_RUBY_NOADJUST_DISABLE")
+    }
+
     fn s1641_line_ruby_expansion(&self, line: &Line, para: &Paragraph, para_fs: f32) -> f32 {
         self.s1641_line_ruby_union(line, para, para_fs).0
     }
@@ -26438,6 +26448,7 @@ cells={} pitch={:.2} text={:?}",
                 // no-type-grid ruby is 0/corpus and the render path excludes it).
                 let typed_grid = para.style.snap_to_grid
                     && grid_pitch.map_or(false, |p| p > 0.0)
+                    && (!in_cell || self.cell_ruby_on_grid())
                     && !crate::env_flag!("OXI_S654_DISABLE");
                 if typed_grid {
                     let pitch = grid_pitch.unwrap();

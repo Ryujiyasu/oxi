@@ -143,24 +143,7 @@ impl<'a> TableFitLayouter<'a> {
         {
             table.style.indent.filter(|v| *v > 0.1).unwrap_or(0.0)
         } else { 0.0 };
-        let s1158_float_absorb = !crate::env_flag!("OXI_S1158_DISABLE")
-            && float_legacy
-            && table.style.position.is_some()
-            && float_tblind_c14 <= 0.0;
-        // The shift is the cell margin ALONE -- no border/2. Word's tblpX=567 arm
-        // lands at 113.42 - 5.40 = 108.02 and the non-floating tblInd=567 arm at
-        // the same 108.02, so both paths absorb exactly cellMar; adding half the
-        // border stroke put every float arm 0.25pt left of Word.
-        let s1158_shift = if s1158_float_absorb {
-            table
-                .style
-                .default_cell_margins
-                .as_ref()
-                .and_then(|m| m.left)
-                .unwrap_or(4.95)
-        } else {
-            0.0
-        };
+        let s1158_shift = self.float_table_legacy_shift(table);
         let table_x = s1158_shift.mul_add(-1.0, if let Some(ref pos) = table.style.position {
             if let Some(ref h_align) = pos.h_align {
                 let (ref_left, ref_width) = match pos.h_anchor.as_deref() {
@@ -9235,7 +9218,7 @@ impl<'a> TableFitLayouter<'a> {
                                             // An exact line is never grid-snapped and carries no
                                             // expansion (S1396): legal__03512306's «ふりがな／氏名»
                                             // cells are line=400 exact and stay 20pt in Word.
-                                            match row_line_pitch.filter(|p| *p > 0.0 && para.style.snap_to_grid) {
+                                            match row_line_pitch.filter(|p| *p > 0.0 && para.style.snap_to_grid && self.cell_ruby_on_grid()) {
                                                 Some(pitch) if !crate::env_flag!("OXI_S1624_DISABLE")
                                                     && exp > 0.0
                                                     && effective_line_rule != Some("exact") => {
@@ -10445,7 +10428,7 @@ impl<'a> TableFitLayouter<'a> {
                                         // forms__002abc3e (base 12, hps 5, raise 11) +0.44. Oxi kept the
                                         // em centring, 3-5pt high and blind to the raise.
                                         let cell_text_y_off = match row_line_pitch
-                                            .filter(|p| *p > 0.0 && para.style.snap_to_grid)
+                                            .filter(|p| *p > 0.0 && para.style.snap_to_grid && self.cell_ruby_on_grid())
                                         {
                                             Some(_) if !crate::env_flag!("OXI_S1625_DISABLE")
                                                 && effective_line_rule != Some("exact")
@@ -10481,6 +10464,32 @@ impl<'a> TableFitLayouter<'a> {
                                                     }
                                                     _ => cell_text_y_off,
                                                 }
+                                            }
+                                            // OXI_CELL_RUBY_NOADJUST: off the grid the cell's ruby room
+                                            // sits ABOVE the base (the body's S1631). 71cce9db «生徒氏名»:
+                                            // Oxi's base 4.0pt high with the next line already in place.
+                                            _ if !self.cell_ruby_on_grid()
+                                                && row_line_pitch.map_or(false, |p| p > 0.0)
+                                                && para.style.snap_to_grid
+                                                && effective_line_rule != Some("exact")
+                                                && !crate::env_flag!("OXI_S1631_DISABLE")
+                                                && line.iter().any(|t| t.15) =>
+                                            {
+                                                let fs = self.resolve_font_size(&RunStyle::default(), &para.style);
+                                                // The base's own 83/64 box sits at the line box's bottom:
+                                                // the natural centring (OXI_CJK_NATBOX) plus the room.
+                                                let base_t = line.iter().filter(|t| t.15)
+                                                    .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                                                let nat_off = base_t.and_then(|bt| {
+                                                    let bm = match bt.8.as_deref() {
+                                                        Some(ff) => self.registry.get(ff),
+                                                        None => self.registry.default_metrics(),
+                                                    };
+                                                    if !bm.is_cjk_83_64_font() || crate::env_flag!("OXI_CELL_RUBY_NATOFF_DISABLE") { return None; }
+                                                    let win = (bm.win_ascent + bm.win_descent) * bt.1;
+                                                    Some((LayoutEngine::s1367_cjk_box(&bm, bt.1) - win).max(0.0) / 2.0 + 1.0)
+                                                }).unwrap_or(cell_text_y_off);
+                                                nat_off + self.s1396_ruby_expansion(para, fs)
                                             }
                                             _ => cell_text_y_off,
                                         };
@@ -16684,5 +16693,51 @@ impl LayoutEngine {
         for (idx, pieces) in replace {
             elements.splice(idx..idx + 1, pieces);
         }
+    }
+}
+
+impl LayoutEngine {
+    /// The legacy (compat <= 14 or undeclared) floating table's cell-margin shift, positive =
+    /// leftwards: S1158 (left / unaligned floats hang their left cell margin past the
+    /// anchor) and OXI_FLOAT_RIGHT_LEGACY_MIRROR (right-aligned ones hang the right margin
+    /// past the edge). The flow side (page.rs lane bands) reads the same value.
+    pub(crate) fn float_table_legacy_shift(&self, table: &crate::ir::Table) -> f32 {
+        let float_legacy = self.compat_mode <= 14
+            || (!self.compat_mode_explicit && !crate::env_flag!("OXI_FLOAT_LEGACY_UNSET_DISABLE"));
+        let float_tblind_c14 = if !crate::env_flag!("OXI_FLOAT_TBLIND_C14_DISABLE")
+            && float_legacy
+            && table.style.position.as_ref().is_some_and(|p| p.h_align.is_none())
+        {
+            table.style.indent.filter(|v| *v > 0.1).unwrap_or(0.0)
+        } else { 0.0 };
+        let s1158_float_absorb = !crate::env_flag!("OXI_S1158_DISABLE")
+            && float_legacy
+            && table.style.position.is_some()
+            && float_tblind_c14 <= 0.0;
+        // The shift is the cell margin ALONE -- no border/2. Word's tblpX=567 arm
+        // lands at 113.42 - 5.40 = 108.02 and the non-floating tblInd=567 arm at
+        // the same 108.02, so both paths absorb exactly cellMar; adding half the
+        // border stroke put every float arm 0.25pt left of Word.
+        // OXI_FLOAT_RIGHT_LEGACY_MIRROR (2026-12-03, default ON, opt-out _DISABLE): a
+        // right-aligned legacy float mirrors the left-aligned one -- its RIGHT cell margin
+        // hangs past the reference edge. `_pb_floattbl_slice.py` (faithful slice of devQ
+        // ja/educational__011ca0c4 p8, tblpXSpec right, margin anchor, TableGrid cellMar
+        // 108): Word rules 111.1 .. 515.7 against the 510.3 margin in compat 14 and with no
+        // compat (left arms 79.7 .. 484.3 = 85.1 - 5.4); compat 15 105.5 .. 510.1 (flush,
+        // as creative__13152ea1 / probexfloattbl, both compat 15). Oxi pulled the right
+        // arm 5.4 LEFT, the 8pt lane beside it took no line and 11 lines went below.
+        let s1158_right_mirror = !crate::env_flag!("OXI_FLOAT_RIGHT_LEGACY_MIRROR_DISABLE")
+            && table.style.position.as_ref().and_then(|p| p.h_align.as_deref()) == Some("right");
+        let s1158_shift = if s1158_float_absorb {
+            let m = table.style.default_cell_margins.as_ref();
+            if s1158_right_mirror {
+                -m.and_then(|m| m.right).unwrap_or(4.95)
+            } else {
+                m.and_then(|m| m.left).unwrap_or(4.95)
+            }
+        } else {
+            0.0
+        };
+        s1158_shift
     }
 }
