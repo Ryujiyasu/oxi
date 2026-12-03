@@ -6033,7 +6033,17 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                             .flat_map(|f| f.text.chars())
                             .chain(word.chars())
                         {
-                            let m = s1318_is_mark(c);
+                            // OXI_PROP_MARK_NO_SQUEEZE (2026-12-03, default ON, opt-out _DISABLE):
+                            // a proportional face's 、 。 ， ． are already narrower than a cell
+                            // and lend no elective squeeze (as OXI_PROP_PAIR: no pair halving).
+                            // `_pb_propmark_slice.py` (devS crawl__048d5bb5 «…それまでは|特»,
+                            // UD デジタル 教科書体 NK-R 10, compat 15, compressPunctuation,
+                            // charSpace -4011): Word keeps 特 only within 0.5pt of its natural
+                            // width, Oxi took half a cell from the two 、; the same runs in
+                            // ＭＳ 明朝 break within 1pt of Oxi.
+                            let m = s1318_is_mark(c)
+                                && !(prop_pair_off && matches!(c, '、' | '。' | '，' | '．')
+                                    && !crate::env_flag!("OXI_PROP_MARK_NO_SQUEEZE_DISABLE"));
                             if m {
                                 run += 1;
                             } else {
@@ -6335,7 +6345,28 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                         // a natural fit needs no rescue; 2 twips absorb the cumulative
                         // rounding of half cells (3194 pitch: 17 kana + ） + ab + 字 =
                         // 4713 against a 4712 floor, Word keeps 字)
-                        let fit = s1318_natural_over_tw <= S1318_TOL_TW;
+                        // OXI_LATIN_QUARTER_RESCUE (2026-12-03, default ON, opt-out _DISABLE):
+                        // when the line holds a mark that can still give (s1318_n_solo > 0),
+                        // the character after a half-width run may squeeze up to a QUARTER
+                        // cell, and a negative w:spacing already spent on the line counts
+                        // against the line's half-cell cap. `_pb_gridsp_slice.py` (devS
+                        // crawl__7ae7f58a p20 «…（平成29|年», MS Mincho 11 on a 2048 grid,
+                        // compat 14): Word refuses 年 at 3.25pt over with spacing 0, keeps it
+                        // at 2.75; spacing -1 / -2..-6 move the refusal to natural - 2.3 /
+                        // the half-cell total (230.0 kept, 229.5 refused in every arm).
+                        let fit = s1318_natural_over_tw <= S1318_TOL_TW
+                            || (s1318_n_solo > 0 && !crate::env_flag!("OXI_LATIN_QUARTER_RESCUE_DISABLE") && {
+                                let spent: f32 = current_line.fragments.iter()
+                                    .map(|f| {
+                                        let cs = (-f.style.character_spacing.unwrap_or(0.0)).max(0.0);
+                                        f.text.chars().map(|c| if (c as u32) >= 0x2E80 { 2.0 * cs } else { cs }).sum::<f32>()
+                                    })
+                                    .sum::<f32>()
+                                    + 2.0 * (-style.character_spacing.unwrap_or(0.0)).max(0.0);
+                                let cell_tw = pt_to_tw(char_width.max(font_size) + 2.0 * (-style.character_spacing.unwrap_or(0.0)).max(0.0));
+                                s1318_natural_over_tw <= cell_tw / 4
+                                    && s1318_natural_over_tw + pt_to_tw(spent) <= cell_tw / 2
+                            });
                         (fit, !fit)
                     } else if s1318_next_mark {
                         // v5: X before a mark is a normal character against the floor
