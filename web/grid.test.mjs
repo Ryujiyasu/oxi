@@ -144,6 +144,8 @@ let step = null;
 const DEPTH = 100;
 const describe = () => {};
 const saveButton = { disabled: true, textContent: '' };
+// markSaved() also enables the PDF button once a workbook is open.
+const pdfButton = { disabled: true };
 const savedCalculation = { mode: 'auto', on_save: true };
 // markSaved() writes the word for "save" in whichever language the page is set
 // to. Nothing here reads that word — only whether the button is live — so the
