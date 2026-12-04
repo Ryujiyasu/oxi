@@ -10356,6 +10356,38 @@ impl<'a> ParagraphLayouter<'a> {
                 }
             }
 
+            // OXI_UL_TRAIL_SPACE (2026-12-04, default ON, opt-out _DISABLE): the
+            // spaces that end a line carry no underline unless w:ulTrailSpace is
+            // set, and then only up to the text area's right edge. Word PDF probes
+            // (`pb_ul*`, 13 arms on 3 documents: devS crawl__a79a2065, ja/forms
+            // 000af17f, en/reports 0000ed4e, ASCII and U+3000, 3..80 spaces,
+            // paragraph end and wrapped line end): with the setting the rule stops
+            // at the margin (559.4 / 538.6 / 523.3); without it none is drawn.
+            // a79a2065's «②学校給食費、　　　» ran its underline to 630.
+            if !crate::env_flag!("OXI_UL_TRAIL_SPACE_DISABLE") {
+                let ul_right = start_x + content_width - indent_right;
+                for el in elements[flow_elements_start..].iter_mut().rev() {
+                    let (x, w) = (el.x, el.width);
+                    if let LayoutContent::Text { text, underline, .. } = &mut el.content {
+                        if !text.chars().all(|c| c.is_whitespace()) {
+                            break;
+                        }
+                        // Tabs keep their underline at a line end (en/forms__002a6444's
+                        // underlined tab blanks run to 540 in Word).
+                        if text.is_empty() || !text.chars().all(|c| matches!(c, ' ' | '\u{3000}')) {
+                            continue;
+                        }
+                        if *underline {
+                            if !self.ul_trail_space || x >= ul_right - 0.01 {
+                                *underline = false;
+                            } else if x + w > ul_right {
+                                el.width = ul_right - x;
+                            }
+                        }
+                    }
+                }
+            }
+
             // R-10: emit one margin change-bar per revision-bearing line.
             // Word's default change bar sits ~12pt outside the body's left
             // edge, ~1.5pt thick, dark grey. Independent of author color so

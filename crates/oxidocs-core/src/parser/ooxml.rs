@@ -1873,6 +1873,7 @@ impl OoxmlParser {
             hyphenation_zone,
             do_not_expand_shift_return,
             balance_single_byte_double_byte_width,
+            ul_trail_space: self.parse_compat_bool_flag("ulTrailSpace"),
             do_not_vert_align_cell_with_sp,
             keep_floating_tables_together: self.parse_compat_bool_flag("doNotBreakWrappedTables"),
             preserve_same_style_cell_spacing: self.parse_compat_bool_flag("allowSpaceOfSameStyleInTable"),

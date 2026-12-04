@@ -3909,6 +3909,8 @@ pub struct LayoutEngine {
     /// for CJK fullwidth chars (Word "balance single/double byte widths" mode).
     /// Derived from V19 minimal repro vs real 1636 (Session 56 Finding 3).
     balance_single_byte_double_byte_width: bool,
+    /// ir::Document::ul_trail_space (OXI_UL_TRAIL_SPACE).
+    ul_trail_space: bool,
     /// ir::Document::do_not_vert_align_cell_with_sp (OXI_DNVA_CELL_SP).
     do_not_vert_align_cell_with_sp: bool,
     keep_floating_tables_together: bool,
@@ -4627,6 +4629,7 @@ impl LayoutEngine {
             cellpair_neg_charspace: false,
             do_not_expand_shift_return: false,
             balance_single_byte_double_byte_width: false,
+            ul_trail_space: false,
             do_not_vert_align_cell_with_sp: false,
             keep_floating_tables_together: false,
             preserve_same_style_cell_spacing: false,
@@ -4880,6 +4883,7 @@ impl LayoutEngine {
             }),
             do_not_expand_shift_return: doc.do_not_expand_shift_return,
             balance_single_byte_double_byte_width: doc.balance_single_byte_double_byte_width,
+            ul_trail_space: doc.ul_trail_space,
             do_not_vert_align_cell_with_sp: doc.do_not_vert_align_cell_with_sp,
             keep_floating_tables_together: doc.keep_floating_tables_together,
             preserve_same_style_cell_spacing: doc.preserve_same_style_cell_spacing,

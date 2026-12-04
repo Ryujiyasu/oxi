@@ -128,6 +128,9 @@ pub struct Document {
     /// Derived from V19 minimal repro vs real 1636 (Session 56 Finding 3).
     #[serde(default)]
     pub balance_single_byte_double_byte_width: bool,
+    /// w:ulTrailSpace compat setting: underline the spaces that end a line.
+    #[serde(default)]
+    pub ul_trail_space: bool,
     /// settings `w:compat/w:doNotVertAlignCellWithSp`: below compatibilityMode 15 a
     /// vAlign=center/bottom cell holding a shape (floating object or inline shape) is
     /// laid out top-aligned (OXI_DNVA_CELL_SP).
