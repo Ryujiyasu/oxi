@@ -2,7 +2,7 @@
   "name": "oxi-office-viewer",
   "displayName": "Oxidocs — Office Editor for Word, Excel & PowerPoint (.docx .xlsx .pptx)",
   "description": "Edit and save .docx, .xlsx and .pptx in VS Code without losing their formatting: pages laid out the way Microsoft Office does, and only your edits written back. A Word document editor, an Excel cell editor with live formulas, VBA macros (.xlsm) and CSV, and a PowerPoint slide editor with slide shows. Watch Claude Code or any AI agent write them: the tab redraws when the file changes on disk. Local Rust + WebAssembly engine; nothing is uploaded.",
-  "version": "0.9.18",
+  "version": "0.9.19",
   "publisher": "oxidocs",
   "license": "(MIT OR Apache-2.0) AND MPL-2.0 AND OFL-1.1",
   "icon": "icon.png",
