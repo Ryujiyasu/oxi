@@ -657,6 +657,21 @@ fn grid_half_increment_class(ch: char) -> bool {
         return matches!(ch as u32, 0x3041..=0x3096 | 0x30A1..=0x30FA | 0x3300..=0x33FF);
     }
     matches!(ch as u32, 0x3041..=0x3096 | 0x30A1..=0x30FA | 0x30FC | 0x3001 | 0x3002 | 0x3300..=0x33FF)
+        || (grid_symbol_half_class(ch) && !crate::env_flag!("OXI_GRID_SYMBOL_HALF_DISABLE"))
+}
+
+/// OXI_GRID_SYMBOL_HALF (2026-12-04, default ON, opt-out _DISABLE): on a proportional-kana
+/// face under balanceSingleByteDoubleByteWidth, symbols and the ideographic space take HALF
+/// the grid's charSpace too, like kana. `_pb_ambgrid_gen.py` (faithful slice of devS
+/// crawl__2d8f19d5, linesAndChars, charSpace -4011 / +2048, 10pt, «漢» + 10 x X + «漢»):
+/// in UD Digi Kyokasho NK-R, MS PGothic, MS PMincho and HGPGothicM, ◆ ■ ○ ※ ★ △ → 〒 ① ☞
+/// and U+3000 advance their own width + half (9.51 / 10.25 for a 10pt glyph), kanji and
+/// fullwidth Ａ the whole (9.01 / 10.50). Faces whose kana are full-width (MS Mincho /
+/// Gothic, Meiryo, NP-R) give every character the whole charSpace, Oxi already. U+30FB stays
+/// whole (S1592; it is half in NK-R alone -- open).
+fn grid_symbol_half_class(ch: char) -> bool {
+    matches!(ch as u32, 0x3000 | 0x3012 | 0x203B | 0x2190..=0x21FF | 0x2460..=0x24FF
+        | 0x25A0..=0x25FF | 0x2600..=0x26FF)
 }
 
 /// A face whose kana are narrower than the em (MS PGothic/PMincho, HGPGothicM).
