@@ -504,6 +504,7 @@ header #on { margin-right: 4px; }
   </select>
   <button id="addins" disabled data-i18n="addins" data-i18n-title="addinsWhy" title="Open an Office add-in beside the sheet">Add-ins</button>
   <button id="save" disabled>Save</button>
+  <button id="pdf" disabled data-i18n="pdf" data-i18n-title="pdfWhy" title="Save the sheets as a PDF, laid out with their page setup">PDF</button>
   <button id="reset" data-i18n="sample">Sample workbook</button>
   <button id="fresh" hidden data-i18n="fresh">New</button>
   <label class="file"><span data-i18n="openFile">Open a .xlsx or .xlsm</span><input type="file" id="pick" accept=".xlsx,.xlsm"></label>
@@ -631,7 +632,7 @@ import init, { parse_spreadsheet, format_cell_number, edit_xlsx,
                list_spreadsheet_vba_procedures, conditional_formats,
                row_height_px, spreadsheet_vba_source,
                list_xlsx_pivots, add_xlsx_pivot, refresh_xlsx_pivots, solve_xlsx,
-               csv_to_xlsx, xlsx_to_csv } from './oxidocs_wasm.js';
+               csv_to_xlsx, xlsx_to_csv, xlsx_to_pdf } from './oxidocs_wasm.js';
 // A macro runs in a worker: the interpreter is free to take as long as the
 // macro asks for without the grid stopping being drawable meanwhile.
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
@@ -665,6 +666,7 @@ const I18N = {
     chart: 'Chart', chartWhy: 'Chart the selected cells, or the table around the cursor',
     chColumn: 'Column', chBar: 'Bar', chLine: 'Line', chPie: 'Pie', chArea: 'Area', chScatter: 'Scatter',
     addins: 'Add-ins', addinsWhy: 'Open an Office add-in beside the sheet',
+    pdf: 'PDF', pdfWhy: 'Save the sheets as a PDF, laid out with their page setup', pdfFailed: 'Oxi could not make the PDF',
     pivotTitle: 'Insert a pivot table', pivotRows: 'Rows', pivotRows2: 'Rows, inside', pivotCols: 'Columns',
     pivotValues: 'Values', pvSum: 'Sum', pvCount: 'Count', pvAverage: 'Average', pvMax: 'Max', pvMin: 'Min',
     cancel: 'Cancel', pivotInsert: 'Insert', none: '(none)',
@@ -747,6 +749,7 @@ const I18N = {
     chart: 'グラフ', chartWhy: '選んだセル、またはカーソルのある表をグラフにします',
     chColumn: '縦棒', chBar: '横棒', chLine: '折れ線', chPie: '円', chArea: '面', chScatter: '散布図',
     addins: 'アドイン', addinsWhy: 'Office アドインをシートの横に開きます',
+    pdf: 'PDF', pdfWhy: 'シートを、ページ設定どおりにレイアウトした PDF として保存します', pdfFailed: 'PDF を作成できませんでした',
     pivotTitle: 'ピボットテーブルの挿入', pivotRows: '行', pivotRows2: '行（内側）', pivotCols: '列',
     pivotValues: '値', pvSum: '合計', pvCount: '個数', pvAverage: '平均', pvMax: '最大', pvMin: '最小',
     cancel: 'キャンセル', pivotInsert: '挿入', none: '（なし）',
@@ -5102,6 +5105,31 @@ document.addEventListener('paste', (event) => {
 // through untouched.
 
 const saveButton = document.getElementById('save');
+const pdfButton = document.getElementById('pdf');
+
+/** Hand `bytes` to the browser as a download named `name`. The VS Code
+ *  bridge replaces this: a webview cannot download. */
+let downloadFile = (bytes, name, mime) => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 0);
+};
+
+/** The workbook as it stands, edits included, as a PDF of its print pages. */
+async function exportPdf() {
+  if (!book || !source) return;
+  try {
+    const base = (fileName || 'workbook').replace(/\.[^.]+$/, '');
+    const pdf = xlsx_to_pdf(bytesNow(), base);
+    downloadFile(pdf, base + '.pdf', 'application/pdf');
+  } catch (error) {
+    stateBox.style.display = 'block';
+    stateBox.textContent = `${t('pdfFailed')}: ${error?.message || error}`;
+  }
+}
+pdfButton?.addEventListener('click', exportPdf);
 
 // The type has to travel with the value, because the same text means different
 // things: `=A1` is a formula, `12` a number, `12a` text, and an empty box
@@ -5135,6 +5163,7 @@ function calculationPendingSave() {
 }
 
 function markSaved() {
+  if (pdfButton) pdfButton.disabled = !book;
   if (!saveButton) return;
   if (!book) { saveButton.disabled = true; return; }
   const count = changes.size;
