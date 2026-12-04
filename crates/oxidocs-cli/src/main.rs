@@ -2905,11 +2905,15 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                         // 0.06 of it (Word rounds to 0.12); blind-A en/legal__0011b198 Courier
                         // New 12 top 2.76 below the baseline, Oxi 1.5. A run in an East Asian family, or with East Asian text, keeps
                         // the old 0.15 em centre: ＭＳ 明朝 / メイリオ / 游明朝 sit 0.05-0.25 em
-                        // lower than their post tables say (not derived yet).
+                        // lower than their post tables say (see OXI_PDF_UL_EA_DESC below).
                         let post_ul = (std::env::var_os("OXI_PDF_UL_POST_DISABLE").is_none()
                             && !font_family.as_deref().is_some_and(is_cjk_family)
                             && !text.chars().any(|c| c as u32 >= 0x2E80))
-                            .then(|| text.chars().find(|c| c.is_alphanumeric()))
+                            .then(|| text.chars().find(|c| c.is_alphanumeric())
+                                // OXI_PDF_UL_EA_DESC: a Latin run's tab / space element takes
+                                // its face's post line too (en/forms__002a6444 tab blanks)
+                                .or_else(|| (std::env::var_os("OXI_PDF_UL_EA_DESC_DISABLE").is_none()
+                                    && text.chars().all(char::is_whitespace)).then_some('a')))
                             .flatten()
                             .and_then(|ch| embedded_fonts.get(&pdf_face_for(ch, &font_name, *bold, &embedded_fonts)))
                             .and_then(|f| rustybuzz::Face::from_slice(&f.data, 0))
@@ -2920,6 +2924,28 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                                 (th > 0.0 && pos > -0.1 && pos < 0.5).then_some((pos * fs, (th * fs).max(0.24)))
                             });
                         let ul_w = post_ul.map_or(0.5_f64.max(fs * 0.05), |(_, t)| t);
+                        // OXI_PDF_UL_EA_DESC (2026-12-05, default ON, opt-out _DISABLE): an East
+                        // Asian face's underline top sits 0.7 x its usWinDescent + 0.48pt below
+                        // the baseline (`pb_ulpos`: ＭＳ 明朝 / ＭＳ ゴシック / ＭＳ Ｐゴシック /
+                        // メイリオ / Meiryo UI / 游明朝 / 游ゴシック / BIZ UDPゴシック / Yu Gothic
+                        // UI at 9..36pt, single and exact spacing identical: slope / winDescent
+                        // 0.68..0.71, intercept 0.41..0.51pt). Real documents agree: devS
+                        // crawl__ece85b7b Meiryo 10pt 3.57 (law 3.56), Yu Mincho 10.56 2.64
+                        // (2.64), HG丸ゴシック 12 0.14em (0.138), BIZ UDPゴシック Bold 12 0.12em
+                        // (0.124). The old 0.15em centre put Meiryo's line 2pt high.
+                        let ea_top = (post_ul.is_none() && std::env::var_os("OXI_PDF_UL_EA_DESC_DISABLE").is_none()
+                            && (font_family.as_deref().is_some_and(is_cjk_family)
+                                || text.chars().any(|c| c as u32 >= 0x2E80)))
+                            .then(|| font_family.as_deref())
+                            .flatten()
+                            .map(|fam| registry.get(fam).win_descent as f64)
+                            .filter(|d| *d > 0.0 && *d < 1.0)
+                            .map(|d| 0.7 * d * fs + 0.48);
+                        let ul_edge = match (post_ul, ea_top) {
+                            (Some((top, _)), _) => text_y + top,
+                            (None, Some(top)) => text_y + top,
+                            (None, None) => text_y + fs * 0.15 - ul_w * 0.5,
+                        };
                         // OXI_PDF_UL_SPACE_GAP (2026-11-27, default ON, opt-out _DISABLE): the
                         // widened space of a justified line belongs to the underlined run, so
                         // Word's line runs on across it to the next word. The layout splits a
@@ -2951,7 +2977,12 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                         // Only the ASCII space: an underlined U+3000 fill-in blank runs to its end
                         // (blind-A ja/correspondence__03dac448 p2, Word 152.4..524.5).
                         let space_only = !text.is_empty() && text.chars().all(|c| c == ' ');
-                        let hold = gap_on && space_only;
+                        // OXI_UL_TRAIL_SPACE (layout, default ON): the layout already drops
+                        // the underline of a line's trailing spaces unless w:ulTrailSpace, so
+                        // the PDF no longer holds a space-only element back (ece85b7b: Word
+                        // underlines its space-only lines under ulTrailSpace).
+                        let hold = gap_on && space_only
+                            && std::env::var_os("OXI_UL_TRAIL_SPACE_DISABLE").is_some();
                         last_ul = Some(UlPrev {
                             y, eh,
                             end: if hold { s0 } else { seg_x },
@@ -2960,12 +2991,12 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                             ends_space: text.ends_with(' ') || text.ends_with('\u{3000}'),
                             para: elem.paragraph_index,
                             run: elem.run_index,
-                            held: hold.then(|| (s0, seg_x, post_ul.map_or(text_y + fs * 0.15 - ul_w * 0.5, |(top, _)| text_y + top), ul_w, fill_color.clone())),
+                            held: hold.then(|| (s0, seg_x, ul_edge, ul_w, fill_color.clone())),
                         });
                         if hold {
                             // drawn by the next element of the line, or never
                         } else if std::env::var_os("OXI_PDF_UL_STYLES_DISABLE").is_none() {
-                            let edge = post_ul.map_or(text_y + fs * 0.15 - ul_w * 0.5, |(top, _)| text_y + top);
+                            let edge = ul_edge;
                             for (operations, w) in underline_strokes(underline_style.as_deref(), false, s0, seg_x, origin, edge, ul_w) {
                                 contents.push(ContentElement::Path(PathData {
                                     operations,
