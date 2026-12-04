@@ -3051,7 +3051,14 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                     // sit symmetric about x (90.02 / 90.98 for x 90.75). Oxi drew one stroke.
                     let double_rule = style.as_deref() == Some("double")
                         && std::env::var_os("OXI_PDF_DOUBLE_RULE_DISABLE").is_none();
-                    let operations = if double_rule {
+                    let wave_tiles = if (*y1 - *y2).abs() < 0.01 {
+                        cell_wave_tile_strokes(style.as_deref(), bw, *x1 as f64, *x2 as f64, *y1 as f64)
+                    } else {
+                        None
+                    };
+                    let (operations, bw) = if let Some(ops) = wave_tiles {
+                        (ops, WAVE_TILE_HAIRLINE)
+                    } else if double_rule {
                         let horizontal = (*y1 - *y2).abs() < 0.01;
                         let offs: [f64; 2] = if horizontal { [0.0, 2.0 * bw] } else { [-bw, bw] };
                         let mut ops = Vec::new();
@@ -3060,12 +3067,12 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                             ops.push(PathOp::MoveTo(ax + px, ay + py));
                             ops.push(PathOp::LineTo(bx + px, by + py));
                         }
-                        ops
+                        (ops, bw)
                     } else {
-                        match dash_pattern_widths(style.as_deref()) {
+                        (match dash_pattern_widths(style.as_deref()) {
                             Some(pattern) => dashed_segments(ax, ay, bx, by, &pattern, bw),
                             None => vec![PathOp::MoveTo(ax, ay), PathOp::LineTo(bx, by)],
-                        }
+                        }, bw)
                     };
                     contents.push(ContentElement::Path(PathData {
                         operations,
@@ -6326,6 +6333,50 @@ fn underline_strokes(style: Option<&str>, vertical: bool, s0: f64, s1: f64, orig
         }
         _ => vec![(line(edge + t * 0.5), t)],
     }
+}
+
+/// One device pixel of Word's wave-border tile (16 px over 6pt).
+const WAVE_TILE_HAIRLINE: f64 = 0.375;
+
+/// OXI_CELL_WAVE_BORDER (2026-12-04, default ON, opt-out _DISABLE): Word's PDF draws a
+/// horizontal `wave` / `doubleWave` table border as an image tile repeated from the
+/// edge's start across the band [y, y + h] (`_pb_cellwave_gen.py`, tcBorders top):
+///   wave (every sz but 12): 6 x 3pt tile, one hairline from (3, 3) up to (6, 0) («/»)
+///   wave sz 12: 7.44 x 3.72pt tile, one hairline from (6.32, 0) to (2.60, 3.72)
+///   doubleWave: 5.16pt tile, a chevron (0.18, 2.58) - (2.76, 0) - (5.0, 2.58)
+/// None for any other style, or when the flag is off.
+fn cell_wave_tile_strokes(style: Option<&str>, w: f64, x1: f64, x2: f64, y: f64) -> Option<Vec<PathOp>> {
+    if std::env::var_os("OXI_CELL_WAVE_BORDER_DISABLE").is_some() {
+        return None;
+    }
+    let (tile, pts): (f64, Vec<(f64, f64)>) = match style? {
+        "wave" if (w - 1.5).abs() < 0.01 => (7.44, vec![(6.32, 0.0), (2.60, 3.72)]),
+        "wave" => (6.0, vec![(3.0, 3.0), (6.0, 0.0)]),
+        "doubleWave" => (5.16, vec![(0.18, 2.58), (2.76, 0.0), (5.0, 2.58)]),
+        _ => return None,
+    };
+    let (lo, hi) = (x1.min(x2), x1.max(x2));
+    let mut ops = Vec::new();
+    let mut t = lo;
+    while t < hi - 0.01 {
+        // clip each polyline segment to [lo, hi]
+        for s in pts.windows(2) {
+            let (mut ax, mut ay, mut bx, mut by) = (t + s[0].0, y + s[0].1, t + s[1].0, y + s[1].1);
+            if ax > bx {
+                std::mem::swap(&mut ax, &mut bx);
+                std::mem::swap(&mut ay, &mut by);
+            }
+            if bx <= lo || ax >= hi {
+                continue;
+            }
+            let at = |x: f64| ay + (by - ay) * (x - ax) / (bx - ax);
+            let (cx0, cx1) = (ax.max(lo), bx.min(hi));
+            ops.push(PathOp::MoveTo(cx0, at(cx0)));
+            ops.push(PathOp::LineTo(cx1, at(cx1)));
+        }
+        t += tile;
+    }
+    Some(ops)
 }
 
 /// The on-segments of a dashed stroke from (ax, ay) to (bx, by), starting on.

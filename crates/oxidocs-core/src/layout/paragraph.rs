@@ -11591,3 +11591,24 @@ pub(crate) fn pbdr_stroke_extent(style: &str, w: f32) -> f32 {
         _ => w,
     }
 }
+
+/// OXI_CELL_WAVE_BORDER (2026-12-04, default ON, opt-out _DISABLE): the height a
+/// table-cell `wave` / `doubleWave` border takes from the row. `_pb_cellwave_gen.py`
+/// (one-cell table, tcBorders top, Word PDF baseline of the cell text minus the
+/// paragraph above, minus 12): wave 3.02 at sz 2 / 4 / 6 / 8 / 10 / 14 / 16 / 18 / 20
+/// / 24 / 36 / 48 and 3.74 at sz 12 only (Word draws that size with its own 7.44 x
+/// 3.72 tile); doubleWave 5.30 at sz 4 / 8 / 12 / 24. Word fills the band with an
+/// image tile, never a stroke of the border width. devS crawl__224a1ad3: an empty
+/// row whose top is wave sz4 is 19.46 tall in Word (16.46 + 3.0), Oxi took 0.5 and
+/// everything below sat 2.5pt high. (The paragraph-border wave reads 3.96 / 4.68 and
+/// stays on pbdr_stroke_extent.)
+pub(crate) fn cell_wave_border_extent(style: &str, w: f32) -> Option<f32> {
+    if crate::env_flag!("OXI_CELL_WAVE_BORDER_DISABLE") {
+        return None;
+    }
+    match style {
+        "wave" => Some(if (w - 1.5).abs() < 0.01 { 3.74 } else { 3.02 }),
+        "doubleWave" => Some(5.30),
+        _ => None,
+    }
+}

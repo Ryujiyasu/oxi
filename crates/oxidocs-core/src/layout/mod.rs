@@ -16648,6 +16648,9 @@ cells={} pitch={:.2} text={:?}",
         // threeDEmboss 2.25 / 3 / 6 (0.75-quantised readings of w + 1.5 and
         // max(2w, w + 1.5)); single w, double 3w. ja/administrative__0ba21b0c: a
         // dashDotStroked sz4 row top, Word's text 3pt under it, Oxi 0.5.
+        if let Some(h) = crate::layout::paragraph::cell_wave_border_extent(style, width) {
+            return h;
+        }
         if !crate::env_flag!("OXI_CELL_COMPOUND_BORDER_DISABLE") {
             return crate::layout::paragraph::pbdr_stroke_extent(style, width);
         }
@@ -19969,7 +19972,20 @@ cells={} pitch={:.2} text={:?}",
                             } else {
                                 cell_basis
                             };
-                            let h_tw = ((cell_basis - tol) * 20.0).round();
+                            // OXI_GRID_EIGHTH_TWIP (2026-12-04, default ON, opt-out _DISABLE): the
+                            // height is resolved to 1/8 twip, not a whole twip. devS crawl__03c1a1d3
+                            // (linesAndChars 363): the title, ＭＳ ゴシック 14 = 18.156pt = 363.125tw,
+                            // takes TWO cells in Word (faithful slice `_pb_autogrid_slice.py`, 10
+                            // arms: +9.1 at the title, +18.2 after it, with or without autospacing
+                            // and exact lines; no grid -> Oxi = Word); whole-twip rounding made it
+                            // 363 = one cell. Every S1143c arm keeps its count (359.9 / 356.5 / 363.5
+                            // / 415 at 414-415), and the UD 18.0017 arm it rested on is superseded
+                            // (OXI_GRID_CJK_UNFLOORED: 18.041 -> two cells).
+                            let h_tw = if crate::env_flag!("OXI_GRID_EIGHTH_TWIP_DISABLE") {
+                                ((cell_basis - tol) * 20.0).round()
+                            } else {
+                                ((cell_basis - tol) * 160.0).round() / 8.0
+                            };
                             let p_tw = (pitch * 20.0).round();
                             let cells = if crate::env_flag!("OXI_S1143_DISABLE") {
                                 (((cell_basis - tol) / pitch) + 1.0).floor()

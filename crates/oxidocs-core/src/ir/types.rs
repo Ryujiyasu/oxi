@@ -408,6 +408,10 @@ pub struct Page {
     /// Page borders
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_borders: Option<PageBorders>,
+    /// w:sectPr/w:vAlign: where the body block sits between the margins
+    /// ("top" / "center" / "bottom" / "both").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_v_align: Option<String>,
     /// S394 (2026-05-27): total count of <w:lastRenderedPageBreak/>
     /// occurrences across all runs (body + nested tables/cells) in this
     /// section. Used to discriminate "low-LRPB docs" (clean Word-current

@@ -3529,6 +3529,9 @@ impl<'a> TableFitLayouter<'a> {
                 // S753: lazily-computed column layout for a tbRlV cell
                 // ((cols, max_col_len); see s753_vert_cell_columns).
                 let mut s753_vert_cols: Option<(Vec<(usize, String, f32, f32, f32)>, f32)> = None;
+                // OXI_VCELL_CENTER_FULL: the part of the column length the single-row cap
+                // (below) kept out of content_h.
+                let mut s753_capped_off: f32 = 0.0;
                 // S427 (2026-05-29): track previous cell paragraph's space_after
                 // for adjacent-paragraph spacing collapse (see pre-pass comment).
                 let s427_collapse = !crate::env_flag!("OXI_S427_DISABLE");
@@ -3817,8 +3820,9 @@ impl<'a> TableFitLayouter<'a> {
                                         // Cap at the single-row content box: a merged-span
                                         // flow (max_len > row) must not re-inflate THIS row
                                         // via max_actual_cell_h/S648 (the S751 lesson).
-                                        content_h +=
-                                            max_len.min((row_height - pad_t - pad_b).max(0.0));
+                                        let capped = max_len.min((row_height - pad_t - pad_b).max(0.0));
+                                        content_h += capped;
+                                        s753_capped_off = (max_len - capped).max(0.0);
                                         s753_vert_cols = Some((cols, max_len));
                                     }
                                     let first_run_style = para
@@ -12398,7 +12402,14 @@ impl<'a> TableFitLayouter<'a> {
                     && !crate::env_flag!("OXI_CELL_ANCHOR_VALIGN_DISABLE")
                 {
                     let para_rel = |rel: Option<&str>| matches!(rel, None | Some("paragraph") | Some("line"));
-                    let mut reach = content_h;
+                    // OXI_VCELL_CENTER_FULL (2026-12-04, default ON, opt-out _DISABLE): a tbRlV
+                    // cell is centred on its whole column length, not on the single-row cap
+                    // S751 keeps in content_h. devS crawl__fa9e8748: three vMerge tbRlV cells
+                    // «学　習　の　記　録» (94.5 long, span 351.1 / 222.3 / 169.7) are centred
+                    // exactly in Word; Oxi sat them 38.4 / 25.1 / 19.0 low = (94.5 - first row
+                    // box) / 2. A row the text overflows still gets offset 0 (max(0) below).
+                    let mut reach = content_h
+                        + if crate::env_flag!("OXI_VCELL_CENTER_FULL_DISABLE") { 0.0 } else { s753_capped_off };
                     for b in &cell.blocks {
                         if let Block::Image(img) = b {
                             if let Some(pos) = img.position.as_ref() {
@@ -16619,7 +16630,10 @@ impl LayoutEngine {
             let extent = match s {
                 "double" => 3.0 * w,
                 "triple" => 5.0 * w,
-                _ => w,
+                // OXI_CELL_WAVE_BORDER: a wave takes its band height (3.02 / 5.30); devS
+                // crawl__224a1ad3 row 4 bottom single sz4 vs row 5 top wave sz4 -> Word
+                // draws only the wave.
+                _ => crate::layout::paragraph::cell_wave_border_extent(s, w).unwrap_or(w),
             };
             (class, extent)
         }

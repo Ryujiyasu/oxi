@@ -1691,6 +1691,7 @@ impl OoxmlParser {
                     chap_style: section.properties.chap_style,
                     chap_sep: section.properties.chap_sep.clone(),
                     page_borders: section.properties.page_borders,
+                    section_v_align: section.properties.v_align.clone(),
                     total_lrpb_count: total_lrpb,
                     bidi_columns: section.properties.bidi,
                     vertical_section: section
@@ -3714,6 +3715,7 @@ fn parse_body(
         chap_style: None,
         chap_sep: None,
         page_borders: None,
+        v_align: None,
         header_distance: None,
         footer_distance: None,
         bidi: false,
@@ -17298,6 +17300,8 @@ struct SectionProperties {
     chap_sep: Option<String>,
     /// Page borders
     page_borders: Option<PageBorders>,
+    /// w:vAlign of the section (top / center / bottom / both)
+    v_align: Option<String>,
     /// Header distance from page top edge (w:pgMar header attr, in points)
     header_distance: Option<f32>,
     /// Footer distance from page bottom edge (w:pgMar footer attr, in points)
@@ -17416,6 +17420,7 @@ fn parse_section_properties(reader: &mut Reader<&[u8]>) -> Result<SectionPropert
     let mut chap_style: Option<u8> = None;
     let mut chap_sep: Option<String> = None;
     let mut page_borders: Option<PageBorders> = None;
+    let mut v_align: Option<String> = None;
     let mut header_distance: Option<f32> = None;
     let mut footer_distance: Option<f32> = None;
     let mut bidi = false;
@@ -17871,6 +17876,13 @@ fn parse_section_properties(reader: &mut Reader<&[u8]>) -> Result<SectionPropert
                     "titlePg" => {
                         title_pg = true;
                     }
+                    "vAlign" => {
+                        for attr in e.attributes().flatten() {
+                            if local_name(attr.key.as_ref()) == "val" {
+                                v_align = Some(String::from_utf8_lossy(&attr.value).to_string());
+                            }
+                        }
+                    }
                     // S1254: the section's endnote reference-mark format.
                     "endnotePr" => {
                         in_endnote_pr = true;
@@ -18014,6 +18026,7 @@ fn parse_section_properties(reader: &mut Reader<&[u8]>) -> Result<SectionPropert
         chap_style,
         chap_sep,
         page_borders,
+        v_align,
         header_distance,
         footer_distance,
         bidi,

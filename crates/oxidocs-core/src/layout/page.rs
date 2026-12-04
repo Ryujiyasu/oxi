@@ -10996,6 +10996,71 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
             }
         }
 
+        // OXI_SECT_VALIGN (2026-12-04, default ON, opt-out _DISABLE): w:sectPr/w:vAlign.
+        // `_pb_sectvalign_gen.py` (Word PDF, 11 arms, exact-20pt «Ln», body 72..769.9):
+        // every page of the section is aligned on its own -- the block from the body top
+        // to the last line's bottom plus that paragraph's space after (a first paragraph's
+        // space before counts too) moves down by half the slack (center) or all of it
+        // (bottom); `both` spreads the slack over the gaps between paragraphs. Arms: 5
+        // lines +298.97 (= (697.9-100)/2), +space after 40 -> +278.93, +space before 30 ->
+        // +283.95, bottom +597.94, a page break -> each page centred (+328.95 twice), 40
+        // lines -> p1 +8.95 (34 lines) and p2 +288.95. devS crawl__fa9e8748 (the only
+        // corpus doc): page 1 7.2 lower in Word.
+        if !crate::env_flag!("OXI_SECT_VALIGN_DISABLE") && !page.vertical_section {
+            if let Some(va) = page.section_v_align.as_deref() {
+                if matches!(va, "center" | "bottom" | "both") {
+                    let body_top = page.margin.top;
+                    let body_bottom = page.size.height - page.margin.bottom;
+                    for lp in pages.iter_mut() {
+                        let mut bottom = f32::MIN;
+                        let mut last_para: Option<usize> = None;
+                        for e in &lp.elements {
+                            let b = e.y + e.height;
+                            if b > bottom + 0.01 {
+                                bottom = b;
+                                last_para = if e.cell_row_index.is_none() { e.paragraph_index } else { None };
+                            }
+                        }
+                        if bottom == f32::MIN || bottom > body_bottom + 0.5 {
+                            continue;
+                        }
+                        if let Some(Block::Paragraph(p)) = last_para.and_then(|i| page.blocks.get(i)) {
+                            bottom += p.style.space_after.unwrap_or(0.0).max(0.0);
+                        }
+                        let slack = (body_bottom - bottom.max(body_top)).max(0.0);
+                        match va {
+                            "center" | "bottom" => {
+                                let dy = if va == "center" { slack / 2.0 } else { slack };
+                                for e in lp.elements.iter_mut() {
+                                    e.y += dy;
+                                    // table rules carry their own coordinates
+                                    if let LayoutContent::TableBorder { y1, y2, .. } = &mut e.content {
+                                        *y1 += dy;
+                                        *y2 += dy;
+                                    }
+                                }
+                            }
+                            _ => {
+                                // both: paragraph i of n moves down i/(n-1) of the slack.
+                                let mut order: Vec<usize> = lp.elements.iter()
+                                    .filter(|e| e.cell_row_index.is_none())
+                                    .filter_map(|e| e.paragraph_index).collect();
+                                order.sort_unstable();
+                                order.dedup();
+                                if order.len() > 1 {
+                                    let gap = slack / (order.len() - 1) as f32;
+                                    for e in lp.elements.iter_mut() {
+                                        if let Some(k) = e.paragraph_index.and_then(|pi| order.iter().position(|&q| q == pi)) {
+                                            e.y += gap * k as f32;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         source_anchors.observe(ir_index,page,&pages,&col_x_positions,&col_widths);
         // Layout text boxes and add to the correct layout page
         // The current_page_idx tracking tells us which layout page each anchor block ended up on
