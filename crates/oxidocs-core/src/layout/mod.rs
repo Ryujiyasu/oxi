@@ -168,7 +168,13 @@ pub(crate) fn balance_spacing_once(ch: char, face_prop: bool, narrow: bool) -> b
     }
     face_prop
         && (matches!(ch, '\u{3041}'..='\u{309F}' | '\u{30A0}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}')
-            || matches!(ch, '、' | '。'))
+            || matches!(ch, '、' | '。')
+            // OXI_GRID_SYMBOL_HALF: the symbols and U+3000 that take half the grid's
+            // charSpace take a run's w:spacing once too, grid or no grid.
+            // `_pb_ambgrid3_gen.py` / `_pb_ambgrid4_gen.py` (spacing 20, balance, NK-R /
+            // MS PGothic / MS PMincho, charSpace -4011 and 0): ◆ 10.51 = 9.51 + 1.0 and
+            // 10.99 = 9.99 + 1.0, U+3000 likewise; kanji and the MS Gothic arms +2.0.
+            || (grid_symbol_half_class(ch) && !crate::env_flag!("OXI_GRID_SYMBOL_HALF_DISABLE")))
 }
 
 /// S-LATCJK (2026-08-19, ★default ON, opt-out `OXI_LATCJK_DISABLE`): does
