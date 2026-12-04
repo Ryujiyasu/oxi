@@ -1035,6 +1035,14 @@ pub struct RowBorderException {
     pub bottom: Option<BorderDef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inside_h: Option<BorderDef>,
+    /// The vertical edges (OXI_PREX_VERTICAL): `left`/`right` the table's outer
+    /// edge, `inside_v` the edges between this row's cells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<BorderDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<BorderDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_v: Option<BorderDef>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

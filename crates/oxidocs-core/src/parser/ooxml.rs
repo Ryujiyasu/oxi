@@ -5957,7 +5957,17 @@ fn parse_paragraph_with_inline_images_impl(
                     .unwrap_or(10.5);
                 let normal_cache = std::env::var_os("OXI_FLC_NORMAL_UNIT_DISABLE").is_none()
                     && (t - c / 100.0 * normal_size).abs() <= 0.06;
-                if (t - c / 100.0 * unit).abs() <= 0.25 * unit || normal_cache {
+                // OXI_FLC_FIT_CACHE (2026-12-04, default ON, opt-out _DISABLE): a
+                // paragraph that opens with a fitText run is drawn at the cache.
+                // The run's scale and spacing are the fit's, so no unit judges
+                // the twips; Word PDF, body paragraphs (`flc_fit_truth.py`):
+                // 0e2be8c5 «FAX» 32.5 chars cache 307.1 drawn 307.1 (chars 373.8
+                // wrapped the line onto page 2), 2ec17852 167.3 (chars 264),
+                // 5b18ec3d 191.3 x3 (129/172/194), a8125787 / dd767908 «ＴＥＬ»
+                // 72 (48), 11664ce1 170.9, 02477995 59.9 (66.8).
+                let fit_cache = ur.map_or(false, |r| r.fit_text.is_some())
+                    && std::env::var_os("OXI_FLC_FIT_CACHE_DISABLE").is_none();
+                if (t - c / 100.0 * unit).abs() <= 0.25 * unit || normal_cache || fit_cache {
                     style.indent_first_line_chars = None;
                 } else {
                     style.indent_first_line = None;
@@ -15680,6 +15690,30 @@ fn parse_table(
         let n = rows.len();
         for i in 0..n {
             let Some(ex) = rows[i].border_exception.clone() else { continue };
+            // OXI_PREX_VERTICAL (2026-12-04, default ON, opt-out _DISABLE): the
+            // vertical edges too -- `left`/`right` on the row's outer cells,
+            // `insideV` between its cells. devS crawl__461a3ecc's «【応募課題②】»
+            // row sets every edge to none inside a fully ruled table; Word draws
+            // the row without rules, Oxi kept the table's left and insideV.
+            if std::env::var_os("OXI_PREX_VERTICAL_DISABLE").is_none()
+                && (ex.left.is_some() || ex.right.is_some() || ex.inside_v.is_some())
+            {
+                let nc = rows[i].cells.len();
+                for (ci, cell) in rows[i].cells.iter_mut().enumerate() {
+                    let left_edge = if ci == 0 { ex.left.clone() } else { ex.inside_v.clone() };
+                    let right_edge = if ci + 1 == nc { ex.right.clone() } else { ex.inside_v.clone() };
+                    if left_edge.is_none() && right_edge.is_none() {
+                        continue;
+                    }
+                    let b = cell.borders.get_or_insert(CellBorders { top: None, bottom: None, left: None, right: None });
+                    if b.left.is_none() {
+                        b.left = left_edge;
+                    }
+                    if b.right.is_none() {
+                        b.right = right_edge;
+                    }
+                }
+            }
             let top_edge = if i == 0 { ex.top.clone().or_else(|| ex.inside_h.clone()) } else { ex.inside_h.clone() };
             let bottom_edge = if i + 1 == n { ex.bottom.clone().or_else(|| ex.inside_h.clone()) } else { ex.inside_h.clone() };
             if top_edge.is_none() && bottom_edge.is_none() {
@@ -16539,6 +16573,9 @@ fn parse_table_row(
                                                         "top" => ex.top = bdr,
                                                         "bottom" => ex.bottom = bdr,
                                                         "insideH" => ex.inside_h = bdr,
+                                                        "left" | "start" => ex.left = bdr,
+                                                        "right" | "end" => ex.right = bdr,
+                                                        "insideV" => ex.inside_v = bdr,
                                                         _ => {}
                                                     }
                                                 }

@@ -982,7 +982,16 @@ impl<'a> ParagraphLayouter<'a> {
             // multi-cell heading at the page bottom (the S651 case); 1-cell markers are
             // unchanged (snapped == line_height).
             let marker_break_h =
-                if para.style.snap_to_grid && !crate::env_flag!("OXI_S651_DISABLE") {
+                // An exact / atLeast line does not snap to the line grid (its
+                // body line 0 is tested at the rule's height), so its marker
+                // is not snapped either: 3eb6ca10 «① 新介護署名…» (atLeast 0,
+                // Yu Mincho 12pt, lines grid 18) fits at 770.7 + 20.0 in Word;
+                // the 36pt snapped marker box moved it to page 2.
+                // Opt-out OXI_MARKER_RULE_SNAP_DISABLE.
+                if para.style.snap_to_grid && !crate::env_flag!("OXI_S651_DISABLE")
+                    && (crate::env_flag!("OXI_MARKER_RULE_SNAP_DISABLE")
+                        || !matches!(para.style.line_spacing_rule.as_deref(), Some("exact") | Some("atLeast")))
+                {
                     match grid_pitch {
                         Some(p) if p > 0.0 => {
                             // Use the CJK text metrics (metrics_for_text on the marker text)
@@ -8807,6 +8816,9 @@ impl<'a> ParagraphLayouter<'a> {
             let mut run_bdr_acc: Option<(f32, f32, BorderDef)> = None;
             // OXI_SHD_NATURAL_BOX: the bordered runs' natural box on this line (top, bottom).
             let mut run_bdr_vbox: Option<(f32, f32)> = None;
+            // OXI_RUN_BDR_SPLIT: boxes this line already closed (l, r, border, vbox).
+            let mut run_bdr_done: Vec<(f32, f32, BorderDef, Option<(f32, f32)>)> = Vec::new();
+            let run_bdr_split = !crate::env_flag!("OXI_RUN_BDR_SPLIT_DISABLE");
 
             // S-TWOSEG: where this row crosses the float, and to what x.
             let two_seg_jump: Option<(usize, f32)> = match (row_two_segments, line.seg2_at) {
@@ -9714,6 +9726,18 @@ impl<'a> ParagraphLayouter<'a> {
                     frag.style.vert_in_horz && !crate::env_flag!("OXI_S700_DISABLE");
                 // S706: extend/start this line's run-border box for a w:bdr fragment.
                 if s706_on {
+                    // OXI_RUN_BDR_SPLIT (2026-12-04, default ON, opt-out _DISABLE): a
+                    // run without w:bdr (or with another border) closes the box; Word
+                    // boxes each stretch of bordered runs on its own. devS
+                    // crawl__23aa1e65 «[実態] →[『困った』の背景…] → [対応、支援]»:
+                    // three boxes in Word, Oxi drew one around all three and the arrows.
+                    if run_bdr_split && !frag.text.is_empty()
+                        && run_bdr_acc.as_ref().map_or(false, |(_, _, ab)| frag.style.run_border.as_ref() != Some(ab))
+                    {
+                        if let Some((l, r, b)) = run_bdr_acc.take() {
+                            run_bdr_done.push((l, r, b, run_bdr_vbox.take()));
+                        }
+                    }
                     if let Some(ref b) = frag.style.run_border {
                         let sp = b.space;
                         let l = el_x - sp;
@@ -10298,6 +10322,9 @@ impl<'a> ParagraphLayouter<'a> {
             // bordered run's text, padded by w:space). Drawn after the text so the
             // thin border sits on top at the edges.
             if let Some((l, r, b)) = run_bdr_acc.take() {
+                run_bdr_done.push((l, r, b, run_bdr_vbox.take()));
+            }
+            for (l, r, b, vbox) in run_bdr_done.drain(..) {
                 let sp = b.space;
                 // w:bdr color="auto" (parsed to None) resolves to black.
                 let col = Some(b.color.clone().map_or_else(
@@ -10311,7 +10338,7 @@ impl<'a> ParagraphLayouter<'a> {
                     },
                 ));
                 let w = (r - l).max(0.0);
-                let (bt, bh) = run_bdr_vbox.take()
+                let (bt, bh) = vbox
                     .map_or((cursor.visual_y, line_height), |(t, b)| (t, b - t));
                 if w > 0.0 {
                     elements.push(LayoutElement::new(
