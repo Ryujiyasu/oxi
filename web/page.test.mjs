@@ -413,7 +413,11 @@ if (bold && saveButton && bold.listeners.has('click')) {
   const originalText = nodes.get('entry').value;
   key('Enter');
   is('accepting the original cell text still enables Save', saveButton.disabled, false);
-  is('the same-value edit retains its displayed text', nodes.get('entry').value, originalText);
+  // The entry box empties once the edit is finished (it waits on the active
+  // cell for the next one), so the cell's text is read from the formula bar,
+  // back on the cell that Enter moved down from.
+  key('ArrowUp');
+  is('the same-value edit retains its displayed text', nodes.get('formula').value, originalText);
   is('the same-value edit warns before leaving the page', wouldWarnOnClose(), true);
   written.length = 0;
   await saveButton.fire('click', {});

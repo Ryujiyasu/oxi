@@ -125,6 +125,18 @@ main { flex: 1; display: flex; min-height: 0; }
   background: #fff;
   z-index: 3;
 }
+/* Between edits the entry box waits, unseen, on the active cell and holds the
+   keyboard. A Japanese or Chinese input method only composes into a text
+   field, so this is what lets typing over a cell start with the IME on. */
+#entry.parked {
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  caret-color: transparent;
+}
 
 .bar {
   display: flex;
@@ -4250,7 +4262,36 @@ if (onButton) onButton.addEventListener('click', () => { redo(); focusGrid(); })
 // After pressing a control, the keyboard belongs to the sheet again — nobody
 // wants their next arrow key to move between buttons.
 function focusGrid() {
-  if (sheetBox) sheetBox.focus();
+  if (editor) { editor.input.focus({ preventScroll: true }); return; }
+  const input = parkEntry();
+  if (input) input.focus({ preventScroll: true });
+  else if (sheetBox) sheetBox.focus({ preventScroll: true });
+}
+
+/**
+ * Put the entry box, empty and unseen, on the active cell, where it takes the
+ * keyboard between edits.
+ *
+ * The grid itself is not a text field, and an input method (Japanese,
+ * Chinese, Korean) only composes into one: typing over a cell with the IME
+ * on did nothing, or left the first letter unconverted. Waiting in a field
+ * that becomes the editor when a composition starts, the IME works as it
+ * does in Excel. The field also sits where the candidate window should open.
+ */
+function parkEntry() {
+  const input = document.getElementById('entry');
+  if (!input || !sheetBox || editor) return null;
+  input.classList.add('parked');
+  input.style.display = 'block';
+  input.value = '';
+  placeParked(input);
+  return input;
+}
+
+function placeParked(input) {
+  const rect = geom ? rectOf(at.row, at.col) : null;
+  input.style.left = `${sheetBox.scrollLeft + (rect ? rect.x : 0)}px`;
+  input.style.top = `${sheetBox.scrollTop + (rect ? rect.y : 0)}px`;
 }
 
 /**
@@ -5031,6 +5072,9 @@ function clearSelection() {
   change(() => eachInRegion((row, col) => put(row, col, '')));
   draw();
   paint();
+  // The formula bar showed the cell until the next move, as if Delete had
+  // not taken.
+  formulaBox.value = contentOf(heldAt(at.row, at.col));
 }
 
 function busyElsewhere() {
@@ -5499,6 +5543,13 @@ function runTo(dRow, dCol, extend) {
 }
 
 // Typing over a cell replaces it; F2 opens it with what is already there.
+/**
+ * Open the active cell for editing. `seed` is the key that was typed (Enter
+ * mode), null for F2 or a double-click (Edit mode, with the cell's content),
+ * or undefined when an input method has begun composing in the parked box:
+ * its text is already there, and it must keep the focus or the composition
+ * ends.
+ */
 function edit(seed) {
   if (editor || !geom) return;
   reveal(at.row, at.col);
@@ -5508,6 +5559,7 @@ function edit(seed) {
   if (!rect || !input) return;
   const held = heldAt(at.row, at.col);
   const style = (held && held.style) || bandStyleAt(sheetNow(), at.row, at.col) || {};
+  input.classList.remove('parked');
   input.style.display = 'block';
   // The box sits exactly where the cell is, in the cell's own face, so what
   // is typed is where it will land rather than somewhere near it.
@@ -5518,11 +5570,12 @@ function edit(seed) {
   input.style.font = fontOf(style);
   input.style.textAlign = style.horizontal_align === 'right' ? 'right'
     : style.horizontal_align === 'center' ? 'center' : 'left';
-  input.value = seed === null ? contentOf(held) : seed;
   // Typing over a cell is Excel's Enter mode, where an arrow key finishes the
   // value and moves on; F2 and a double-click open Edit mode, where arrows
   // move through the text.
   editor = { input, row: at.row, col: at.col, typed: seed !== null };
+  if (seed === undefined) return;
+  input.value = seed === null ? contentOf(held) : seed;
   input.focus();
   if (seed === null) input.select();
   else input.setSelectionRange(input.value.length, input.value.length);
@@ -5929,6 +5982,32 @@ function onKey(event) {
 
 sheetBox.tabIndex = 0;
 
+// Whatever gives the grid the focus (F6, a click on a gap, VS Code handing
+// it back) hands it on to the parked entry box, which takes the keys.
+sheetBox.addEventListener('focus', (event) => {
+  if (event.target === sheetBox) focusGrid();
+});
+
+{
+  const entry = document.getElementById('entry');
+  const parked = () => !editor && entry.classList.contains('parked');
+  // An input method has begun composing over the cell: the box becomes the
+  // cell's editor around the composition, in Enter mode, as typing does.
+  entry.addEventListener('compositionstart', () => { if (parked()) edit(undefined); });
+  // Text that arrived without a key the grid saw (an on-screen keyboard, a
+  // dead key) starts the edit too, with that text. Only typed text: VS Code
+  // follows Ctrl+Z with the browser's own undo in the focused field, and that
+  // must not open the cell.
+  entry.addEventListener('input', (event) => {
+    if (!parked()) return;
+    if (!event.isComposing && entry.value && (event.inputType || '').startsWith('insert')) {
+      edit(undefined);
+    } else {
+      entry.value = '';
+    }
+  });
+}
+
 sheetBox.addEventListener('mousedown', (event) => {
   if (event.button !== 0) return;
   const spot = whatIsAt(event);
@@ -6066,6 +6145,15 @@ document.addEventListener('mouseup', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  // A key the input method is handling (composing, converting, choosing a
+  // candidate) is not a command: its Enter confirms the conversion and must
+  // not finish the cell. The parked box moves to the active cell first, so
+  // the candidate window opens beside it.
+  if (event.isComposing || event.keyCode === 229) {
+    const input = document.getElementById('entry');
+    if (!editor && input && input.classList.contains('parked')) placeParked(input);
+    return;
+  }
   // F6 walks the panes. Nothing else reaches the toolbar: Tab belongs to the
   // cells here, the way it does in Excel.
   if (event.key === 'F6') {
