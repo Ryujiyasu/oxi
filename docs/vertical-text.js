@@ -18,7 +18,9 @@ export function renderVerticalText(ctx, elem) {
   ctx.letterSpacing = '0px';
 
   if (elem.highlight && elem.highlight !== 'none') {
-    ctx.fillStyle = elem.highlight;
+    // The layout gives the highlight as bare hex (FFFF00); a canvas ignores
+    // that and would keep the fill set before, black.
+    ctx.fillStyle = /^[0-9a-f]{6}$/i.test(elem.highlight) ? '#' + elem.highlight : elem.highlight;
     ctx.fillRect(elem.x, elem.y, elem.width, elem.height);
   }
   ctx.fillStyle = elem.color || '#000000';
