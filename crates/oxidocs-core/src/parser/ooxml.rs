@@ -5662,6 +5662,22 @@ fn parse_paragraph_with_inline_images_impl(
                     // with the paragraph style by the style resolver); the
                     // level rPr then overlays it.
                     let mut ms = style.ppr_rpr.clone().unwrap_or_default();
+                    // OXI_MARKER_STYLE_BASE (2026-12-04, default ON, opt-out _DISABLE): the
+                    // paragraph style (and through it docDefaults) is the layer under the
+                    // mark, as for the runs -- a mark with no rPr of its own left the marker
+                    // with no face at all, so it fell to the document's East Asian default.
+                    // devS crawl__f1fb716e (ListParagraph, «%1.» without lvl rPr, docDefaults
+                    // ascii/eastAsiaTheme minorHAnsi = Calibri, theme Jpan 游ゴシック): Word
+                    // draws «9.» in Calibri with the list at 15.4pt, Oxi in Yu Gothic at 17.4.
+                    if !crate::env_flag!("OXI_MARKER_STYLE_BASE_DISABLE") {
+                        // The size keeps its S1037 resolution: a merged size made every
+                        // marker "sized" and moved en/technical__0043bfe0 by two pages.
+                        if let Some(ref drs) = style.default_run_style {
+                            let size = ms.font_size;
+                            super::styles::merge_run_style(&mut ms, drs);
+                            ms.font_size = size;
+                        }
+                    }
                     if let Some(ref f) = resolved.marker_font {
                         ms.font_family = Some(f.clone());
                     }
