@@ -5519,7 +5519,10 @@ function edit(seed) {
   input.style.textAlign = style.horizontal_align === 'right' ? 'right'
     : style.horizontal_align === 'center' ? 'center' : 'left';
   input.value = seed === null ? contentOf(held) : seed;
-  editor = { input, row: at.row, col: at.col };
+  // Typing over a cell is Excel's Enter mode, where an arrow key finishes the
+  // value and moves on; F2 and a double-click open Edit mode, where arrows
+  // move through the text.
+  editor = { input, row: at.row, col: at.col, typed: seed !== null };
   input.focus();
   if (seed === null) input.select();
   else input.setSelectionRange(input.value.length, input.value.length);
@@ -5720,6 +5723,8 @@ function cancel() {
   focusGrid();
 }
 
+const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
 function onKey(event) {
   if (!book) return;
   const bounds = extent();
@@ -5741,6 +5746,20 @@ function onKey(event) {
       if (spread()) { commit(() => stepInside(0, step)); return; }
       if (tabHome === null) tabHome = at.col;
       commit(() => goTo(at.row, at.col + step, true));
+    } else if (editor.typed && ARROWS[event.key] && !event.ctrlKey && !event.metaKey && !event.altKey
+        && !editor.input.value.startsWith('=')) {
+      // Enter mode: the arrow finishes the value and moves, Shift widening
+      // the selection as it does outside the cell. Left open, the cell kept
+      // the keyboard, so a Ctrl+C after it copied nothing. A formula keeps
+      // its arrows: Excel uses them to point at cells, and finishing one
+      // half-typed would be worse than not moving.
+      event.preventDefault();
+      const [down, across] = ARROWS[event.key];
+      const wide = event.shiftKey;
+      commit(() => {
+        const from = wide ? reach : at;
+        goTo(from.row + down, from.col + across, false, wide);
+      });
     }
     return;
   }

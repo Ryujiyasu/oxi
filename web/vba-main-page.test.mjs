@@ -555,7 +555,7 @@ vm.runInContext('let book=closeSeed.workbook, source=closePacketA, fileName="Clo
  +'let macroProjectSource="",macroSourceBound=false,macroSourceBaseline="",macroSourceDirty=false,macroSourceRevision=0,macroSourceFileMetadata,beyondValues=false,digitWidth=7,editor=null;\n'
  +'let macroEditRevision=0,macroSavedEditRevision=0,macroSaveBusy=false;const sheetBox=document.getElementById("sheet");let savedCalculation={mode:"auto",on_save:true};const at={row:1,col:0},stretches=new Map(),changes=new Map(),pristine=new Map(),conditional=new Map(),undone=[],redone=[];\n'
  +'const macroSource=document.getElementById("source"),macroProc=document.getElementById("proc"),macroArgs=document.getElementById("args");\n'
- +'const macroRun=document.getElementById("run"),macroCompile=document.getElementById("compile"),saveButton=document.getElementById("save"),macroProcList=document.getElementById("list");\n'
+ +'const macroRun=document.getElementById("run"),macroCompile=document.getElementById("compile"),saveButton=document.getElementById("save"),pdfButton=document.getElementById("pdf"),macroProcList=document.getElementById("list");\n'
  +'const tabsBox=document.getElementById("tabs"),factsBox=document.getElementById("facts"),cellBox=document.getElementById("cell"),missingBox=document.getElementById("missing"),stateBox=document.getElementById("state");\n'
  +'const formulaBox=document.getElementById("formula"),whereBox=document.getElementById("where"),widthBox=document.getElementById("width");\n'
  +'const t=key=>key==="saveSome"?(count=>`Save ${count}`):key==="noWorkbook"?"No workbook is open.":key; const macroEditorSettings={options:()=>({}),beginOperation:()=>()=>{}};\n'
