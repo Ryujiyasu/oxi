@@ -4900,7 +4900,16 @@ impl<'a> ParagraphLayouter<'a> {
                 && !crate::env_flag!("OXI_EMPTY_ATLEAST_NATURAL_DISABLE");
             let s1113_pre_mult = s736_empty_tol
                 && !crate::env_flag!("OXI_S1113_DISABLE")
-                && (grid_pitch.is_none() || page.doc_grid_no_type || empty_atleast_natural);
+                && (grid_pitch.is_none() || page.doc_grid_no_type || empty_atleast_natural
+                    // OXI_S1113_NOSNAP (2026-12-05, default ON, opt-out _DISABLE): a
+                    // snapToGrid=0 empty paragraph on a typed line grid lays out by its
+                    // own box, the no-grid case. devQ administrative__15d27270 (lines
+                    // grid 17.2, body snapToGrid=0, HG丸ゴシック empty paragraph after
+                    // 243 at 802.5; bottom 827.7): sweeping the mark size, Word keeps 8
+                    // and 9pt (box to 827.07) and pushes 9.5 / 10 / 10.5pt (827.72 ..) --
+                    // the full box, not S736's 2.5pt; Oxi kept 10.5pt and drew page 2's
+                    // 725pt framed box at the foot of page 1.
+                    || (!para.style.snap_to_grid && !crate::env_flag!("OXI_S1113_NOSNAP_DISABLE")));
             // Set when the max-chain below actually selects the centered box,
             // so S1154 can withdraw the half-twip tolerance in exactly that case.
             let mut centered_box_is_threshold = false;
