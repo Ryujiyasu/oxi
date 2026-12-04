@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.20
+
+- **PDF export from spreadsheets and slides.** Excel workbooks have a PDF
+  button, and PowerPoint has File › Export › Export as PDF. Edits that are
+  not saved yet are included, and VS Code asks where to save the PDF, as it
+  already did for Word.
+- **Highlighted text keeps its colour.** In Word documents, highlighted
+  runs were drawn as black boxes. They are now drawn yellow, green, or
+  whatever colour the document gives.
+- **Word pages are sharp.** Pages are drawn at the screen's pixel density,
+  and they are redrawn when the pane is resized. Before, a page opened in a
+  narrow pane could stay blurry after the pane grew.
+- **Word layout:**
+  - Wavy cell borders are drawn at the height Word uses.
+  - In table cells with vertical text, the text is centred on its full
+    length.
+  - A section's vertical alignment is honoured.
+  - Under balanced character widths, symbols and the ideographic space get
+    the right spacing on proportional-kana faces.
+
 ## 0.9.19
 
 - **Macro-enabled workbooks (`.xlsm`) open in Oxidocs.** They used to open as
