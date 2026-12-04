@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.21
+
+- **Typing Japanese over a spreadsheet cell.** With a Japanese, Chinese or
+  Korean input method on, typing over a selected cell did nothing, or left
+  the first letter unconverted. Only F2 or a double-click let it in. Now the
+  composition starts in the cell, and the candidate window opens beside it.
+  The Enter that confirms a conversion no longer finishes the cell.
+- **Arrow keys finish a typed cell**, as in Excel. After typing over a cell,
+  an arrow key used to move the caret inside it and leave it open, so a
+  Ctrl+C after that copied nothing. F2 and a double-click still let arrows
+  move through the text.
+- **The formula bar clears with Delete.** It used to show the old content
+  until the selection moved.
+- **Word layout:**
+  - Underlines stop at the end of a line's text. Trailing spaces are
+    underlined only when the document asks for it.
+  - In PDF export, Japanese underlines sit at Word's depth.
+  - List numbers take the formatting of the paragraph's style.
+  - Fixes for list markers on the line grid, character borders and table
+    row borders.
+
 ## 0.9.20
 
 - **PDF export from spreadsheets and slides.** Excel workbooks have a PDF
