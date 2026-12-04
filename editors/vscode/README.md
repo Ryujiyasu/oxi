@@ -116,6 +116,11 @@ marks.
   writes it back as text in the encoding (UTF-8, UTF-8 with BOM, Shift_JIS,
   UTF-16), delimiter, line endings and quoting it had. Fields such as `007` or
   `1.50` stay exactly as written. Text files still open as text by default.
+- **Exports PDF** from all three, edits included, through VS Code's save
+  dialog:
+  - Word: the **PDF** button, or *File › Export (PDF)*;
+  - Excel: the **PDF** button, which lays out the sheets by their page setup;
+  - PowerPoint: *File › Export › Export as PDF*, one page per slide.
 - **Edits text in place:** Word paragraphs, Excel cells and PowerPoint text
   boxes.
 - **Word documents:**

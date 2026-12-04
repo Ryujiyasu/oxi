@@ -79,6 +79,13 @@ if (__oxiVscode) {
         return btoa(s);
     };
 
+    // A file the page makes besides the document (File > Export > PDF) goes
+    // to VS Code, which asks where to save it: a webview cannot download.
+    downloadFile = (bytes, name, mime) => {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        __oxiVscode.postMessage({ type: 'oxi:export', name, mime, data: __oxiToBase64(data) });
+    };
+
     // Saving: VS Code asks for the file, and the page builds it exactly as its
     // Download button does (downloadEdited applies the edits to the bytes it
     // was opened with). The blob that download would hand to the browser is
@@ -400,6 +407,13 @@ if (__oxiVscode) {
             return;
         }
         return __oxiAnchorClick.call(this);
+    };
+
+    // A file the page makes besides the workbook (the PDF export) goes to
+    // VS Code, which asks where to save it: a webview cannot download.
+    downloadFile = (bytes, name, mime) => {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        __oxiVscode.postMessage({ type: 'oxi:export', name, mime, data: __oxiToBase64(data) });
     };
 
     // The page's own save -- its button and Ctrl+S -- saves through VS Code,

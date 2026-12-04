@@ -27,4 +27,4 @@ raster = ["dep:rustybuzz", "dep:image", "dep:tiny-skia"]
 # Spreadsheet print pages.
 xlsx = ["dep:oxicells-core"]
 # Slide pages.
-pptx = ["dep:oxislides-core"]
+pptx = ["dep:oxislides-core", "dep:image"]

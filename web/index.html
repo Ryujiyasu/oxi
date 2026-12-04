@@ -1746,6 +1746,13 @@ function showBackstagePanel(panel) {
                             <div class="bs-desc">${hasFile ? '.' + currentFileType : (currentLang === 'ja' ? 'ファイルを開いてください' : 'Open a file first')}</div>
                         </div>
                     </div>
+                    <div class="bs-row" id="bsExportThisPdf" style="padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;opacity:${hasFile?'1':'0.4'}">
+                        <span class="bs-icon" style="color:var(--oxi-pdf)">&#x1F4C4;</span>
+                        <div>
+                            <div class="bs-label">${currentLang === 'ja' ? 'PDF として書き出す' : 'Export as PDF'}</div>
+                            <div class="bs-desc">${currentLang === 'ja' ? 'この文書を、編集も含めて PDF にします' : 'This document, edits included, as a PDF'}</div>
+                        </div>
+                    </div>
                     <div class="bs-row" id="bsExportPdf" style="padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer">
                         <span class="bs-icon" style="color:var(--oxi-pdf)">&#x1F4C4;</span>
                         <div>
@@ -1766,6 +1773,10 @@ function showBackstagePanel(panel) {
             if (!hasFile) return;
             closeBackstage();
             if (typeof downloadDocument === 'function') downloadDocument();
+        });
+        document.getElementById('bsExportThisPdf').addEventListener('click', () => {
+            closeBackstage();
+            if (typeof window.exportCurrentPdf === 'function') window.exportCurrentPdf();
         });
         document.getElementById('bsExportPdf').addEventListener('click', () => {
             closeBackstage();
@@ -1809,7 +1820,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 
 <script type="module">
-import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, edit_pptx_structure, paste_pptx_slide, add_pptx_picture, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
+import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, edit_pptx_structure, paste_pptx_slide, add_pptx_picture, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, docx_to_pdf_with_title, xlsx_to_pdf, pptx_to_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
 import { collectAdvances, familyPresent } from './face-metrics.js';
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, getVbaObjectReferences, releaseAllVbaObjectsInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
 import { bindVbaEditorSettings, preferredVbaProcedure } from './vba-editor-settings.js';
@@ -7046,7 +7057,41 @@ async function loadSample(filename) {
     }
 }
 
+/** Hand `bytes` to the browser as a download. The VS Code bridge replaces
+ *  this: a webview cannot download, so the file goes to a save dialog. */
+let downloadFile = (bytes, name, mime) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 0);
+};
+
+/** The open document, edits included, as a PDF: slides one per page,
+ *  sheets by their page setup, Word pages as laid out. */
+async function exportCurrentPdf() {
+    if (!currentFileBytes || !['docx', 'xlsx', 'pptx'].includes(currentFileType)) {
+        showStatus(currentLang === 'ja' ? 'ファイルを開いてください' : 'Open a file first', 'info');
+        return;
+    }
+    try {
+        const edited = await buildEditedFile();
+        const bytes = edited ? new Uint8Array(edited.bytes) : new Uint8Array(currentFileBytes);
+        const base = (currentFileName || 'document').replace(/\.[^.]+$/, '') || 'document';
+        const pdf = currentFileType === 'pptx' ? pptx_to_pdf(bytes, base)
+            : currentFileType === 'xlsx' ? xlsx_to_pdf(bytes, base)
+            : docx_to_pdf_with_title(bytes, base);
+        downloadFile(pdf, base + '.pdf', 'application/pdf');
+        showStatus(currentLang === 'ja' ? 'PDF を書き出しました' : 'PDF exported', 'info');
+    } catch (error) {
+        showStatus((currentLang === 'ja' ? 'PDF を作成できませんでした: ' : 'Could not make the PDF: ') + (error?.message || error), 'error');
+    }
+}
+
 // Expose module functions to global scope for inline onclick handlers
+window.exportCurrentPdf = exportCurrentPdf;
+// The File menu's script (a classic script) reads which kind of file is open.
+Object.defineProperty(window, 'currentFileType', { get: () => currentFileType, configurable: true });
 window.createNewDocument = createNewDocument;
 window.loadSample = loadSample;
 window.downloadDocument = downloadEdited;
