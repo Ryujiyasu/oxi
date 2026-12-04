@@ -1139,6 +1139,17 @@ let modelCursorOnly = null;
 let cursorVisible = false;
 let cursorBlinkTimer = null;
 let currentScale = 1;
+// Device pixels per CSS pixel the pages were last drawn at. A page drawn at
+// one canvas pixel per CSS pixel is blurred on a high-DPI screen, so the
+// canvases hold devicePixelRatio times as many pixels -- at most 2, and 1 for
+// a long document, whose canvases all stay in memory.
+let renderedRatio = 1;
+function pixelRatio() {
+  if (layoutResult && layoutResult.pages && layoutResult.pages.length > 40) return 1;
+  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+}
+/** Canvas pixels per point: the page scale times the pixel ratio. */
+function drawScale() { return currentScale * renderedRatio; }
 
 const DPI = 150;
 const SCALE_BASE = DPI / 72;
@@ -1204,7 +1215,9 @@ function renderText(ctx, elem) {
   // Highlight
   if (elem.highlight && elem.highlight !== 'none') {
     ctx.save();
-    ctx.fillStyle = elem.highlight;
+    // The layout gives the highlight as bare hex (FFFF00); a canvas ignores
+    // that and would keep the fill set before, black.
+    ctx.fillStyle = /^[0-9a-f]{6}$/i.test(elem.highlight) ? '#' + elem.highlight : elem.highlight;
     ctx.fillRect(elem.x, elem.y, elem.width, elem.height);
     ctx.restore();
     ctx.fillStyle = elem.color || '#000000';
@@ -1349,15 +1362,16 @@ async function renderPage(page, index, scale) {
   const canvas = document.createElement('canvas');
   canvas.className = 'page-canvas';
   canvas.id = `page-${index}`;
-  canvas.width = Math.round(page.width * scale);
-  canvas.height = Math.round(page.height * scale);
+  const ratio = renderedRatio;
+  canvas.width = Math.round(page.width * scale * ratio);
+  canvas.height = Math.round(page.height * scale * ratio);
 
   if (fittedToPane()) {
     canvas.style.width = '100%';
     canvas.style.height = 'auto';
   } else {
-    canvas.style.width = canvas.width + 'px';
-    canvas.style.height = canvas.height + 'px';
+    canvas.style.width = Math.round(page.width * scale) + 'px';
+    canvas.style.height = Math.round(page.height * scale) + 'px';
   }
 
   const ctx = canvas.getContext('2d');
@@ -1367,7 +1381,7 @@ async function renderPage(page, index, scale) {
   const imageMap = await preloadImages(page.elements);
 
   ctx.save();
-  ctx.scale(scale, scale);
+  ctx.scale(scale * ratio, scale * ratio);
 
   for (let idx = 0; idx < page.elements.length; idx++) {
     const elem = page.elements[idx];
@@ -1432,6 +1446,7 @@ async function renderDocument(docxBytes) {
 
     const scale = pageScale(result.pages[0]?.width);
     currentScale = scale;
+    renderedRatio = pixelRatio();
 
     for (let i = 0; i < result.pages.length; i++) {
       const canvas = await renderPage(result.pages[i], i, scale);
@@ -1492,8 +1507,8 @@ function vertIndex(el, units) { return [...(el.text || '').substring(0, units)].
 function hitTestText(e, pageIndex) {
   const canvas = e.target;
   const rect = canvas.getBoundingClientRect();
-  const x = (e.clientX - rect.left) * (canvas.width / rect.width) / currentScale;
-  const y = (e.clientY - rect.top) * (canvas.height / rect.height) / currentScale;
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width) / drawScale();
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height) / drawScale();
 
   const page = layoutResult.pages[pageIndex];
   if (!page) return null;
@@ -1838,7 +1853,7 @@ function drawSelectionOverlay() {
     overlay.height = pageCanvas.height;
     overlay.style.cssText = `position:absolute;left:${pageCanvas.offsetLeft}px;top:${pageCanvas.offsetTop}px;width:${pageCanvas.style.width};height:${pageCanvas.style.height};pointer-events:none;`;
     const ctx = overlay.getContext('2d');
-    ctx.scale(currentScale, currentScale);
+    ctx.scale(drawScale(), drawScale());
     ctx.fillStyle = 'rgba(24,90,189,0.22)';
     for (const { el, s, e } of list) {
       if (!el.text || e <= s) continue;
@@ -1936,7 +1951,7 @@ function drawCursor() {
   overlay.style.cssText = `position:absolute;left:${pageCanvas.offsetLeft}px;top:${pageCanvas.offsetTop}px;width:${pageCanvas.style.width};height:${pageCanvas.style.height};pointer-events:none;`;
 
   const ctx = overlay.getContext('2d');
-  ctx.scale(currentScale, currentScale);
+  ctx.scale(drawScale(), drawScale());
   ctx.strokeStyle = '#000';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -2071,6 +2086,8 @@ function scheduleRender() {
 
     const scale = pageScale(result.pages[0]?.width);
     currentScale = scale;
+    renderedRatio = pixelRatio();
+    const ratio = renderedRatio;
 
     // Reuse existing canvases, add/remove as needed
     const existingCanvases = canvasArea.querySelectorAll('.page-canvas');
@@ -2087,8 +2104,8 @@ function scheduleRender() {
         canvasArea.appendChild(canvas);
       }
       canvas.id = `page-${i}`;
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = Math.round(page.width * scale * ratio);
+      canvas.height = Math.round(page.height * scale * ratio);
       if (fittedToPane()) { canvas.style.width = '100%'; canvas.style.height = 'auto'; }
       else { canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; }
       // Redraw in place
@@ -2099,11 +2116,11 @@ function scheduleRender() {
       const imageMap = await preloadImages(page.elements);
       if (fontEpoch !== fontRenderEpoch) return;
       const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, w, h);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.save();
-      ctx.scale(scale, scale);
+      ctx.scale(scale * ratio, scale * ratio);
       for (const [idx, elem] of page.elements.entries()) {
         if (elem.kind === 'text') renderText(ctx, elem);
         else if (elem.kind === 'border') renderBorder(ctx, elem);
@@ -2215,7 +2232,7 @@ function repaintPage(pageIndex) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.save();
-  ctx.scale(currentScale, currentScale);
+  ctx.scale(drawScale(), drawScale());
   for (const elem of page.elements) {
     if (elem.kind === 'text') renderText(ctx, elem);
     else if (elem.kind === 'border') renderBorder(ctx, elem);
@@ -4184,6 +4201,25 @@ function applyZoom(v) {
     canvasArea.scrollTop = at * canvasArea.scrollHeight;
   }, 120);
 }
+
+// The pages are drawn for a width and a pixel ratio. When the pane is resized
+// or the window moves to a screen with another ratio, they are drawn again
+// once it settles: a pane still finding its size when the document opened
+// (VS Code laying out a new editor) left them blurred until the next edit.
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(async () => {
+    if (!currentDocx || !layoutResult || !layoutResult.pages || !layoutResult.pages.length) return;
+    const wanted = fittedToPane()
+      ? (window.innerWidth - 20) / (layoutResult.pages[0].width || 595)
+      : SCALE_BASE * (zoomLevel / 100);
+    if (Math.abs(wanted - currentScale) / currentScale < 0.02 && pixelRatio() === renderedRatio) return;
+    const at = canvasArea.scrollHeight ? canvasArea.scrollTop / canvasArea.scrollHeight : 0;
+    await renderDocument(currentDocx);
+    canvasArea.scrollTop = at * canvasArea.scrollHeight;
+  }, 150);
+});
 
 // Ctrl / ⌘ + wheel, and a trackpad pinch (which arrives as a wheel with
 // ctrlKey), zoom the pages instead of the whole window.
