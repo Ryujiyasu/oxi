@@ -9288,6 +9288,15 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                 .and_then(|c| c.margins.as_ref()).and_then(|m| m.left)
                                 .or_else(|| table.style.default_cell_margins.as_ref().and_then(|m| m.left))
                                 .unwrap_or(5.4);
+                            // OXI_FLOAT_BAND_C15 (2026-12-05, default ON, opt-out _DISABLE): in
+                            // compat 15 tblpX is the table's border, not its first cell's text, so
+                            // the wrap edge is tblpX - leftFromText. devQ legal__00cd4a76 (tblpX
+                            // 267.65, Word rule at 267.65): leftFromText 142 / 0 / 400 x firstLine
+                            // 3960..4120tw sweep flips the empty paragraphs below the table exactly
+                            // when their line start passes 260.55 / 267.65 / 247.65.
+                            let float_legacy = self.compat_mode <= 14
+                                || (!self.compat_mode_explicit && !crate::env_flag!("OXI_FLOAT_LEGACY_UNSET_DISABLE"));
+                            let padding = if float_legacy || crate::env_flag!("OXI_FLOAT_BAND_C15_DISABLE") { padding } else { 0.0 };
                             let outer_left = if pos.h_align.is_none() { x - padding }
                                 else if page_float_lane_on { x - self.float_table_legacy_shift(table) }
                                 else { x };
@@ -9323,7 +9332,16 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                                 || (v_anchor_text && wide_table
                                     && !crate::env_flag!("OXI_WIDE_FLOAT_COVERS_DISABLE")))
                                 && covers_body);
-                        if (self.keep_floating_tables_together || page_wide_lane) && !covers_body {
+                        // OXI_TEXT_FLOAT_SIDE_BAND (2026-12-05, default ON, opt-out _DISABLE): a
+                        // narrow text-anchored float that wraps below nothing still bands the
+                        // body beside it. devQ legal__00cd4a76 (個人番号 grid, tblpX 267.65 page,
+                        // 278pt wide, lane 204pt on the left): Word moves the empty paragraphs
+                        // whose line starts past the float's wrap edge below its bottom (237.75)
+                        // and keeps those starting left of it (firstLine sweep 3990 / 4100tw);
+                        // Oxi registered no band and stacked them over the table.
+                        let text_side_band = !crate::env_flag!("OXI_TEXT_FLOAT_SIDE_BAND_DISABLE")
+                            && v_anchor_text && !wide_table && !needs_wrap_below && pages_added == 0;
+                        if (self.keep_floating_tables_together || page_wide_lane || text_side_band) && !covers_body {
                             if let Some((left, right)) = table_side_bounds {
                                 s758_bands.push((current_page_idx, candidate_y_top, float_text_bottom,
                                     left, right, false, BodyWrapPolicy::FLOATING_TABLE));

@@ -15466,8 +15466,20 @@ cells={} pitch={:.2} text={:?}",
                     if policy.minimum_lane_width > 30.0 { policy.minimum_lane_width }
                     else { s1511_thr.min(policy.min_lane()) }
                 };
+                // OXI_FLOAT_LANE_LINE_START (2026-12-05, default ON, opt-out _DISABLE): an
+                // empty paragraph beside a floating table stays in the left lane only if
+                // its first-line start lies left of the table's wrap edge. devQ
+                // legal__00cd4a76 sweep (leftFromText 0 / 142 / 400 x firstLine
+                // 3960..4120tw): Word moves it below the table exactly when margin +
+                // indent + firstLine passes tblpX - leftFromText, lane width regardless.
+                let lane_start_x = start_x + para.style.indent_left.unwrap_or(0.0)
+                    + para.style.indent_first_line.unwrap_or(0.0);
+                let empty_para = para.runs.iter().all(|r| r.text.chars().all(char::is_whitespace));
                 let forced_single = overl.iter().any(|b|
-                    (b.3 - left).max(0.0).max((right - b.4).max(0.0)) < required_lane(&b.6));
+                    (b.3 - left).max(0.0).max((right - b.4).max(0.0)) < required_lane(&b.6)
+                    || (empty_para && b.6.break_long_words && b.6.minimum_lane_width == 18.75
+                        && !crate::env_flag!("OXI_FLOAT_LANE_LINE_START_DISABLE")
+                        && lane_start_x > b.3 + 0.01 && (right - b.4) < required_lane(&b.6)));
                 let forced_union = s1511_on && overl.len() >= 2 && {
                     let mut iv: Vec<(f32, f32)> = overl.iter().map(|b| (b.3.max(left), b.4.min(right))).collect();
                     iv.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -15786,6 +15798,32 @@ cells={} pitch={:.2} text={:?}",
         } else {
             s758_two_seg
         };
+        // OXI_BR_CLEAR_LEAD (2026-12-05, default ON, opt-out _DISABLE): a paragraph that
+        // OPENS with its clearing text-wrapping break keeps the empty first line beside the
+        // floats and starts the text after the break under every band that line crosses
+        // (the OXI_BR_CLEAR law, applied where the break is). golden ed025cbecffb p2:
+        // «<w:br w:clear="all"/>大口株主の名簿» after a 423pt floating table (tblpX 817,
+        // band 326..499): Word keeps the empty line at 326.25 and sets «大口» at 498.75 for
+        // tblpX 0 / 200 / 817 / 1200 .. 5000tw (lanes up to 243pt); Oxi ran the text into
+        // the 34pt lane one character a line.
+        if intersection && para.style.clear_break && !crate::env_flag!("OXI_BR_CLEAR_LEAD_DISABLE") {
+            let mut chars = para.runs.iter().flat_map(|r| r.text.chars());
+            let leads = chars.next() == Some('\n');
+            let one_break = leads && !chars.any(|c| c == '\n');
+            if one_break && line_height > 0.0 {
+                let first_top = cursor_y + advance + before;
+                let below = s758_bands
+                    .iter()
+                    .filter(|b| b.0 == current_page_idx && first_top + line_height > b.1 && first_top < b.2 - 0.5
+                        && b.3 < start_x + content_width && b.4 > start_x)
+                    .map(|b| b.2)
+                    .fold(f32::NEG_INFINITY, f32::max);
+                if below.is_finite() {
+                    let adv = (below - line_height - before - cursor_y).max(advance);
+                    return (None, None, adv);
+                }
+            }
+        }
         (s758_para_band, s758_two_seg, advance)
     }
 
