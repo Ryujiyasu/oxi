@@ -5,14 +5,18 @@
 // The site's three editors are the pages the VS Code extension opens, so the
 // demo looks and works as the extension does and the two cannot drift:
 //
-//   docs.html   <- web/docs.html        (Word)
-//   sheets.html <- web/xlsx-demo.html   (Excel)
-//   slides.html <- web/index.html       (PowerPoint, opened on showcase.pptx)
+//   docs.html   docs.ja.html   <- web/docs.html        (Word)
+//   sheets.html sheets.ja.html <- web/xlsx-demo.html   (Excel)
+//   slides.html slides.ja.html <- web/index.html       (PowerPoint, opened on showcase.pptx)
 //
-// This writes each into the assembled site with what only the site needs: its
-// title, description, social card, canonical URL and icon; the visit counter
-// (analytics.js); and the way back to the front page and to the source. The
-// colours are the extension's, Microsoft's per application.
+// This writes each, in English and in Japanese, into the assembled site with
+// what only the site needs: its title, description, social card, canonical
+// URL with the other-language twin, schema.org data and icon; an About panel
+// with the features and common questions (editor-about.mjs), written into the
+// page so search engines can read it; the visit counter (analytics.js); and
+// the way back to the front page and to the source. The Japanese pages open
+// the editor in Japanese. The colours are the extension's, Microsoft's per
+// application.
 //
 // docs/sheets.html and docs/slides.html are no longer published. The first
 // still holds the pivot table, Solver, chart and add-in panes that have not
@@ -24,6 +28,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ABOUT, aboutLabel, aboutPanel, jsonLd, pageOf } from './editor-about.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const out = process.argv[2];
@@ -32,18 +37,33 @@ if (!out) throw new Error('usage: node tools/site/editor-pages.mjs <site dir>');
 const SITE = 'https://oxi-dd65f4.gitlab.io';
 const SOURCE = 'https://github.com/Ryujiyasu/oxi';
 
-/** The head every editor page gets on the site. */
-function siteHead({ page, title, short, description }) {
-  return `<title>${title}</title>
-<meta name="description" content="${description}">
+/** The head every editor page gets on the site, in `lang` (en or ja): title,
+ *  description, social card, canonical URL with its other-language twin,
+ *  schema.org data and the visit counter. The Japanese page also opens the
+ *  editor in Japanese, whatever the browser's language. */
+function siteHead(app, lang) {
+  const a = ABOUT[app][lang];
+  const page = pageOf(app, lang);
+  const url = `${SITE}/${page}`;
+  const alt = (l) => `${SITE}/${pageOf(app, l)}`;
+  const uiLang = lang === 'ja'
+    ? "\n<script>try { localStorage.setItem('oxi-lang', 'ja'); } catch (e) { /* private window */ }</script>"
+    : '';
+  return `<title>${a.title}</title>
+<meta name="description" content="${a.description}">
 <meta property="og:type" content="website">
-<meta property="og:title" content="${short}">
-<meta property="og:description" content="${description}">
+<meta property="og:title" content="${a.short}">
+<meta property="og:description" content="${a.description}">
 <meta property="og:image" content="${SITE}/oxi-logo.png">
-<meta property="og:url" content="${SITE}/${page}">
+<meta property="og:url" content="${url}">
 <meta property="og:site_name" content="Oxidocs">
+<meta property="og:locale" content="${lang === 'ja' ? 'ja_JP' : 'en_US'}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="${SITE}/${page}">
+<link rel="canonical" href="${url}">
+<link rel="alternate" hreflang="en" href="${alt('en')}">
+<link rel="alternate" hreflang="ja" href="${alt('ja')}">
+<link rel="alternate" hreflang="x-default" href="${alt('en')}">
+${jsonLd(app, lang, url)}${uiLang}
 <script src="./analytics.js" defer></script>`;
 }
 
@@ -71,18 +91,27 @@ function editor(source, page) {
   };
 }
 
+const HOME = { en: './index.html', ja: './ja/' };
+
+/** The About panel, written in before the end of the body (the last
+ *  </body>: scripts earlier in the page write little documents of their own). */
+function withAbout(p, app, lang) {
+  if (lang !== 'en') p.swap('the <html> tag', '<html lang="en">', `<html lang="${lang}">`);
+  p.map((html) => {
+    const at = html.lastIndexOf('</body>');
+    if (at < 0) throw new Error(`${pageOf(app, lang)}: no </body>`);
+    return html.slice(0, at) + aboutPanel(app, lang) + html.slice(at);
+  });
+}
+
 // --- Word -------------------------------------------------------------------
-{
-  const p = editor('docs.html', 'docs.html');
+for (const lang of ['en', 'ja']) {
+  const p = editor('docs.html', pageOf('docs', lang));
   // web/docs.html loads the site's shared modules as '../docs/name.js'. The
   // site serves docs/ at its root, so those become './name.js'.
   p.map((html) => html.replace(/(['"])\.\.\/docs\//g, '$1./'));
-  p.swap('the <title>', '<title>Oxidocs</title>', siteHead({
-    page: 'docs.html',
-    title: 'Oxidocs — Free Online Word (.docx) Viewer &amp; Editor in Your Browser',
-    short: 'Oxidocs — Free Online Word (.docx) Viewer &amp; Editor',
-    description: 'Open, view and edit Word .docx files directly in your browser with Word-faithful layout. Free, open-source, Rust + WebAssembly — no upload, no account, nothing leaves your device.',
-  }) + '\n<link rel="icon" type="image/x-icon" href="./favicon.ico">');
+  p.swap('the <title>', '<title>Oxidocs</title>', siteHead('docs', lang)
+    + '\n<link rel="icon" type="image/x-icon" href="./favicon.ico">');
   // After the page's own styles, so these win.
   p.swap('the end of the page styles', '</style>', `</style>
 <style>
@@ -92,40 +121,40 @@ function editor(source, page) {
 .tb .ra a.src:hover{background:rgba(255,255,255,.18)}
 </style>`);
   p.swap('the logo', '<span class="logo">Oxidocs</span>',
-    '<a class="logo" href="./index.html" title="Oxidocs">Oxidocs</a>');
+    `<a class="logo" href="${HOME[lang]}" title="Oxidocs">Oxidocs</a>`);
   p.swap('the title bar buttons', '<button id="btnPdf">PDF</button>',
-    `<button id="btnPdf">PDF</button>\n    <a class="src" href="${SOURCE}" target="_blank" rel="noopener" data-i18n="source">Source</a>`);
+    `<button id="btnPdf">PDF</button>
+    <a class="src" href="#about" data-site-about>${aboutLabel(lang)}</a>
+    <a class="src" href="${SOURCE}" target="_blank" rel="noopener" data-i18n="source">Source</a>`);
+  withAbout(p, 'docs', lang);
   p.done();
 }
 
 // --- Excel ------------------------------------------------------------------
-{
-  const p = editor('xlsx-demo.html', 'sheets.html');
-  p.swap('the <title>', '<title>Oxi — Spreadsheet Demo</title>', siteHead({
-    page: 'sheets.html',
-    title: 'Oxicells — Free Online Excel (.xlsx) Viewer &amp; Editor in Your Browser',
-    short: 'Oxicells — Free Online Excel (.xlsx) Viewer &amp; Editor',
-    description: 'Open, edit, recalculate and save Excel .xlsx / .xlsm files directly in your browser, VBA macros included. Free, open-source, Rust + WebAssembly — no upload, no account, nothing leaves your device.',
-  }));
+for (const lang of ['en', 'ja']) {
+  const p = editor('xlsx-demo.html', pageOf('sheets', lang));
+  p.swap('the <title>', '<title>Oxi — Spreadsheet Demo</title>', siteHead('sheets', lang));
   p.swap('the end of the page styles', '</style>', `</style>
 <style>
 header a.src{color:inherit;text-decoration:none;opacity:.85;font-size:13px;padding:5px 8px;border-radius:4px}
 header a.src:hover{opacity:1;background:rgba(255,255,255,.18)}
 </style>`);
   p.swap('the language buttons', '<span class="langs">',
-    `<a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>\n  <span class="langs">`);
+    `<a class="src" href="#about" data-site-about>${aboutLabel(lang)}</a>
+  <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>\n  <span class="langs">`);
+  withAbout(p, 'sheets', lang);
   p.done();
 }
 
 // --- PowerPoint -------------------------------------------------------------
-{
-  const p = editor('index.html', 'slides.html');
-  p.swap('the <title>', '<title>Oxi - Document Viewer &amp; Editor</title>', siteHead({
-    page: 'slides.html',
-    title: 'Oxislides — Free Online PowerPoint (.pptx) Viewer &amp; Editor in Your Browser',
-    short: 'Oxislides — Free Online PowerPoint (.pptx) Viewer &amp; Editor',
-    description: 'Open, edit and present PowerPoint .pptx files directly in your browser. Free, open-source, Rust + WebAssembly — no upload, no account, nothing leaves your device.',
-  }));
+for (const lang of ['en', 'ja']) {
+  const p = editor('index.html', pageOf('slides', lang));
+  p.swap('the <title>', '<title>Oxi - Document Viewer &amp; Editor</title>', siteHead('slides', lang));
+  // This page takes its language from the browser alone.
+  if (lang === 'ja') {
+    p.swap('the starting language', "let currentLang = (navigator.language || '').startsWith('ja') ? 'ja' : 'en';",
+      "let currentLang = 'ja';");
+  }
   // The page is the extension's viewer, which opens any format behind a drop
   // zone. Here it is the PowerPoint editor: a deck is open straight away, as
   // in VS Code, and another .pptx comes in through File › Open or by dropping
@@ -144,9 +173,11 @@ body.oxi-site-slides #landingHeader { display: none !important; }
 </style>`);
   p.swap('<body>', '<body>', '<body class="oxi-site-slides">');
   p.swap('the quick access toolbar', '<div class="qat">',
-    '<div class="qat">\n        <a class="home" href="./index.html" title="Oxidocs">Oxislides</a>');
+    `<div class="qat">\n        <a class="home" href="${HOME[lang]}" title="Oxidocs">Oxislides</a>`);
   p.swap('the title bar buttons', '<div class="title-right">',
-    `<div class="title-right">\n        <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>`);
+    `<div class="title-right">
+        <a class="src" href="#about" data-site-about>${aboutLabel(lang)}</a>
+        <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>`);
   p.swap('the file input', 'accept=".docx,.xlsx,.xlsm,.pptx,.pdf"', 'accept=".pptx"');
   p.swap('the end of the start-up',
     "document.querySelectorAll('#sampleButtons button').forEach(b => { b.disabled = false; });",
@@ -160,5 +191,6 @@ document.addEventListener('drop', (e) => {
 });
 
 // Expose module functions to global scope`);
+  withAbout(p, 'slides', lang);
   p.done();
 }

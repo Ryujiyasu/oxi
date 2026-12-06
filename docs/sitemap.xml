@@ -24,18 +24,54 @@
     <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/docs.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/docs.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/docs.html"/>
+  </url>
+  <url>
+    <loc>https://oxi-dd65f4.gitlab.io/docs.ja.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/docs.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/docs.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/docs.html"/>
   </url>
   <url>
     <loc>https://oxi-dd65f4.gitlab.io/sheets.html</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/sheets.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/sheets.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/sheets.html"/>
+  </url>
+  <url>
+    <loc>https://oxi-dd65f4.gitlab.io/sheets.ja.html</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/sheets.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/sheets.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/sheets.html"/>
   </url>
   <url>
     <loc>https://oxi-dd65f4.gitlab.io/slides.html</loc>
     <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/slides.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/slides.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/slides.html"/>
+  </url>
+  <url>
+    <loc>https://oxi-dd65f4.gitlab.io/slides.ja.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://oxi-dd65f4.gitlab.io/slides.html"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://oxi-dd65f4.gitlab.io/slides.ja.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://oxi-dd65f4.gitlab.io/slides.html"/>
   </url>
   <url>
     <loc>https://oxi-dd65f4.gitlab.io/articles/word-pagination-gdi-rounding.html</loc>
