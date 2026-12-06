@@ -278,6 +278,12 @@ impl Index {
             }
             let lo = before.map_or(0, |i| i + 1);
             let hi = after.unwrap_or(evs.len());
+            // Blocks painted out of order (a float drawn before the text it
+            // follows) can put the earlier neighbour after the later one:
+            // then nothing lies between them on this page.
+            if lo >= hi {
+                continue;
+            }
             for ev in &evs[lo..hi] {
                 if let Ev::Free(i) = ev {
                     let f = &mut self.free[*i];
@@ -1036,4 +1042,26 @@ pub(crate) fn fnv1a(data: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn free(text: &str) -> Free {
+        Free { text: text.into(), rect: Rect { l: 0.0, t: 0.0, r: 1.0, b: 1.0 }, has_run: false, used: false }
+    }
+
+    #[test]
+    fn take_between_skips_neighbours_painted_out_of_order() {
+        // Block 5 is painted before block 3 on page 0; block 4 sits between
+        // them in the body but nothing is painted between them.
+        let mut ix = Index::default();
+        ix.free.push(free("x"));
+        ix.events.insert(0, vec![Ev::Body((0, 5)), Ev::Free(0), Ev::Body((0, 3))]);
+        assert!(ix.take_between((0, 4)).is_empty());
+        // In order, the free fragment between them is taken.
+        ix.events.insert(0, vec![Ev::Body((0, 3)), Ev::Free(0), Ev::Body((0, 5))]);
+        assert_eq!(ix.take_between((0, 4)).len(), 1);
+    }
 }
