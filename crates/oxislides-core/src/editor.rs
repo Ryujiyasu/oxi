@@ -1035,6 +1035,23 @@ fn patch_slide_xml(
                 in_geom_sppr = false;
                 emit(&mut writer, &mut buffer, Event::End(e.clone().into_owned()))?;
             }
+            // A shape that takes all of its geometry from the layout is
+            // written `<p:spPr/>` -- PowerPoint saves placeholders that way.
+            // It opens and closes at once, so the arms above never see it:
+            // it is opened here, given its transform, and closed.
+            Event::Empty(ref e)
+                if in_shape
+                    && !in_geom_sppr
+                    && geom_shape.is_some()
+                    && local_name(e.name().as_ref()) == "spPr" =>
+            {
+                let g = geom_shape.expect("just checked");
+                let open = e.clone().into_owned();
+                let close = open.to_end().into_owned();
+                emit(&mut writer, &mut buffer, Event::Start(open))?;
+                emit_xfrm(&mut writer, &mut buffer, g)?;
+                emit(&mut writer, &mut buffer, Event::End(close))?;
+            }
             // --- aligning a paragraph: its `a:pPr/@algn` ---
             // The first child of the target paragraph decides it: an existing
             // pPr is rewritten, anything else means the paragraph has none, so
@@ -1448,6 +1465,27 @@ mod tests {
         assert!((sh.y - 60.0).abs() < 0.1, "y = {}", sh.y);
         assert!((sh.width - 300.0).abs() < 0.1, "w = {}", sh.width);
         assert!((sh.height - 120.0).abs() < 0.1, "h = {}", sh.height);
+    }
+
+    #[test]
+    fn test_editor_move_shape_with_empty_sppr() {
+        // ppt_defaults.pptx's placeholders are `<p:spPr/>`: their position
+        // comes from the layout. Moving one writes a transform into it.
+        let data = include_bytes!("../../../tests/fixtures/ppt_defaults.pptx");
+        let mut editor = PptxEditor::new(data).expect("should open");
+        let (slide, idx) = editor.presentation().slides.iter().enumerate()
+            .find_map(|(i, sl)| sl.shapes.iter()
+                .find(|s| s.ph_type.is_some() && s.sp_index.is_some() && s.top_level)
+                .map(|s| (i, s.sp_index.unwrap())))
+            .expect("a placeholder");
+        editor.set_shape_geometry(slide, idx, ShapeGeometry { x: 50.0, y: 40.0, width: 200.0, height: 80.0 });
+        let saved = editor.save().expect("should save");
+        let pres = parse_pptx(&saved).expect("should parse");
+        let sh = pres.slides[slide].shapes.iter().find(|s| s.sp_index == Some(idx)).expect("shape kept");
+        assert!((sh.x - 50.0).abs() < 0.1, "x = {}", sh.x);
+        assert!((sh.y - 40.0).abs() < 0.1, "y = {}", sh.y);
+        assert!((sh.width - 200.0).abs() < 0.1, "w = {}", sh.width);
+        assert!((sh.height - 80.0).abs() < 0.1, "h = {}", sh.height);
     }
 
     #[test]

@@ -1117,6 +1117,29 @@ html.oxi-audience, html.oxi-audience body { background: #000; overflow: hidden; 
 .slide-shape p {
     margin: 0;
 }
+/* The selected shape's frame, as PowerPoint draws it: a thin box with eight
+   handles. The frame itself lets clicks through to the text; its edges and
+   handles take the drag. */
+.shape-frame {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid #4a6cf7;
+    pointer-events: none;
+    z-index: 50;
+}
+.shape-frame .sf-edge { position: absolute; pointer-events: auto; cursor: move; }
+.shape-frame .sf-edge.n { left: -4px; right: -4px; top: -4px; height: 7px; }
+.shape-frame .sf-edge.s { left: -4px; right: -4px; bottom: -4px; height: 7px; }
+.shape-frame .sf-edge.w { top: -4px; bottom: -4px; left: -4px; width: 7px; }
+.shape-frame .sf-edge.e { top: -4px; bottom: -4px; right: -4px; width: 7px; }
+.shape-frame .sf-h {
+    position: absolute; width: 8px; height: 8px; margin: -5px 0 0 -5px;
+    background: #fff; border: 1px solid #4a6cf7; border-radius: 50%;
+    pointer-events: auto; box-sizing: content-box;
+}
+.slide-shape.movable:not(:has(.edit-slide-run)) { cursor: move; }
+.slide-thumb.drop-before { box-shadow: 0 -3px 0 0 var(--oxi-primary, #C43E1C); }
+.slide-thumb.drop-after { box-shadow: 0 3px 0 0 var(--oxi-primary, #C43E1C); }
 .slide-counter {
     text-align: center;
     font-size: 13px;
@@ -1387,6 +1410,7 @@ const I18N = {
         slideDeleted: 'Slide deleted', lastSlide: 'A presentation keeps at least one slide', slideCopied: 'Slide copied',
         slideCut: 'Slide cut', slidePasted: 'Slide pasted', cutSlide: 'Cut', copySlide: 'Copy', pasteSlide: 'Paste',
         placeTextBox: 'Click on the slide for a text box, or drag to size it (Esc cancels)', textBoxAdded: 'Text box added',
+        shapeMoved: 'Shape moved', shapeResized: 'Shape resized', shapeDeleted: 'Shape deleted', slideMoved: 'Slide moved',
         pictureAdded: 'Picture inserted', notAPicture: 'That file is not a picture this browser can read',
         promptTitle: 'Click to add title', promptSubTitle: 'Click to add subtitle', promptBody: 'Click to add text',
         themeApplied: (name) => `Applied the ${name} theme`, packageUndone: 'Undone',
@@ -1465,6 +1489,7 @@ const I18N = {
         slideDeleted: 'スライドを削除しました', lastSlide: 'スライドは 1 枚以上必要です', slideCopied: 'スライドをコピーしました',
         slideCut: 'スライドを切り取りました', slidePasted: 'スライドを貼り付けました', cutSlide: '切り取り', copySlide: 'コピー', pasteSlide: '貼り付け',
         placeTextBox: 'スライドをクリックするとテキスト ボックスを置きます。ドラッグで大きさを決められます (Esc で取り消し)', textBoxAdded: 'テキスト ボックスを挿入しました',
+        shapeMoved: '図形を移動しました', shapeResized: '図形のサイズを変更しました', shapeDeleted: '図形を削除しました', slideMoved: 'スライドを移動しました',
         pictureAdded: '画像を挿入しました', notAPicture: 'このブラウザーで読める画像ではありません',
         promptTitle: 'タイトルを入力', promptSubTitle: 'サブタイトルを入力', promptBody: 'テキストを入力',
         themeApplied: (name) => `テーマ「${name}」を適用しました`, packageUndone: '元に戻しました',
@@ -1820,7 +1845,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 
 <script type="module">
-import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, edit_pptx_structure, paste_pptx_slide, add_pptx_picture, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, docx_to_pdf_with_title, xlsx_to_pdf, pptx_to_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
+import init, { parse_document, parse_spreadsheet, parse_presentation, edit_docx, edit_docx_advanced, docx_addressable, edit_xlsx, edit_xlsx_from_workbook, edit_pptx, edit_pptx_structure, edit_pptx_with_splits, paste_pptx_slide, add_pptx_picture, set_pptx_theme, pptx_theme_presets, break_slide_paragraph, slide_family_measurable, create_blank_docx, parse_pdf, pdf_extract_text, create_pdf, docx_to_pdf_with_title, xlsx_to_pdf, pptx_to_pdf, pdf_verify_signatures, generate_hanko_svg, preview_hanko, list_spreadsheet_vba_procedures, spreadsheet_vba_source, save_spreadsheet_vba_source, format_cell_number } from './oxidocs_wasm.js';
 import { collectAdvances, familyPresent } from './face-metrics.js';
 import { cancelActiveVbaExecution, closeVbaProject, getVbaSourceForSave, parseVbaArguments, recordVbaSourceChange, runVbaInWorker, prepareVbaSaveInWorker, saveVbaWorkbookInWorker, compileVbaProjectInWorker, getVbaObjectReferences, releaseAllVbaObjectsInWorker, bindVbaWorkbookPicker, vbaWorkbookExtension, vbaWorkbookMimeType } from './vba-runner.js';
 import { bindVbaEditorSettings, preferredVbaProcedure } from './vba-editor-settings.js';
@@ -3642,6 +3667,17 @@ function pptxDeleteSlide() {
     focusPptxThumbs();
 }
 
+/** Move slide `from` to be slide `to` (both counted as they will be after). */
+function pptxMoveSlide(from, to) {
+    const n = slideCount();
+    if (from === to || from < 0 || to < 0 || from >= n || to >= n) return;
+    pptxChange(t('slideMoved'), (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'move_slide', from, to }]),
+        slide: to,
+    }));
+    focusPptxThumbs();
+}
+
 /** The slide clipboard: a deck and which of its slides, as it was when copied. */
 let pptxSlideClipboard = null;
 
@@ -3815,6 +3851,223 @@ function cancelTextBoxPlacement() {
     pptxPlacement = null;
 }
 
+// ── Moving, sizing and deleting shapes ─────────────────────────────────────
+//
+// A click on a shape selects it, as in PowerPoint: a frame with eight handles.
+// Dragging the shape's body (or the frame's edge, for a text box whose body
+// is text) moves it, a handle sizes it, Delete removes it and the arrow keys
+// nudge it. Esc in a shape's text leaves the text and keeps the shape
+// selected, so Delete then removes the shape rather than a character.
+//
+// Each finished change goes through the package like a new slide does: the
+// text typed so far is written in, the shape's new a:off/a:ext (or its
+// removal) is written on top, the deck is drawn again from the result, and
+// Ctrl+Z takes it back. Only shapes the saver addresses (`sp_index`) and that
+// sit directly on the slide can move: a group child's position is in the
+// group's own space.
+
+/** The selected shape: { slide, sp }, or null. */
+let pptxSelectedShape = null;
+
+function shapeOfIr(slide, sp) {
+    return currentDocIR?.slides?.[slide]?.shapes?.find((s) => s.sp_index === sp && s.top_level !== false) || null;
+}
+function shapeElement(slide, sp) {
+    return document.querySelector(`.slide-main .slide-wrapper[data-slide-idx="${slide}"] .slide-shape.movable[data-sp="${sp}"]`);
+}
+/** Slide points to the wrapper's own (unzoomed) CSS pixels. */
+function wrapperScale(wrapper) {
+    return wrapper.offsetWidth / currentDocIR.slide_width;
+}
+
+function clearShapeSelection() {
+    pptxSelectedShape = null;
+    document.querySelectorAll('.slide-main .shape-frame').forEach((f) => f.remove());
+}
+
+/** Select shape `sp` of `slide` and draw its frame. */
+function selectShape(slide, sp) {
+    const ir = shapeOfIr(slide, sp);
+    const el = shapeElement(slide, sp);
+    if (!ir || !el) { clearShapeSelection(); return; }
+    // The thumbnail pane gives up the keyboard, so Delete means the shape.
+    if (pptxThumbsActive()) document.activeElement.blur();
+    pptxSelectedShape = { slide, sp };
+    drawShapeFrame(el.parentElement, ir, { x: ir.x, y: ir.y, width: ir.width, height: ir.height });
+}
+
+/** Draw (or move) the frame on `wrapper` round `g`, in slide points. */
+function drawShapeFrame(wrapper, ir, g) {
+    let frame = wrapper.querySelector('.shape-frame');
+    if (!frame) {
+        document.querySelectorAll('.slide-main .shape-frame').forEach((f) => f.remove());
+        frame = document.createElement('div');
+        frame.className = 'shape-frame';
+        for (const side of ['n', 's', 'w', 'e']) {
+            const edge = document.createElement('div');
+            edge.className = 'sf-edge ' + side;
+            edge.addEventListener('mousedown', (e) => startShapeDrag(e, 'move'));
+            frame.appendChild(edge);
+        }
+        // A turned shape keeps its handles off: sizing it along the page's
+        // axes would not size it along its own.
+        if (!ir.rotation) {
+            const handles = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50],
+                se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
+            const cursors = { nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' };
+            for (const [dir, [left, top]] of Object.entries(handles)) {
+                const h = document.createElement('div');
+                h.className = 'sf-h';
+                h.dataset.dir = dir;
+                h.style.left = left + '%';
+                h.style.top = top + '%';
+                h.style.cursor = cursors[dir] + '-resize';
+                h.addEventListener('mousedown', (e) => startShapeDrag(e, dir));
+                frame.appendChild(h);
+            }
+        }
+        wrapper.appendChild(frame);
+    }
+    const css = wrapperScale(wrapper);
+    frame.style.left = g.x * css + 'px';
+    frame.style.top = g.y * css + 'px';
+    frame.style.width = Math.max(g.width * css, 1) + 'px';
+    frame.style.height = Math.max(g.height * css, 1) + 'px';
+    frame.style.transform = ir.rotation ? `rotate(${ir.rotation}deg)` : '';
+}
+
+/**
+ * Drag the selected shape: `dir` is 'move' or the handle being pulled
+ * (n, ne, e, ... nw). The shape follows the pointer; the file changes once,
+ * when the button comes up. A press that never moves is left as a click.
+ */
+function startShapeDrag(e, dir) {
+    if (e.button !== 0 || !pptxSelectedShape) return;
+    const { slide, sp } = pptxSelectedShape;
+    const ir = shapeOfIr(slide, sp);
+    const el = shapeElement(slide, sp);
+    if (!ir || !el) return;
+    const wrapper = el.parentElement;
+    // The frame's own edges and handles are not text: nothing under them
+    // should take the press.
+    if (e.target.closest('.shape-frame')) { e.preventDefault(); e.stopPropagation(); }
+    const from = { x: ir.x, y: ir.y, width: ir.width, height: ir.height };
+    const start = { x: e.clientX, y: e.clientY };
+    const keepAspect = (ev) => dir.length === 2 && (ev.shiftKey || !!ir.content?.Image)
+        && from.width > 0 && from.height > 0;
+    let moved = false;
+    let g = { ...from };
+    const move = (ev) => {
+        if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return;
+        if (!moved) {
+            moved = true;
+            // A drag is not typing: the caret leaves the text it was in.
+            if (document.activeElement?.isContentEditable) document.activeElement.blur();
+            window.getSelection()?.removeAllRanges();
+        }
+        ev.preventDefault();
+        const r = wrapper.getBoundingClientRect();
+        const dx = (ev.clientX - start.x) / r.width * currentDocIR.slide_width;
+        const dy = (ev.clientY - start.y) / r.height * currentDocIR.slide_height;
+        g = { ...from };
+        if (dir === 'move') {
+            g.x = from.x + dx;
+            g.y = from.y + dy;
+        } else {
+            if (dir.includes('e')) g.width = from.width + dx;
+            if (dir.includes('w')) { g.width = from.width - dx; }
+            if (dir.includes('s')) g.height = from.height + dy;
+            if (dir.includes('n')) { g.height = from.height - dy; }
+            g.width = Math.max(g.width, 1);
+            g.height = Math.max(g.height, from.height === 0 ? 0 : 1);
+            if (keepAspect(ev)) {
+                const k = Math.max(g.width / from.width, g.height / from.height);
+                g.width = from.width * k;
+                g.height = from.height * k;
+            }
+            if (dir.includes('w')) g.x = from.x + from.width - g.width;
+            if (dir.includes('n')) g.y = from.y + from.height - g.height;
+        }
+        const css = wrapperScale(wrapper);
+        el.style.left = g.x * css + 'px';
+        el.style.top = g.y * css + 'px';
+        el.style.width = g.width * css + 'px';
+        el.style.height = g.height * css + 'px';
+        drawShapeFrame(wrapper, ir, g);
+    };
+    const up = () => {
+        window.removeEventListener('mousemove', move, true);
+        window.removeEventListener('mouseup', up, true);
+        if (!moved) return;
+        setShapeGeometry(slide, sp, g, dir === 'move' ? t('shapeMoved') : t('shapeResized'));
+    };
+    window.addEventListener('mousemove', move, true);
+    window.addEventListener('mouseup', up, true);
+}
+
+/** Write shape `sp`'s new position and size (slide points) into the deck. */
+function setShapeGeometry(slide, sp, g, label) {
+    const round = (v) => Math.round(v * 100) / 100;
+    const geom = { slide_index: slide, shape_index: sp,
+        x: round(g.x), y: round(g.y), width: round(g.width), height: round(g.height) };
+    const done = pptxChange(label, (bytes) => ({
+        bytes: edit_pptx_with_splits(bytes, [], [], [], [], [geom], []),
+        slide,
+    }));
+    if (!done) {
+        // The deck did not change: the shape goes back where the deck has it.
+        const ir = shapeOfIr(slide, sp);
+        const el = shapeElement(slide, sp);
+        if (ir && el) {
+            const css = wrapperScale(el.parentElement);
+            el.style.left = ir.x * css + 'px';
+            el.style.top = ir.y * css + 'px';
+            el.style.width = ir.width * css + 'px';
+            el.style.height = ir.height * css + 'px';
+        }
+    }
+    selectShape(slide, sp);
+}
+
+function deleteSelectedShape() {
+    if (!pptxSelectedShape) return;
+    const { slide, sp } = pptxSelectedShape;
+    clearShapeSelection();
+    pptxChange(t('shapeDeleted'), (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'delete_shape', slide, shape: sp }]),
+        slide,
+    }));
+}
+
+/** The arrow keys move the selected shape 6 points (Ctrl: 1 point). */
+function nudgeSelectedShape(key, fine) {
+    const { slide, sp } = pptxSelectedShape;
+    const ir = shapeOfIr(slide, sp);
+    if (!ir) return;
+    const step = fine ? 1 : 6;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[key];
+    setShapeGeometry(slide, sp, { x: ir.x + d[0], y: ir.y + d[1], width: ir.width, height: ir.height }, t('shapeMoved'));
+}
+
+// A press on the slide: on a movable shape it selects it (and, off its text,
+// starts a move); anywhere else on the slide it drops the selection.
+document.addEventListener('mousedown', (e) => {
+    if (currentFileType !== 'pptx' || e.button !== 0) return;
+    const wrapper = e.target.closest?.('.slide-main .slide-wrapper');
+    if (!wrapper || e.target.closest('.shape-frame')) return;
+    const shapeEl = e.target.closest('.slide-shape.movable');
+    if (!shapeEl) { clearShapeSelection(); return; }
+    const slide = Number(wrapper.dataset.slideIdx);
+    const sp = Number(shapeEl.dataset.sp);
+    if (!pptxSelectedShape || pptxSelectedShape.slide !== slide || pptxSelectedShape.sp !== sp) selectShape(slide, sp);
+    // In the text, the press is the text's own: a caret, a selection. An
+    // empty paragraph is not text yet: a drag there moves the shape, and a
+    // click still puts the caret in it.
+    const run = e.target.closest('.edit-slide-run');
+    if (run && run.textContent) return;
+    startShapeDrag(e, 'move');
+});
+
 const PICTURE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif', 'image/bmp': 'bmp' };
 
 /**
@@ -3888,7 +4141,26 @@ document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (mod && key === 'm' && !e.shiftKey && !e.altKey) { e.preventDefault(); pptxNewSlide(); return; }
+    if (pptxSelectedShape && !pptxThumbsActive()) {
+        const inText = !!document.activeElement?.isContentEditable;
+        if (e.key === 'Escape') {
+            // Out of the text first, as PowerPoint does; then off the shape.
+            if (inText) document.activeElement.blur();
+            else clearShapeSelection();
+            return;
+        }
+        if (!inText && !e.altKey) {
+            if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteSelectedShape(); return; }
+            if (e.key.startsWith('Arrow') && !e.shiftKey) { e.preventDefault(); nudgeSelectedShape(e.key, mod); return; }
+        }
+    }
     if (!pptxThumbsActive()) return;
+    // Ctrl+Up / Ctrl+Down move the slide, as in PowerPoint's thumbnail pane.
+    if (mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        pptxMoveSlide(currentSlideIndex, currentSlideIndex + (e.key === 'ArrowDown' ? 1 : -1));
+        return;
+    }
     if (mod && key === 'c') { e.preventDefault(); pptxCopySlide(false); }
     else if (mod && key === 'x') { e.preventDefault(); pptxCopySlide(true); }
     else if (mod && key === 'v' && pptxSlideClipboard) { e.preventDefault(); pptxPasteSlide(); }
@@ -5520,6 +5792,7 @@ function renderEditablePptx(presentation) {
     const container = document.getElementById('pages-container');
     container.innerHTML = '';
     currentSlideIndex = 0;
+    pptxSelectedShape = null;
     refreshTransitionUi();
 
     const layout = document.createElement('div');
@@ -5579,9 +5852,40 @@ function renderEditablePptx(presentation) {
             currentSlideIndex = slideIdx;
             counter.textContent = `Slide ${slideIdx + 1} / ${presentation.slides.length}`;
             cancelTextBoxPlacement();
+            clearShapeSelection();
             refreshTransitionUi();
         });
         thumb.tabIndex = 0;
+        // Drag a thumbnail to move the slide: a line shows where it will go.
+        thumb.draggable = true;
+        thumb.addEventListener('dragstart', (e) => {
+            pptxThumbDrag = slideIdx;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(slideIdx + 1));
+        });
+        thumb.addEventListener('dragover', (e) => {
+            if (pptxThumbDrag === null) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const r = thumb.getBoundingClientRect();
+            const after = e.clientY > r.top + r.height / 2;
+            thumbPanel.querySelectorAll('.drop-before, .drop-after').forEach((t) => t.classList.remove('drop-before', 'drop-after'));
+            thumb.classList.add(after ? 'drop-after' : 'drop-before');
+        });
+        thumb.addEventListener('drop', (e) => {
+            if (pptxThumbDrag === null) return;
+            e.preventDefault();
+            const from = pptxThumbDrag;
+            const r = thumb.getBoundingClientRect();
+            const gap = slideIdx + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+            pptxThumbDrag = null;
+            thumbPanel.querySelectorAll('.drop-before, .drop-after').forEach((t) => t.classList.remove('drop-before', 'drop-after'));
+            pptxMoveSlide(from, gap > from ? gap - 1 : gap);
+        });
+        thumb.addEventListener('dragend', () => {
+            pptxThumbDrag = null;
+            thumbPanel.querySelectorAll('.drop-before, .drop-after').forEach((t) => t.classList.remove('drop-before', 'drop-after'));
+        });
         thumb.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             thumb.click();
@@ -5618,6 +5922,8 @@ function renderEditablePptx(presentation) {
     pptxResize.observe(mainArea);
 }
 let pptxResize = null;
+/** The slide whose thumbnail is being dragged, or null. */
+let pptxThumbDrag = null;
 
 /** The slide shown in the editor, where "From Current Slide" starts. */
 let currentSlideIndex = 0;
@@ -6794,6 +7100,12 @@ function buildSlideContent(container, slide, slideIdx, scale, editable) {
             div.appendChild(table);
         }
 
+        // A shape the saver can move: one it addresses (sp_index) that is not
+        // inside a group, whose position is in the group's own space.
+        if (editable && shape.sp_index != null && shape.top_level !== false) {
+            div.classList.add('movable');
+            div.dataset.sp = shape.sp_index;
+        }
         container.appendChild(div);
     });
 }
