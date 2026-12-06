@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.22
+
+- **Move, resize and delete shapes in PowerPoint.** Click a shape, picture
+  or text box to select it. Drag it to move it, or drag one of the eight
+  handles to resize it: a corner keeps a picture's proportions, and Shift
+  keeps any shape's. Arrow keys nudge the selection (Ctrl for a finer
+  step), Delete removes it, and Esc leaves the text first and then the
+  shape. Typing in a shape's text works as before. Each change is one undo
+  step.
+- **Reorder slides.** Drag a thumbnail to a new place, or press Ctrl+Up /
+  Ctrl+Down in the thumbnail pane.
+- **Pasted formulas move their references**, as in Excel. A formula copied
+  one row down now becomes `=H2+I2`, not `=H1+I1` again; `$` references
+  stay. A cut still moves formulas unchanged. Copied cells keep their
+  formatting.
+- **The fill handle no longer writes `==`** in front of a filled formula.
+- **Word layout:** text boxes share their lines with inline pictures,
+  table-style alignment applies to cells, nested VML groups are drawn, and
+  fixes for line wrapping beside narrow floating tables and for brackets
+  and ideographic spaces in table cells.
+
 ## 0.9.21
 
 - **Typing Japanese over a spreadsheet cell.** With a Japanese, Chinese or
