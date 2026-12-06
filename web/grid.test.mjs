@@ -62,6 +62,7 @@ const tables = ['LISTS', 'TAIL', 'INDENT', 'DAY', 'EPOCH', 'PATIENCE', 'HOPELESS
 
 const lifted = ['region', 'spread', 'eachInRegion', 'trim', 'tally', 'stepInside',
   'pasteGrid', 'clearSelection', 'goTo', 'contentOf', 'selectionGrid', 'selectionText', 'fieldOf',
+  'selectionStyles', 'landed', 'asFormula',
   'asGrid', 'change', 'restore', 'undo', 'redo', 'remember', 'edited',
   'calculationPendingSave', 'markSaved', 'markSteps', 'put', 'heldAt', 'bandStyleAt',
   // put() asks these before it writes: a protected sheet and a validated
@@ -161,7 +162,7 @@ let macroSaveBusy = false, macroEditRevision = 0, macroSavedEditRevision = 0;
 // Moving a formula's references is the engine's job and has its own test.
 // Here it only has to be visible when a formula is carried across.
 const translate_formula = (text, rows, cols) =>
-  text.slice(1) + '[' + rows + ',' + cols + ']';
+  text + '[' + rows + ',' + cols + ']';
 // Which cells a conditional rule catches is worked out by the engine whenever
 // the workbook changes, and change() asks for it after every edit. Nothing here
 // reads the answer, so it only has to not happen.
@@ -217,15 +218,15 @@ const widthAt = (col) => sheet.col_widths[col];
 // and what it wears, and leave it exactly where it stands.
 const mark = (r1, c1, r2, c2) => {
   select(r1, c1, r2, c2);
+  cutFrom = { sheet: shown, ...region(), styles: selectionStyles() };
+};
+// Copy a block, the way the copy handler records it for a paste here: the
+// cells as written, what they wear, and where they were.
+const copyBlock = (r1, c1, r2, c2) => {
+  select(r1, c1, r2, c2);
   const box = region();
-  const styles = new Map();
-  for (let row = box.top; row <= box.bottom; row++) {
-    for (let col = box.left; col <= box.right; col++) {
-      const one = heldAt(row, col);
-      if (one) styles.set((row - box.top) + ',' + (col - box.left), { ...one.style });
-    }
-  }
-  cutFrom = { sheet: shown, ...box, styles };
+  return { text: selectionText(), cells: selectionGrid(true), styles: selectionStyles(),
+    from: { row: box.top, col: box.left } };
 };
 // What a paste would move, as the paste handler works it out.
 const marked = () => cutFrom;
@@ -308,7 +309,7 @@ const forget = () => {
 export { select, seat, box, cells, seed, put, tally, countBox, stepInside,
          takeColumn, takeRow, takeAll, fillTo, fitLine, wrapped, unitOf,
          wear, styleAt, sameStyle, widthForPixels, setWidth, widthAt,
-         beyond, depth, dropCut, mark, marked,
+         beyond, depth, dropCut, mark, marked, copyBlock,
          padFor, fitWidth, fitColumn, ink, sheetOf,
          toggle, alignTo, allWear, valueAt, setHeight, heightAt, chosenAt,
          lineAt, holdPanes, aGeom, holdAt, bandsOf, onScreen, scrolledTo,
@@ -1236,6 +1237,53 @@ grid.change(() => {
 is('a cut date arrives still wearing its format', grid.styleAt(4, 2),
   { number_format: 'mm-dd-yy' });
 is('and the cell it came from is empty', grid.cells(), [['4,2', '46052']]);
+
+// A copy pasted here moves its formulas' references by the distance it
+// travelled, as Excel does, and brings its formatting. (The stand-in
+// translate_formula writes the offset it was asked for in brackets.)
+grid.forget();
+grid.seed(1, 0, '=A1+B1');
+grid.wear(1, 1, '46052', 'mm-dd-yy');
+const formulaCopy = grid.copyBlock(1, 0, 1, 1);
+grid.select(4, 2, 4, 2);
+grid.pasteGrid(formulaCopy.cells, formulaCopy);
+is('a copied formula moves its references by the distance pasted',
+  grid.cells().filter(([at]) => at === '4,2'), [['4,2', '=A1+B1[3,2]']]);
+is('and a copied cell brings its formatting', grid.styleAt(4, 3), { number_format: 'mm-dd-yy' });
+is('the cells copied stay as they were', grid.cells().filter(([at]) => at.startsWith('1,')),
+  [['1,0', '=A1+B1'], ['1,1', '46052']]);
+
+grid.forget();
+grid.seed(1, 0, '=A1');
+const oneFormula = grid.copyBlock(1, 0, 1, 0);
+grid.select(2, 0, 3, 1);
+grid.pasteGrid(oneFormula.cells, oneFormula);
+is('one copied formula fills a block, each cell moved by its own distance',
+  grid.cells().filter(([at]) => at !== '1,0'),
+  [['2,0', '=A1[1,0]'], ['2,1', '=A1[1,1]'], ['3,0', '=A1[2,0]'], ['3,1', '=A1[2,1]']]);
+
+grid.forget();
+grid.seed(1, 0, '=A1');
+const inPlace = grid.copyBlock(1, 0, 1, 0);
+grid.pasteGrid(inPlace.cells, inPlace);
+is('pasting a copy back where it came from leaves it alone', grid.cells(), [['1,0', '=A1']]);
+
+grid.forget();
+grid.select(5, 0, 5, 0);
+grid.pasteGrid([['=A1']]);
+is('a formula pasted from elsewhere goes in as written', grid.cells(), [['5,0', '=A1']]);
+
+// A cut formula moves as it is, still pointing at the same cells.
+grid.forget();
+grid.seed(1, 0, '=A1');
+grid.mark(1, 0, 1, 0);
+const cutFormula = grid.marked();
+grid.select(6, 3, 6, 3);
+grid.change(() => {
+  grid.put(1, 0, '');
+  grid.pasteGrid([['=A1']], cutFormula);
+});
+is('a cut formula arrives unchanged', grid.cells(), [['6,3', '=A1']]);
 
 // Writing to the sheet at all makes the mark stale, because the cells the
 // clipboard holds are no longer the cells that are there.
