@@ -399,6 +399,23 @@ pub fn layout_to_pdf(
                     }));
                 }
                 oxidocs_core::layout::LayoutContent::ClipStart | oxidocs_core::layout::LayoutContent::ClipEnd => {}
+                // OXI_TXBX_FILL_ALPHA: one translucent pixel stretched over the box.
+                oxidocs_core::layout::LayoutContent::AlphaRect { ref fill, alpha } => {
+                    if let Some(Color::Rgb(r, g, b)) = parse_hex_color(fill) {
+                        contents.push(ContentElement::Image(ImageData {
+                            x: elem.x as f64,
+                            y: elem.y as f64,
+                            width: elem.width as f64,
+                            height: elem.height as f64,
+                            data: vec![(r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8],
+                            color_space: ColorSpace::DeviceRgb,
+                            bits_per_component: 8,
+                            pixel_width: 1,
+                            pixel_height: 1,
+                            alpha: Some(vec![(alpha.clamp(0.0, 1.0) * 255.0).round() as u8]),
+                        }));
+                    }
+                }
                 oxidocs_core::layout::LayoutContent::PresetShape { .. } => {}
                 // R-05a: balloon variants not yet rendered to PDF; skip.
                 oxidocs_core::layout::LayoutContent::Balloon { .. } => {}

@@ -88,11 +88,20 @@ impl<'a> PageLayouter<'a> {
                             base
                         }
                     };
-                    let tops = [page.margin.top];
                     let col_x = [page.margin.left];
                     let mut behind = Vec::new();
                     super::IN_HF_TEXT_BOX.with(|c| c.set(true));
                     for code in [variant(0), variant(3)] {
+                        // OXI_VERTICAL_HF_ANCHOR (2026-12-06, default ON, opt-out _DISABLE): a
+                        // header box anchored to its paragraph ("text") hangs from the header
+                        // paragraph, at the header distance -- not the top margin.
+                        // ja/creative__4427518d's grid (margin-top 14.15, header 70.9): Word
+                        // 85.05, Oxi 99.2.
+                        let tops = if code < 3 && !crate::env_flag!("OXI_VERTICAL_HF_ANCHOR_DISABLE") {
+                            [page.header_distance.unwrap_or(page.margin.top)]
+                        } else {
+                            [page.margin.top]
+                        };
                         for (_, tb) in page.hf_text_boxes.iter().filter(|(c, _)| *c == code) {
                             let mut tb = tb.clone();
                             tb.anchor_block_index = 0;
@@ -7550,11 +7559,19 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                             // them on page 1, Oxi on page 2 (over the newsletter).
                             let start_page = block_start_page_indices.get(block_idx).copied()
                                 .unwrap_or(current_page_idx);
+                            // OXI_SHAPE_BEHIND_DOC (2026-12-06, default ON, opt-out _DISABLE): a
+                            // behindDoc shape goes under the page's text, not after its anchor
+                            // paragraph. devR ja/correspondence__00c8fd92: the masthead ellipse
+                            // (pattFill pct20, behindDoc=1) is anchored in the title paragraph;
+                            // Word's PDF paints it under «まなびっく（…）», Oxi painted it over.
+                            let behind = shape.behind_doc && !crate::env_flag!("OXI_SHAPE_BEHIND_DOC_DISABLE");
                             if start_page < current_page_idx
                                 && pages.len() == current_page_idx
                                 && !crate::env_flag!("OXI_SHAPE_START_PAGE_DISABLE")
                             {
-                                pages[start_page].elements.push(el);
+                                if behind { pages[start_page].elements.insert(0, el); } else { pages[start_page].elements.push(el); }
+                            } else if behind {
+                                elements.insert(0, el);
                             } else {
                                 elements.push(el);
                             }

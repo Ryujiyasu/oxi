@@ -517,6 +517,21 @@ unsafe fn render_page_elements(
                 render_box_rect(rt, el.x, el.y, el.width, el.height,
                     fill.as_deref(), stroke_color.as_deref(), *stroke_width, *corner_radius)?;
             }
+            // OXI_TXBX_FILL_ALPHA: a translucent box fill over what is beneath.
+            LayoutContent::AlphaRect { fill, alpha } => {
+                if exclude.iter().any(|e| e == "box") { continue; }
+                let (r, g, b) = parse_hex_rgb(fill);
+                let mut c = rgb_to_d2d_color(r, g, b);
+                c.a = alpha.clamp(0.0, 1.0);
+                let brush = rt.CreateSolidColorBrush(&c, None)?;
+                let rect = D2D_RECT_F {
+                    left:   el.x * PT_TO_DIP,
+                    top:    el.y * PT_TO_DIP,
+                    right:  (el.x + el.width)  * PT_TO_DIP,
+                    bottom: (el.y + el.height) * PT_TO_DIP,
+                };
+                rt.FillRectangle(&rect, &brush);
+            }
             LayoutContent::VectorPath { ref segs, ref fill, ref stroke_color, stroke_width } => {
                 if exclude.iter().any(|e| e == "box") { continue; }
                 render_vector_path(rt, el.x, el.y, el.width, el.height,

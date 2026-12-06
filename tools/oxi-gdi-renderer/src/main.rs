@@ -328,6 +328,7 @@ fn render_pages_gdi(result: &oxidocs_core::layout::LayoutResult, prefix: &str, d
                     oxidocs_core::layout::LayoutContent::TableBorder { .. } => "border",
                     oxidocs_core::layout::LayoutContent::CellShading { .. } => "shading",
                     oxidocs_core::layout::LayoutContent::BoxRect { .. } => "box",
+                    oxidocs_core::layout::LayoutContent::AlphaRect { .. } => "box",
                     oxidocs_core::layout::LayoutContent::VectorPath { .. } => "path",
                     oxidocs_core::layout::LayoutContent::Image { .. } => "image",
                     oxidocs_core::layout::LayoutContent::ClipStart => "clip",
@@ -752,6 +753,28 @@ fn render_pages_gdi(result: &oxidocs_core::layout::LayoutResult, prefix: &str, d
                         let r = RECT { left: x, top: y, right: x + ew, bottom: y + eh };
                         FillRect(mem_dc, &r, brush);
                         let _ = DeleteObject(brush);
+                    }
+
+                    // OXI_TXBX_FILL_ALPHA: GDI has no translucent fill here; the colour is
+                    // blended with what the box covers, pixel by pixel.
+                    oxidocs_core::layout::LayoutContent::AlphaRect { fill, alpha } => {
+                        let c = fill.strip_prefix('#').unwrap_or(fill);
+                        if c.len() == 6 {
+                            let ch = |i: usize| u8::from_str_radix(&c[i..i + 2], 16).unwrap_or(255) as f32;
+                            let (fr, fg, fb) = (ch(0), ch(2), ch(4));
+                            let a = alpha.clamp(0.0, 1.0);
+                            for py in y..(y + eh) {
+                                for px in x..(x + ew) {
+                                    let old = GetPixel(mem_dc, px, py).0;
+                                    if old == 0xFFFFFFFF { continue; }
+                                    let mix = |o: u32, f: f32| ((o as f32) * (1.0 - a) + f * a).round() as u32;
+                                    let nr = mix(old & 0xFF, fr);
+                                    let ng = mix((old >> 8) & 0xFF, fg);
+                                    let nb = mix((old >> 16) & 0xFF, fb);
+                                    SetPixel(mem_dc, px, py, COLORREF(nr | (ng << 8) | (nb << 16)));
+                                }
+                            }
+                        }
                     }
 
                     oxidocs_core::layout::LayoutContent::VectorPath { ref segs, ref fill, ref stroke_color, stroke_width } => {

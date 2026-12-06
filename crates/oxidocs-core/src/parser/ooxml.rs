@@ -54,6 +54,8 @@ thread_local! {
     /// OXI_BR_CLEAR: set by a clearing text-wrapping break inside the paragraph
     /// being parsed (saved and restored around nested paragraphs).
     static BR_CLEAR_SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// OXI_TXBX_TEXT_IMAGE_LINE: set while a DML text box's own paragraph is parsed.
+    static TXBX_PARA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Anchored text boxes met while parsing a header/footer part, drained by
     /// the caller into `Page::hf_text_boxes` for the variant it was parsing.
     static HF_TEXT_BOXES: std::cell::RefCell<Vec<TextBox>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -6340,6 +6342,17 @@ fn parse_paragraph_with_inline_images_impl(
         || s1034_single_inline
         || s1066_cell_single_flow
         || s1186_object_pair
+        // OXI_TXBX_TEXT_IMAGE_LINE (2026-12-06, default ON, opt-out _DISABLE): S1034's
+        // rule in a text box's own story. A box paragraph whose runs carry text --
+        // ideographic spaces included (S1251) -- and one picture keeps the picture on
+        // the text's line. ja/00c8fd92's boxes «　　　　[pic]» / «　[pic]»: Word draws
+        // the picture after the spaces at the box's first line (x = spaces' width, y as
+        // with the spaces removed); Oxi gave the spaces a line and the picture the next.
+        || (TXBX_PARA.with(|c| c.get())
+            && !crate::env_flag!("OXI_TXBX_TEXT_IMAGE_LINE_DISABLE")
+            && inline_img_runs.len() == 1
+            && runs.iter().any(|run| s1251_host(run, true))
+            && inline_img_runs.iter().all(|(_, im)| !im.data.is_empty()))
         || (keep_inline_images && inline_img_runs.iter().all(|(_, im)| !im.data.is_empty()))
         // Text and inline drawings in a header share a baseline. Keeping the
         // drawing at its run position lets the common line model account for
@@ -10127,8 +10140,11 @@ fn parse_drawing_inner(
                                         continue;
                                     }
                                     if sl == "p" {
-                                        if let Ok(mut pr) =
-                                            parse_paragraph(reader, ctx, styles, false, false, None)
+                                        let txbx_prev = TXBX_PARA.with(|c| c.replace(true));
+                                        let parsed =
+                                            parse_paragraph(reader, ctx, styles, false, false, None);
+                                        TXBX_PARA.with(|c| c.set(txbx_prev));
+                                        if let Ok(mut pr) = parsed
                                         {
                                             // OXI_TXBX_IMAGE_ONLY (2026-11-05, default ON, opt-out
                                             // _DISABLE): an image-only paragraph in a text box is the
@@ -11286,7 +11302,7 @@ fn parse_drawing_inner(
                             };
                             if wpg_children_on && !w.blocks.is_empty() {
                                 let (cx, cy, cw, ch) = member_rect(w.off, w.ext);
-                                s839_text_children.push(TextBox { warp_plain: false, fill_gradient: None,
+                                s839_text_children.push(TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
                                     wrap_polygon: Vec::new(),
                                     // OXI_WPG_CHILD_OUTLINE_INSET (2026-10-25, default ON, opt-out
                                     // _DISABLE): the member's own `a:ln w`, halved, as for a stand-
@@ -11487,7 +11503,7 @@ fn parse_drawing_inner(
                                     relative_height,
                                     behind_doc,
                                 };
-                                s839_pic_children.push(TextBox { warp_plain: false, fill_gradient: None,
+                                s839_pic_children.push(TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
                                     wrap_polygon: Vec::new(),
                                     text_outline_inset: 0.0,
                                     vertical_text: false,
@@ -11780,6 +11796,7 @@ fn parse_drawing_inner(
     let shape = if let Some(ref st) = shape_type {
         Some(Shape {
             vml_path: dml_outline,
+            behind_doc,
             shape_type: st.clone(),
             width,
             height,
@@ -12022,6 +12039,10 @@ fn parse_drawing_inner(
             warp_plain: text_warp_plain && !crate::env_flag!("OXI_WORDART_TEXTPLAIN_DISABLE"),
             // OXI_TXBX_GRADIENT (2026-11-24, default ON, opt-out _DISABLE): the gradient
             // itself, its a:lin angle turned with the shape when rotWithShape is set.
+            fill_alpha: match (shape_fill.as_ref(), shape_fill_alpha) {
+                (Some(f), Some(a)) if !has_no_fill && !s839_attach && a < 0.999 => Some((f.clone(), a.clamp(0.0, 1.0))),
+                _ => None,
+            },
             fill_gradient: (!has_no_fill && gradient_stops.len() >= 2 && !crate::env_flag!("OXI_TXBX_GRADIENT_DISABLE"))
                 .then(|| {
                     let rot = if grad_rot_with_shape { rotation.unwrap_or(0.0) } else { 0.0 };
@@ -12345,6 +12366,35 @@ fn parse_drawing_inner(
 /// A plain `<v:rect>` member of a VML group, in the group's coordinate units:
 /// style left/top/width/height, the VML default white fill unless `filled="f"`,
 /// and a stroke unless `stroked="f"` (default black, weight 0.75pt).
+/// OXI_VML_NESTED_GROUP: a nested v:group's box in its parent's units and its own
+/// coordorigin / coordsize -> (left, top, sx, sy, ox, oy).
+fn vml_nested_group_frame(e: &quick_xml::events::BytesStart) -> Option<[f32; 6]> {
+    let b = vml_member_box(e)?;
+    let attr = |n: &str| e.attributes().flatten()
+        .find(|a| local_name(a.key.as_ref()) == n)
+        .map(|a| String::from_utf8_lossy(&a.value).to_string());
+    let pair = |s: Option<String>| -> Option<(f32, f32)> {
+        let s = s?;
+        let mut it = s.split(',').map(|t| t.trim().parse::<f32>().unwrap_or(0.0));
+        Some((it.next()?, it.next().unwrap_or(0.0)))
+    };
+    let (ox, oy) = pair(attr("coordorigin")).unwrap_or((0.0, 0.0));
+    let (cw, ch) = pair(attr("coordsize")).unwrap_or((b[2], b[3]));
+    if cw <= 0.0 || ch <= 0.0 { return None; }
+    Some([b[0], b[1], b[2] / cw, b[3] / ch, ox, oy])
+}
+
+/// Map a member drawn in a nested group's units out to the outer group's units.
+fn vml_nested_map(stack: &[[f32; 6]], mut v: crate::ir::VectorShape) -> crate::ir::VectorShape {
+    for f in stack.iter().rev() {
+        v.x = f[0] + (v.x - f[4]) * f[2];
+        v.y = f[1] + (v.y - f[5]) * f[3];
+        v.w *= f[2];
+        v.h *= f[3];
+    }
+    v
+}
+
 fn vml_group_member(e: &quick_xml::events::BytesStart) -> Option<crate::ir::VectorShape> {
     let (mut x, mut y, mut w, mut h) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     let (mut fill, mut filled) = (None::<String>, true);
@@ -12367,9 +12417,9 @@ fn vml_group_member(e: &quick_xml::events::BytesStart) -> Option<crate::ir::Vect
                 }
             }
             "filled" => filled = !(val == "f" || val == "false"),
-            "fillcolor" => fill = Some(val.trim_start_matches('#').to_string()),
+            "fillcolor" => fill = Some(vml_color_token(&val)),
             "stroked" => stroked = !(val == "f" || val == "false"),
-            "strokecolor" => stroke = Some(val.trim_start_matches('#').to_string()),
+            "strokecolor" => stroke = Some(vml_color_token(&val)),
             "strokeweight" => stroke_width = parse_css_length_opt(&val).unwrap_or(0.75),
             _ => {}
         }
@@ -12465,7 +12515,7 @@ fn vml_group_stroke_member(e: &quick_xml::events::BytesStart, local: &str) -> Op
 
 /// An absolute VML text-box shape as a TextBox (wrap none, VML default insets).
 fn vml_shape_text_box(sh: &Shape) -> TextBox {
-    TextBox { warp_plain: false, fill_gradient: None,
+    TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
         wrap_polygon: Vec::new(),
         text_outline_inset: 0.0,
         vertical_text: false,
@@ -12475,7 +12525,15 @@ fn vml_shape_text_box(sh: &Shape) -> TextBox {
         auto_fit: false,
         width: sh.width,
         height: sh.height,
-        position: sh.position.clone(),
+        // OXI_VML_TEXT_REL, as for groups: a VML «text» vertical anchor is the paragraph.
+        position: sh.position.clone().map(|mut p| {
+            if p.v_relative.as_deref() == Some("text") && !crate::env_flag!("OXI_VML_TEXT_REL_DISABLE")
+                && !crate::env_flag!("OXI_HF_VML_RECT_DISABLE")
+            {
+                p.v_relative = Some("paragraph".to_string());
+            }
+            p
+        }),
         border: sh.stroke_color.is_some(),
         stroke_color: sh.stroke_color.clone(),
         stroke_width: sh.stroke_width,
@@ -12584,6 +12642,12 @@ fn parse_vml_pict(
     let vml_group_rects_on = std::env::var_os("OXI_VML_GROUP_RECTS_DISABLE").is_none();
     let mut vml_group_coord: (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0);
     let mut vml_group_rects: Vec<crate::ir::VectorShape> = Vec::new();
+    // OXI_VML_NESTED_GROUP (2026-12-06, default ON, opt-out _DISABLE): rects inside
+    // nested groups, mapped through each group's box and coordorigin/coordsize.
+    // ja/creative__4427518d's Genko grid is 20 column groups of 20 rects each inside
+    // one page group; only depth-1 members were drawn, so the grid vanished.
+    let vml_nested_on = vml_group_rects_on && !crate::env_flag!("OXI_VML_NESTED_GROUP_DISABLE");
+    let mut vml_nest: Vec<[f32; 6]> = Vec::new();
     // OXI_VML_GROUP_MEMBERS (2026-11-03, default ON, opt-out _DISABLE): the outer
     // group's line / freeform / picture members join its rects (document order), and
     // its text-box members become positioned children. ja/reports__619945ca's chart
@@ -12681,6 +12745,9 @@ fn parse_vml_pict(
                     "group" => {
                         let outer = group_depth == 0;
                         group_depth += 1;
+                        if !outer && vml_nested_on {
+                            vml_nest.push(vml_nested_group_frame(&e).unwrap_or([0.0, 0.0, 1.0, 1.0, 0.0, 0.0]));
+                        }
                         // Only the OUTERMOST group's style carries the real pt
                         // display dims + page position; nested groups are
                         // canvas-internal (S850).
@@ -12773,6 +12840,8 @@ fn parse_vml_pict(
                     "shape" | "rect" | "oval" | "roundrect" | "line" => {
                         if vml_group_rects_on && group_depth == 1 && local == "rect" {
                             vml_group_rects.extend(vml_group_member(&e));
+                        } else if vml_nested_on && group_depth > 1 && local == "rect" {
+                            vml_group_rects.extend(vml_group_member(&e).map(|v| vml_nested_map(&vml_nest, v)));
                         }
                         if vml_group_members_on && group_depth == 1 {
                             grp_member_count += 1;
@@ -13051,6 +13120,8 @@ fn parse_vml_pict(
                     {
                         if vml_group_rects_on && group_depth == 1 && local == "rect" {
                             vml_group_rects.extend(vml_group_member(&e));
+                        } else if vml_nested_on && group_depth > 1 && local == "rect" {
+                            vml_group_rects.extend(vml_group_member(&e).map(|v| vml_nested_map(&vml_nest, v)));
                         }
                         if vml_group_members_on && group_depth == 1 {
                             grp_member_count += 1;
@@ -13258,6 +13329,9 @@ fn parse_vml_pict(
                     }
                 }
                 if local == "group" && group_depth > 0 {
+                    if group_depth > 1 && vml_nested_on {
+                        vml_nest.pop();
+                    }
                     group_depth -= 1;
                 }
                 if depth > 0 {
@@ -13493,7 +13567,7 @@ fn parse_vml_pict(
         }
         let grp_children: Vec<TextBox> = grp_texts.drain(..).map(|(b, blocks, inset)| {
             let ins = inset.unwrap_or([7.2, 3.6, 7.2, 3.6]);
-            TextBox { warp_plain: false, fill_gradient: None,
+            TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
                 wrap_polygon: Vec::new(),
                 text_outline_inset: 0.0,
                 vertical_text: false,
@@ -13553,7 +13627,7 @@ fn parse_vml_pict(
             v.h *= sy;
             v
         }).collect();
-        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None,
+        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
             wrap_polygon: Vec::new(),
             text_outline_inset: 0.0,
             vertical_text: false,
@@ -13662,7 +13736,7 @@ fn parse_vml_pict(
         pos.h_relative = map_rel(pos.h_relative.take(), "column");
         pos.v_relative = map_rel(pos.v_relative.take(), "paragraph");
         let inset = vml_tb_inset.unwrap_or([7.2, 3.6, 7.2, 3.6]);
-        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None,
+        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
             wrap_polygon: Vec::new(),
             text_outline_inset: 0.0,
             vertical_text: false,
@@ -13716,7 +13790,7 @@ fn parse_vml_pict(
         && image.is_none()
         && std::env::var("OXI_S746_DISABLE").is_err();
     if s746_inline_txbx {
-        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None,
+        let text_box = Some(TextBox { warp_plain: false, fill_gradient: None, fill_alpha: None,
             wrap_polygon: shape_wrap_points.iter()
                 .map(|&(x,y)| (x / shape_coord_size.0, y / shape_coord_size.1)).collect(),
             text_outline_inset: 0.0,
@@ -13868,6 +13942,7 @@ fn parse_vml_pict(
         && !crate::env_flag!("OXI_VML_RECT_DEFAULT_FILL_DISABLE");
     let shape = shape_type.as_ref().map(|st| Shape {
         vml_path: vml_path.clone(),
+        behind_doc: false,
         shape_type: st.clone(),
         width,
         height,
@@ -15649,6 +15724,33 @@ fn parse_table(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // OXI_TBLSTYLE_JC (2026-12-06, default ON, opt-out _DISABLE): a table style's pPr jc is
+    // the alignment of every cell paragraph that sets none itself and whose paragraph style
+    // chain sets none (above docDefaults, below the paragraph style and direct pPr). It was
+    // parsed into `para_alignment` and never applied. ja/forms__000af17f's 「表 (格子)2」 sets
+    // jc both: Word squeezes its cell lines' marks as a justified line does (one 、 keeps 5.0pt
+    // of overflow, as in a jc-both cell of a clean document, where a jc-left cell keeps 0.25).
+    if !crate::env_flag!("OXI_TBLSTYLE_JC_DISABLE") {
+        if let Some(al) = eff_tbl_style_id.as_ref()
+            .and_then(|sid| styles.table_styles.get(sid))
+            .and_then(|ts| ts.para_alignment.clone())
+        {
+            let normal = styles.default_paragraph_style_id.clone();
+            for row in rows.iter_mut() {
+                for cell in row.cells.iter_mut() {
+                    for block in cell.blocks.iter_mut() {
+                        let Block::Paragraph(p) = block else { continue };
+                        if p.style.has_direct_alignment { continue; }
+                        let sid = p.style.style_id.clone().or_else(|| normal.clone());
+                        let chain = sid.as_ref().and_then(|id| styles.styles.get(id)).and_then(|d| d.alignment);
+                        if chain.is_some() { continue; }
+                        p.alignment = al.clone();
                     }
                 }
             }
@@ -18364,7 +18466,18 @@ fn parse_header_footer_xml(
                             // stroked="f") is one; draw it as the header text boxes are drawn.
                             if std::env::var_os("OXI_HF_VML_TEXTBOX_DISABLE").is_none() {
                                 tbs.extend(pr.shapes.iter().chain(pr.paragraph.shapes.iter())
-                                    .filter(|sh| sh.is_vml && !sh.text_blocks.is_empty() && sh.position.is_some())
+                                    .filter(|sh| sh.is_vml && sh.position.is_some()
+                                        && (!sh.text_blocks.is_empty()
+                                            // OXI_HF_VML_RECT (2026-12-06, default ON, opt-out
+                                            // _DISABLE): a text-less absolute VML rect is drawn
+                                            // too. ja/creative__4427518d's 原稿用紙 frame (671.85 x
+                                            // 425.25, filled="f", 1pt #339) is one; Oxi drew nothing.
+                                            || (sh.shape_type == "rect" && sh.rotation.is_none()
+                                                // outline-only: a filled VML «rect» in a header can be a
+                                                // WordArt watermark (v:shape type t136 maps to rect), which
+                                                // Page.watermark draws -- en/technical__005902b2 got a box
+                                                && sh.stroke_color.is_some() && sh.fill.is_none()
+                                                && !crate::env_flag!("OXI_HF_VML_RECT_DISABLE"))))
                                     .map(vml_shape_text_box));
                             }
                             for tb in &mut tbs {

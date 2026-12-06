@@ -2321,6 +2321,19 @@ pub fn layout_document(data: &[u8]) -> Result<JsValue, JsError> {
                             x1: Some(x1), y1: Some(y1), x2: Some(x2), y2: Some(y2), paragraph_index: None, run_index: None, char_offset: None,
                             cell_paragraph_index: None, cell_row_index: None, cell_col_index: None, source_container_index: None, cell_ancestor_path: Vec::new(),
                         },
+                        // OXI_TXBX_FILL_ALPHA: a translucent box fill, drawn as shading in an rgba colour.
+                        oxidocs_core::layout::LayoutContent::AlphaRect { fill, alpha } => LayoutElementJs {
+                            baseline_offset,
+                            font_glyph,
+                            x: elem.x, y: elem.y, width: elem.width, height: elem.height,
+                            kind: "shading".into(),
+                            text: None, font_size: None, font_family: None, bold: None, italic: None,
+                            underline: None, underline_style: None, strikethrough: None, color: Some({ let c = fill.trim_start_matches('#'); let h = |i: usize| u8::from_str_radix(c.get(i..i + 2).unwrap_or("FF"), 16).unwrap_or(255); format!("rgba({},{},{},{:.4})", h(0), h(2), h(4), alpha.clamp(0.0, 1.0)) }), highlight: None,
+                            character_spacing: None, is_vertical: None, corner_radius: None,
+                            image_data: None, content_type: None,
+                            x1: None, y1: None, x2: None, y2: None, paragraph_index: None, run_index: None, char_offset: None,
+                            cell_paragraph_index: None, cell_row_index: None, cell_col_index: None, source_container_index: None, cell_ancestor_path: Vec::new(),
+                        },
                         oxidocs_core::layout::LayoutContent::CellShading { color } => LayoutElementJs {
                             baseline_offset,
                             font_glyph,
@@ -2540,6 +2553,17 @@ fn elem_to_js(elem: oxidocs_core::layout::LayoutElement) -> LayoutElementJs {
             character_spacing: None, is_vertical: None, corner_radius: None, image_data: None, content_type: None,
             x1: Some(x1), y1: Some(y1), x2: Some(x2), y2: Some(y2),
             paragraph_index: None, run_index: None, char_offset: None,
+                            cell_paragraph_index: None, cell_row_index: None, cell_col_index: None, source_container_index: None, cell_ancestor_path: Vec::new(),
+        },
+        // OXI_TXBX_FILL_ALPHA: a translucent box fill, drawn as shading in an rgba colour.
+        oxidocs_core::layout::LayoutContent::AlphaRect { fill, alpha } => LayoutElementJs {
+            baseline_offset,
+            font_glyph,
+            x: elem.x, y: elem.y, width: elem.width, height: elem.height, kind: "shading".into(),
+            text: None, font_size: None, font_family: None, bold: None, italic: None,
+            underline: None, underline_style: None, strikethrough: None, color: Some({ let c = fill.trim_start_matches('#'); let h = |i: usize| u8::from_str_radix(c.get(i..i + 2).unwrap_or("FF"), 16).unwrap_or(255); format!("rgba({},{},{},{:.4})", h(0), h(2), h(4), alpha.clamp(0.0, 1.0)) }), highlight: None,
+            character_spacing: None, is_vertical: None, corner_radius: None, image_data: None, content_type: None,
+            x1: None, y1: None, x2: None, y2: None, paragraph_index: None, run_index: None, char_offset: None,
                             cell_paragraph_index: None, cell_row_index: None, cell_col_index: None, source_container_index: None, cell_ancestor_path: Vec::new(),
         },
         oxidocs_core::layout::LayoutContent::CellShading { color } => LayoutElementJs {

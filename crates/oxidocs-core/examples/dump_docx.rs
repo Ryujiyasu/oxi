@@ -158,6 +158,10 @@ fn main() {
                     println!("  [{:2}] BOX ({:.1},{:.1}) w={:.1} h={:.1} fill={:?} stroke={:?} cr={:.1}",
                         ei, elem.x, elem.y, elem.width, elem.height, fill, stroke_color, corner_radius);
                 }
+                layout::LayoutContent::AlphaRect { ref fill, alpha } => {
+                    println!("  [{:2}] ALPHA ({:.1},{:.1}) w={:.1} h={:.1} fill={} alpha={:.3}",
+                        ei, elem.x, elem.y, elem.width, elem.height, fill, alpha);
+                }
                 layout::LayoutContent::ClipStart => {
                     println!("  [{:2}] CLIP_START ({:.1},{:.1}) w={:.1} h={:.1}", ei, elem.x, elem.y, elem.width, elem.height);
                 }

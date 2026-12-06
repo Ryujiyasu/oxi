@@ -3130,6 +3130,21 @@ fn doc_to_pdf(doc: &oxidocs_core::Document) -> (PdfDocument, std::collections::B
                     }));
                 }
 
+                // OXI_TXBX_FILL_ALPHA: one translucent pixel stretched over the box.
+                oxidocs_core::layout::LayoutContent::AlphaRect { fill, alpha } => {
+                    if let Some(Color::Rgb(r, g, b)) = parse_hex_color(fill) {
+                        contents.push(ContentElement::Image(ImageData {
+                            x, y, width: ew, height: eh,
+                            data: vec![(r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8],
+                            color_space: ColorSpace::DeviceRgb,
+                            bits_per_component: 8,
+                            pixel_width: 1,
+                            pixel_height: 1,
+                            alpha: Some(vec![(alpha.clamp(0.0, 1.0) * 255.0).round() as u8]),
+                        }));
+                    }
+                }
+
                 oxidocs_core::layout::LayoutContent::BoxRect { fill, stroke_color, stroke_width, corner_radius } => {
                     let fill_color = fill.as_deref().and_then(parse_hex_color);
                     let stroke = stroke_color.as_deref().and_then(parse_hex_color)

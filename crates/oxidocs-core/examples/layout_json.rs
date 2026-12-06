@@ -60,6 +60,9 @@ fn output_flat(result: &layout::LayoutResult, out: &mut impl Write) {
                 layout::LayoutContent::Image { .. } => {
                     writeln!(out, "IMG\t{:.3}\t{:.3}\t{:.1}\t{:.3}", elem.x, elem.y, elem.width, elem.height).unwrap();
                 }
+                layout::LayoutContent::AlphaRect { ref fill, alpha } => {
+                    writeln!(out, "ALPHA\t{:.3}\t{:.3}\t{:.1}\t{:.3}\t{}\t{:.3}", elem.x, elem.y, elem.width, elem.height, fill, alpha).unwrap();
+                }
                 layout::LayoutContent::BoxRect { ref fill, ref stroke_color, stroke_width, corner_radius } => {
                     let f = fill.as_deref().unwrap_or("");
                     let s = stroke_color.as_deref().unwrap_or("");

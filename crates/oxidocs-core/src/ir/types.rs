@@ -1352,6 +1352,10 @@ pub struct TextBox {
     /// right, clockwise; stops as (position 0..100, hex)). The flat `fill` stays its mean.
     #[serde(default)]
     pub fill_gradient: Option<(f32, Vec<(f32, String)>)>,
+    /// OXI_TXBX_FILL_ALPHA: the fill's own colour and its a:alpha (0..1) when below 1.
+    /// `fill` stays that colour laid over white, for the paths that cannot draw alpha.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<(String, f32)>,
     /// Normalized contour used to exclude surrounding text; it can extend
     /// outside the object's rectangle and does not resize painted content.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1561,6 +1565,10 @@ pub struct Shape {
     /// `coordsize` (empty for preset / rect shapes).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vml_path: Vec<PathSeg>,
+    /// OXI_SHAPE_BEHIND_DOC: a DrawingML anchor with behindDoc=1 -- drawn under the
+    /// body text, not after its anchor paragraph.
+    #[serde(default)]
+    pub behind_doc: bool,
     /// Text-wrap contour in normalized shape coordinates; may extend outside the shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wrap_polygon: Vec<(f32, f32)>,

@@ -6354,7 +6354,16 @@ indent_l={:.2} fli={:.2} stops={} | {:?}",
                         // compat 14): Word refuses 年 at 3.25pt over with spacing 0, keeps it
                         // at 2.75; spacing -1 / -2..-6 move the refusal to natural - 2.3 /
                         // the half-cell total (230.0 kept, 229.5 refused in every arm).
+                        // OXI_S1490_LATIN_CAP (2026-12-06, default ON, opt-out _DISABLE): under
+                        // S1490 the character after a half-width run takes the line's whole
+                        // k/(k+1) capacity, not the compat-14 quarter cell. `_gen_zhsq3.py`
+                        // (faithful slice of devQ ja/reports__00101f55, compat 15, type=lines,
+                        // jc=both, autospace off, 41-em lines, ＭＳ 明朝 and JhengHei): «…67漢»
+                        // with 1/2/4/8 、 flips at 4.75/6.75/8.25/9.25 pt, the same as the
+                        // all-kanji lines; Oxi refused «人» after «67» at 139tw over with 8 marks.
                         let fit = s1318_natural_over_tw <= S1318_TOL_TW
+                            || (s1490_regime && !crate::env_flag!("OXI_S1490_LATIN_CAP_DISABLE")
+                                && s1318_natural_over_tw <= s1490_cap(s1318_n_solo, false).max(S1318_TOL_TW))
                             || (s1318_n_solo > 0 && !crate::env_flag!("OXI_LATIN_QUARTER_RESCUE_DISABLE") && {
                                 let spent: f32 = current_line.fragments.iter()
                                     .map(|f| {

@@ -3280,6 +3280,12 @@ pub enum LayoutContent {
         stroke_width: f32,
         corner_radius: f32,
     },
+    /// OXI_TXBX_FILL_ALPHA: the element rectangle filled with `fill` (hex) at opacity
+    /// `alpha`, over whatever lies beneath it.
+    AlphaRect {
+        fill: String,
+        alpha: f32,
+    },
     /// S1120: a custGeom outline (the hmrc crown). Segments are normalized
     /// 0..1 over the element box; the renderer scales by (w, h) and offsets
     /// by (x, y). Fill uses winding; stroke optional.
@@ -10981,6 +10987,19 @@ cells={} pitch={:.2} text={:?}",
                     None
                 }
                 _ => fill_hex,
+            };
+            // OXI_TXBX_FILL_ALPHA (2026-12-06, default ON, opt-out _DISABLE): a square box's
+            // translucent fill is drawn translucent, over the page's pictures. devQ
+            // ja/educational__1b4d639e: the text box (FFFFFF, alpha 17999) over a full-page
+            // photo; Word's PDF fills it at opacity 0.18 and the white text reads on the
+            // photo; Oxi laid the colour over white (opaque white) and the text vanished.
+            let fill_hex = match (fill_hex, text_box.fill_alpha.as_ref()) {
+                (Some(_), Some((raw, a))) if cr <= 0.0 && !crate::env_flag!("OXI_TXBX_FILL_ALPHA_DISABLE") => {
+                    elements.push(LayoutElement::new(abs_x, abs_y, text_box.width, text_box.height,
+                        LayoutContent::AlphaRect { fill: raw.trim_start_matches('#').to_string(), alpha: *a }));
+                    None
+                }
+                (f, _) => f,
             };
             // OXI_TXBX_CMPD (2026-11-03, default ON, opt-out _DISABLE): a compound
             // outline is bands across the line width w, measured from its outer edge
@@ -27149,19 +27168,35 @@ cells={} pitch={:.2} text={:?}",
                 && crate::env_flag!("OXI_CELL_GRID_CAPACITY_DISABLE"))
             || !language.map_or(unset_ja, |lang| lang.eq_ignore_ascii_case("ja") || lang.to_ascii_lowercase().starts_with("ja-"))
             || (!kinsoku::is_cjk(next) && next != '\u{2610}')
-            || kinsoku::cell_yaku_type_a(next) || kinsoku::cell_yaku_type_b(next)
         { return 0.0; }
+        let next_mark = kinsoku::cell_yaku_type_a(next) || kinsoku::cell_yaku_type_b(next);
         if self.metrics_for_cjk(style, &para.style).is_some_and(|m| {
             let comma = m.char_width_em('\u{3001}'); let period = m.char_width_em('\u{3002}');
             comma > 0.0 && comma < 0.99 && period > 0.0 && period < 0.99
         }) { return 0.0; }
+        let chars: Vec<char> = chars.collect();
+        let trail_sp = chars.iter().rev().take_while(|&&c| c == '\u{3000}').count();
+        let trail_on = trail_sp > 0 && !crate::env_flag!("OXI_CELL_TRAIL_IDSP_DISABLE");
+        if next_mark && !trail_on { return 0.0; }
         let mut n = 0; let mut k = 0; let mut last = None;
-        for ch in chars {
+        for ch in chars.into_iter() {
             n += 1; last = Some(ch);
             // OXI_CELL_LEAD_MIDDOT: a paragraph-initial ・ lends nothing (see table_fit).
             if ch == '・' && n == 1 && para_first_line && Self::cell_lead_middot_free() { continue; }
             if ch != '\u{3000}' && ch != '\u{ff1a}' && ch != '\u{ff1b}'
                 && (kinsoku::cell_yaku_type_a(ch) || kinsoku::cell_yaku_type_b(ch)) { k += 1; }
+        }
+        // OXI_CELL_TRAIL_IDSP (2026-12-06, default ON, opt-out _DISABLE): m ideographic spaces
+        // right before the overflowing character let the line take min(k x half a cell,
+        // (m + 1) x the table), the overflowing mark counted in k. ja/forms__000af17f (jc both via
+        // its table style, ＭＳ 明朝 10 cell, right indent swept in Word): k4 m1 keeps 16.5, k4
+        // m2+ 20, k8 m1/m2 18.0 / 27.0, k1 m4 5; «□（山間部、海岸部、中心部、　　　　　　）»
+        // (k5 incl. the ）, m6) 25. The modern table gave nothing once the line ended in U+3000.
+        if trail_on && k + next_mark as usize > 0 {
+            let k = k + next_mark as usize;
+            let cell_tw = (font_size * 20.0).round() as i32;
+            let cap0 = Self::modern_punctuation_capacity_tw(n, k, cell_tw, false, None) as f32 / 20.0;
+            return (k as f32 * font_size * 0.5).min((trail_sp + 1) as f32 * cap0);
         }
         if last == Some('\u{3000}') || last.is_some_and(kinsoku::cell_yaku_type_b) { return 0.0; }
         // OXI_CELL_GRID_CAPACITY (2026-11-21, default ON, opt-out _DISABLE): a character-grid

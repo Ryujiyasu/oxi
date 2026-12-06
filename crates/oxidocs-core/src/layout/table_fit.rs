@@ -6562,6 +6562,104 @@ impl<'a> TableFitLayouter<'a> {
                                                 } else {
                                                     0.0
                                                 };
+                                            // OXI_CELL_LEGACY_KEEP (2026-12-06, default ON, opt-out _DISABLE): the
+                                            // body's legacy gap squeeze (compat <= 14 or undeclared +
+                                            // compressPunctuation) in a cell, with the line's mid-line Latin
+                                            // spaces in the pool: every auto-space gap gives fs/8 (half of
+                                            // itself) and every space between two non-spaces half of its
+                                            // advance; an overflowing CJK glyph is kept within min(fs/2, pool),
+                                            // a line-start-prohibited one within the pool. devS crawl__5b18ec3d
+                                            // (ＭＳ 明朝 10.5 cell, compat 14, «□TOKYO Data Highway等を…空き家対策»,
+                                            // tcW sweep in 4tw): «策» kept from 6464tw (2 spaces + 1 gap), from
+                                            // 6388 with one space and 6336 with none -- each flip within 4tw of
+                                            // natural - min(5.25, 1.31 + 2.625 x spaces).
+                                            let effective_wrap = effective_wrap
+                                                + if !crate::env_flag!("OXI_CELL_LEGACY_KEEP_DISABLE")
+                                                    && self.compress_punctuation
+                                                    && (self.compat_mode <= 14
+                                                        || (!self.compat_mode_explicit
+                                                            && !crate::env_flag!("OXI_LEGACY_SQUEEZE_UNDECLARED_DISABLE")))
+                                                    && !grid_char_pitch.is_some_and(|p| p > 0.0)
+                                                    && (kinsoku::is_cjk_ideograph_or_kana(ch) || kinsoku::is_line_start_prohibited(ch))
+                                                {
+                                                    let all: Vec<(char, f32)> = current_line_chars.iter()
+                                                        .chain(buf_chars.iter())
+                                                        .map(|c| (c.ch, c.natural_advance))
+                                                        .chain(std::iter::once((ch, cw)))
+                                                        .collect();
+                                                    let de = para.style.auto_space_de && self.doc_autospace();
+                                                    let dn = para.style.auto_space_dn && self.doc_autospace();
+                                                    let is_lat = |c: char| (c.is_ascii_alphabetic() && de) || (c.is_ascii_digit() && dn);
+                                                    let mut gaps = 0usize;
+                                                    let mut island_from_start = all.first().is_some_and(|c| is_lat(c.0));
+                                                    for w in all.windows(2) {
+                                                        let (a, b) = (w[0].0, w[1].0);
+                                                        let a_cjk = kinsoku::is_autospace_east_asian(a);
+                                                        let b_cjk = kinsoku::is_autospace_east_asian(b);
+                                                        if a_cjk && is_lat(b) {
+                                                            gaps += 1;
+                                                            island_from_start = false;
+                                                        } else if is_lat(a) && b_cjk {
+                                                            if !island_from_start { gaps += 1; }
+                                                            island_from_start = false;
+                                                        } else if !is_lat(b) {
+                                                            island_from_start = false;
+                                                        }
+                                                    }
+                                                    let spaces: f32 = (1..all.len().saturating_sub(1))
+                                                        .filter(|&i| all[i].0 == ' ' && all[i - 1].0 != ' ' && !all[i - 1].0.is_whitespace()
+                                                            && all[i + 1..].iter().any(|c| !c.0.is_whitespace()))
+                                                        .map(|i| all[i].1 * 0.5)
+                                                        .sum();
+                                                    let pool = gaps as f32 * font_size / 8.0 + spaces;
+                                                    let pool = if kinsoku::is_line_start_prohibited(ch) { pool } else { pool.min(font_size / 2.0) };
+                                                    // The gap half is already granted by S1175's joint credit
+                                                    // (fs/8 per CJK/Latin joint) whenever s1174_yakucomp runs the
+                                                    // overflow pool; only the spaces and the cap are new there.
+                                                    if s1174_yakucomp {
+                                                        (pool - gaps as f32 * font_size / 8.0).max(0.0)
+                                                    } else {
+                                                        pool
+                                                    }
+                                                } else {
+                                                    0.0
+                                                };
+                                            // OXI_CELL_MARK_POOL (2026-12-06, OPT-IN -- held: 000af17f squeezes because its table style is jc both, see OXI_TBLSTYLE_JC): a
+                                            // compressPunctuation cell squeezes its marks by the body's modern
+                                            // table whatever its alignment or declared compat, wherever the
+                                            // S1174 pool does not run; m ideographic spaces right before the
+                                            // overflowing character raise it to min(k x half em, (m+1) x table).
+                                            // forms__000af17f (no compat declared, jc left, ＭＳ 明朝 10 cell,
+                                            // right indent swept in Word, k marks / n characters): k4 m0 keeps
+                                            // 8.0-8.25, k8 m0 8.9-9.25, k4 m1 16.5-16.75, k4 m2+ 20, k8 m1/m2
+                                            // 18.0-18.25 / 27.0-27.25, k1 m4 5; «□（山間部、海岸部、中心部、
+                                            // 　　　　　　）» (k5 m6) 25. Oxi wrapped at 0.5 in every arm.
+                                            let effective_wrap = effective_wrap
+                                                + if crate::env_flag!("OXI_CELL_MARK_POOL")
+                                                    && self.compress_punctuation
+                                                    && !s1174_yakucomp
+                                                    && !grid_char_pitch.is_some_and(|p| p > 0.0)
+                                                    && kinsoku::is_cjk(ch)
+                                                    && ['\u{3001}', '\u{3002}'].iter().all(|&m| cm.char_width_em(m) >= 0.99)
+                                                {
+                                                    let line: Vec<char> = current_line_chars.iter()
+                                                        .chain(buf_chars.iter()).map(|c| c.ch).collect();
+                                                    let is_mark = |c: char| c != '\u{3000}' && c != '\u{ff1a}' && c != '\u{ff1b}'
+                                                        && (kinsoku::cell_yaku_type_a(c) || kinsoku::cell_yaku_type_b(c));
+                                                    let m = line.iter().rev().take_while(|&&c| c == '\u{3000}').count();
+                                                    let ch_mark = is_mark(ch);
+                                                    let k = line.iter().filter(|&&c| is_mark(c)).count() + ch_mark as usize;
+                                                    if k == 0 || ch == '\u{3000}' || (m == 0 && ch_mark) {
+                                                        0.0
+                                                    } else {
+                                                        let cell_tw = (font_size * 20.0).round() as i32;
+                                                        let cap0 = LayoutEngine::modern_punctuation_capacity_tw(
+                                                            line.len(), k, cell_tw, false, None) as f32 / 20.0;
+                                                        if m == 0 { cap0 } else { (k as f32 * font_size * 0.5).min((m + 1) as f32 * cap0) }
+                                                    }
+                                                } else {
+                                                    0.0
+                                                };
                                             // S1174 (opt-in `OXI_YAKUCOMP=1`): a LEGACY
                                             // compressPunctuation cell line does not break the
                                             // moment it runs out of room -- it takes the shortfall
