@@ -67,7 +67,7 @@
     {
       "@type": "Question",
       "name": "How accurate is Oxi compared with Microsoft Word?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Oxi's layout is measured against Microsoft Word page by page with pixel-level SSIM, on frozen blind benchmarks of never-seen documents that are never used as fix targets. On the English blind-J50 set (frozen and measured 2026-11-03, every engine at its latest release) Oxi scores 0.924 per document, first of eleven engines, and reproduces Word's page count on 46 of 50, the most of any engine; ONLYOFFICE is close behind (0.921, 43/50) and LibreOffice further (0.889, 44/50). On the Japanese blind-J50 set Oxi leads at 0.892, ahead of ibisOffice (0.825) and LibreOffice (0.807), and places the most page breaks correctly (45/50). Engine rankings do not transfer between languages, which is why a blind set is kept per language." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Oxi's layout is measured against Microsoft Word page by page with pixel-level SSIM, on frozen blind sets of never-seen documents that are never used as fix targets. In the head-to-head final of 2026-12-06 (six open-source engines, Word 16.0.20625.20174 as ground truth) Oxi scored 0.927 on 49 English documents, behind F-Office (0.988), and on 100 Japanese documents was level with F-Office on common pages (0.955) and ahead once added or dropped pages count (0.929), matching Word's page count on 93 of 100. Engine rankings do not transfer between languages, which is why a blind set is kept per language." }
     },
     {
       "@type": "Question",
@@ -200,8 +200,8 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
     <p class="note">Free · No account · Runs entirely in your browser</p>
 
     <div class="stats" aria-label="Key measurements">
-      <div class="stat"><div class="num">0.89</div><div class="lbl">SSIM vs Word — Japanese blind<br>benchmark (50 never-seen docs)</div></div>
-      <div class="stat"><div class="num">0.92</div><div class="lbl">SSIM vs Word — English blind<br>benchmark (50 never-seen docs)</div></div>
+      <div class="stat"><div class="num">0.95</div><div class="lbl">SSIM vs Word — Japanese blind<br>benchmark (100 never-seen docs)</div></div>
+      <div class="stat"><div class="num">0.92</div><div class="lbl">SSIM vs Word — English blind<br>benchmark (49 never-seen docs)</div></div>
       <div class="stat"><div class="num">100%</div><div class="lbl">parse success on real<br>government .docx files</div></div>
       <div class="stat"><div class="num">0</div><div class="lbl">bytes uploaded —<br>everything runs client-side</div></div>
     </div>
@@ -243,8 +243,83 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
       <p class="sub">Every claim below comes from a reproducible measurement pipeline, published in the repository.</p>
       <p><strong>Engineering deep dive:</strong> <a href="./articles/word-pagination-gdi-rounding.html">Why modern font metrics cannot reproduce Word pagination</a> — how Oxi measured GDI integer rounding and implemented the result in Rust.</p>
       <p><strong>Explainer:</strong> <a href="./articles/word-compat-table-shift.html">Why tables shift in “Word-compatible” office suites</a> — two real documents, side by side in Word, LibreOffice and Oxi.</p>
-      <h3>English blind set — 50 never-seen documents</h3>
-      <p>English is measured the hard way: a <strong>frozen blind benchmark</strong> of 50 documents from the public docx-corpus that are never used as fix targets. The current set is <strong>blind-J50</strong> (the next unclaimed SHA-256 ranks per type, frozen 2026-11-03 before any measurement, rule in <code>pipeline_data/FROZEN_BLIND_J.md</code>); this is its first and only measurement, and every engine was at its latest public release that day. <strong>Oxi is first on pixels at 0.924</strong>, 0.003 ahead of ONLYOFFICE (0.921) &mdash; inside the &plusmn;0.02 one sample carries &mdash; and ahead of LibreOffice (0.889) and WordCraft (0.886), and reproduces Word’s page count on the most documents: 46 of 50 against ONLYOFFICE’s 43. Document by document it is closer than the mean: ONLYOFFICE is nearer to Word on 30 of 50 and Oxi on 20; Oxi beats WordCraft on 27 and LibreOffice on 34. Charging every page an engine adds or drops as zero, the penalized means are Oxi 0.911, ONLYOFFICE 0.901, LibreOffice 0.867, WordCraft 0.854, SILURUS 0.830, GenOffice 0.818, Polaris Office 0.771, ibisOffice 0.766, eigenpal 0.698, BetterOffice 0.654, OfficeCLI 0.483. Ground truth is Microsoft Word (Microsoft 365 16.0.20527.20088) at 150 DPI, one fresh Word process per document.</p>
+      <h3>Head-to-head final — 2026-12-06, six engines, 149 never-seen documents</h3>
+      <p>The newest measurement is a head-to-head final. Eleven open-source engines were first run on a spent blind set; the five best (F-Office, WordCraft, ChristopherVR/ooxml, docxide-pdf, wordinweb) met Oxi on two sets frozen before any of them was opened: <strong>blind-N</strong>, 49 English documents drawn from the public docx-corpus by the usual SHA-256 rule (one of the 50 was dropped because Word itself failed to export it), and <strong>blind-M</strong>, 100 Japanese documents from Common Crawl (<code>pipeline_data/FROZEN_BLIND_N.md</code>, <code>FROZEN_BLIND_M.md</code>). Every engine produced a PDF from its own command line, Oxi included, and every engine converted every document. Ground truth is Microsoft Word (Microsoft 365 16.0.20625.20174) at 150 DPI, one fresh Word process per document.</p>
+      <p><strong>English: F-Office leads clearly at 0.988</strong> (penalized 0.981, page count 47/49); Oxi is 4th at 0.927 (penalized 0.908, 44/49), and F-Office is closer to Word on 46 of the 49 documents against Oxi’s 2. Most of Oxi’s English loss is one class of defect — a one-page document drawn on two pages. <strong>Japanese: Oxi and F-Office are level on common pages</strong> (0.955 and 0.955); Oxi is ahead once added or dropped pages count (penalized 0.929 against 0.905) because it matches Word’s page count on 93 of 100 against 86, the most of any engine. Document by document F-Office is closer to Word on 59 and Oxi on 31.</p>
+      <figure class="chart-card">
+        <h4>English — blind-N, 49 never-seen documents, mean SSIM vs Word (2026-12-06)</h4>
+        <div class="barchart">
+          <div class="brow">
+            <div class="blabel">F-Office<span>penalized 0.981 · page count matches Word on 47/49 · v0.4.2</span></div>
+            <div class="btrack"><div class="bfill" style="width:98.8%"></div></div>
+            <div class="bval">0.988</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">ChristopherVR/ooxml<span>penalized 0.923 · page count matches Word on 45/49 · v2.12.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:93.9%"></div></div>
+            <div class="bval">0.939</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">WordCraft<span>penalized 0.933 · page count matches Word on 48/49 · v0.20.1</span></div>
+            <div class="btrack"><div class="bfill" style="width:93.3%"></div></div>
+            <div class="bval">0.933</div>
+          </div>
+          <div class="brow">
+            <div class="blabel"><strong>Oxi</strong><span>penalized 0.908 · page count matches Word on 44/49 · 0.9.4</span></div>
+            <div class="btrack"><div class="bfill oxi" style="width:92.8%"></div></div>
+            <div class="bval"><strong>0.927</strong></div>
+          </div>
+          <div class="brow">
+            <div class="blabel">docxide-pdf<span>penalized 0.904 · page count matches Word on 43/49 · v0.23.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:91.9%"></div></div>
+            <div class="bval">0.919</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">wordinweb<span>penalized 0.789 · page count matches Word on 38/49 · v854d57b8</span></div>
+            <div class="btrack"><div class="bfill" style="width:82.2%"></div></div>
+            <div class="bval">0.822</div>
+          </div>
+        </div>
+        <figcaption class="fnote">Bars: mean SSIM on the pages an engine has in common with Word; the line under each name gives the penalized mean (every page added or dropped scores 0), the page-count matches and the version measured. Both sets were scored once; after the numbers were written they became development documents.</figcaption>
+      </figure>
+      <figure class="chart-card">
+        <h4>Japanese — blind-M, 100 never-seen documents, mean SSIM vs Word (2026-12-06)</h4>
+        <div class="barchart">
+          <div class="brow">
+            <div class="blabel"><strong>Oxi</strong><span>penalized 0.929 · page count matches Word on 93/100 · 0.9.4</span></div>
+            <div class="btrack"><div class="bfill oxi" style="width:95.5%"></div></div>
+            <div class="bval"><strong>0.955</strong></div>
+          </div>
+          <div class="brow">
+            <div class="blabel">F-Office<span>penalized 0.905 · page count matches Word on 86/100 · v0.4.2</span></div>
+            <div class="btrack"><div class="bfill" style="width:95.5%"></div></div>
+            <div class="bval">0.955</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">docxide-pdf<span>penalized 0.834 · page count matches Word on 82/100 · v0.23.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:89.9%"></div></div>
+            <div class="bval">0.899</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">ChristopherVR/ooxml<span>penalized 0.752 · page count matches Word on 76/100 · v2.12.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:83.8%"></div></div>
+            <div class="bval">0.838</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">WordCraft<span>penalized 0.739 · page count matches Word on 73/100 · v0.20.1</span></div>
+            <div class="btrack"><div class="bfill" style="width:83.1%"></div></div>
+            <div class="bval">0.831</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">wordinweb<span>penalized 0.713 · page count matches Word on 67/100 · v854d57b8</span></div>
+            <div class="btrack"><div class="bfill" style="width:81.9%"></div></div>
+            <div class="bval">0.819</div>
+          </div>
+        </div>
+        <figcaption class="fnote">Bars: mean SSIM on the pages an engine has in common with Word; the line under each name gives the penalized mean (every page added or dropped scores 0), the page-count matches and the version measured. Both sets were scored once; after the numbers were written they became development documents.</figcaption>
+      </figure>
+      <h3>Earlier measurement — English blind-J50 (2026-11-03, eleven engines)</h3>
+      <p>English is measured the hard way: a <strong>frozen blind benchmark</strong> of 50 documents from the public docx-corpus that are never used as fix targets. That set was <strong>blind-J50</strong> (the next unclaimed SHA-256 ranks per type, frozen 2026-11-03 before any measurement, rule in <code>pipeline_data/FROZEN_BLIND_J.md</code>); this is its first and only measurement, and every engine was at its latest public release that day. <strong>Oxi is first on pixels at 0.924</strong>, 0.003 ahead of ONLYOFFICE (0.921) &mdash; inside the &plusmn;0.02 one sample carries &mdash; and ahead of LibreOffice (0.889) and WordCraft (0.886), and reproduces Word’s page count on the most documents: 46 of 50 against ONLYOFFICE’s 43. Document by document it is closer than the mean: ONLYOFFICE is nearer to Word on 30 of 50 and Oxi on 20; Oxi beats WordCraft on 27 and LibreOffice on 34. Charging every page an engine adds or drops as zero, the penalized means are Oxi 0.911, ONLYOFFICE 0.901, LibreOffice 0.867, WordCraft 0.854, SILURUS 0.830, GenOffice 0.818, Polaris Office 0.771, ibisOffice 0.766, eigenpal 0.698, BetterOffice 0.654, OfficeCLI 0.483. Ground truth is Microsoft Word (Microsoft 365 16.0.20527.20088) at 150 DPI, one fresh Word process per document.</p>
       <p><strong>Word’s saved page breaks.</strong> Word writes <code>&lt;w:lastRenderedPageBreak/&gt;</code> where its own render started each page, and Oxi’s parser can read it, which other engines do not. To rule out that hint, the blind-I numbers published with 0.8.9 were re-run with the same frozen engine on copies with every marker removed (2026-10-28): English 0.903 / 0.883 / 47 of 50 and Japanese 0.905 / 0.899 / 47 of 50, the same as published. Benchmarks now run with the marker hidden by default (<code>OXI_IGNORE_LRPB=1</code>).</p>
 
       <figure class="chart-card">
@@ -722,8 +797,8 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
 </div>
         <figcaption class="fnote">Top: per-engine mean — the dashed edge marks Microsoft Word itself (1.00). SILURUS is the closest architectural peer (Rust + WebAssembly rendering to a canvas, like Oxi); ONLYOFFICE and LibreOffice are mature native suites; BetterOffice (a Rust + WebAssembly editor suite) and eigenpal (an Apache-2.0 ProseMirror-based DOM renderer) joined the comparison on 2026-07-27 and GenOffice (Genspark's Apache-2.0 AI office suite) on 2026-08-06, and WordCraft and ibisOffice (Rust office suites that export a PDF from their own command line) on 2026-10-25; every bar is the 2026-11-03 measurement at the latest release printed on it, against the same frozen ground truth. Bottom: every dot is one document, with Oxi on the vertical axis; dots above the dashed diagonal are documents where Oxi is closer to Word. The blind set is measured but never fixed against, so this is first-sight generalization, published as-is.</figcaption>
       </figure>
-      <h3>Japanese blind set — 50 never-seen documents</h3>
-      <p>Japanese is measured to the same standard. The current set is <strong>jaBlind-J50</strong> (frozen 2026-11-03 <strong>before</strong> any measurement; the public manifest has no Japanese <em>technical</em> documents left, so those five slots went to the next entries across the other types by the rule declared in advance — all five are forms). <strong>Oxi leads on pixels (0.892)</strong> by 0.067 over ibisOffice (0.825) and 0.085 over LibreOffice (0.807), and is closer to Word than ibisOffice on 39 of 50 documents, than LibreOffice on 40, than ONLYOFFICE on 42 and than Polaris Office on 43; it also places the most page breaks where Word does (45/50). Engine rankings do not transfer between languages &mdash; ONLYOFFICE is second in English and eighth in Japanese, ibisOffice eighth in English and second in Japanese &mdash; which is why a blind set is kept per language. Earlier Japanese sets scored 0.842 / 0.802 / 0.802 / 0.857 / 0.905 on the engines of their day; one sample carries the usual &plusmn;0.02.</p>
+      <h3>Earlier measurement — Japanese blind-J50 (2026-11-03, eleven engines)</h3>
+      <p>Japanese is measured to the same standard. That set was <strong>jaBlind-J50</strong> (frozen 2026-11-03 <strong>before</strong> any measurement; the public manifest has no Japanese <em>technical</em> documents left, so those five slots went to the next entries across the other types by the rule declared in advance — all five are forms). <strong>Oxi leads on pixels (0.892)</strong> by 0.067 over ibisOffice (0.825) and 0.085 over LibreOffice (0.807), and is closer to Word than ibisOffice on 39 of 50 documents, than LibreOffice on 40, than ONLYOFFICE on 42 and than Polaris Office on 43; it also places the most page breaks where Word does (45/50). Engine rankings do not transfer between languages &mdash; ONLYOFFICE is second in English and eighth in Japanese, ibisOffice eighth in English and second in Japanese &mdash; which is why a blind set is kept per language. Earlier Japanese sets scored 0.842 / 0.802 / 0.802 / 0.857 / 0.905 on the engines of their day; one sample carries the usual &plusmn;0.02.</p>
 
       <figure class="chart-card">
         <h4>Japanese blind set — 50 never-touched documents, per-document mean SSIM vs Word (2026-11-03)</h4>
@@ -1298,7 +1373,7 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
       </details>
       <details>
         <summary>How accurate is Oxi compared with Microsoft Word?</summary>
-        <p>Oxi&rsquo;s layout is measured against Microsoft Word page by page with pixel-level SSIM, on frozen blind benchmarks of never-seen documents that are never used as fix targets. On the English blind-J50 set (frozen and measured 2026-11-03, every engine at its latest release) Oxi scores 0.924 per document, first of eleven engines, and reproduces Word&rsquo;s page count on 46 of 50, the most of any engine; ONLYOFFICE is close behind (0.921, 43/50) and LibreOffice further (0.889, 44/50). On the Japanese blind-J50 set Oxi leads at 0.892, ahead of ibisOffice (0.825) and LibreOffice (0.807), and places the most page breaks correctly (45/50). Engine rankings do not transfer between languages, which is why a blind set is kept per language. See the <a href="#accuracy">accuracy section</a> for the comparison charts and methodology.</p>
+        <p>Oxi&rsquo;s layout is measured against Microsoft Word page by page with pixel-level SSIM, on frozen blind sets of never-seen documents that are never used as fix targets. In the head-to-head final of 2026-12-06 (six open-source engines, Word 16.0.20625.20174 as ground truth) Oxi scored 0.927 on 49 English documents, behind F-Office (0.988), and on 100 Japanese documents was level with F-Office on common pages (0.955) and ahead once added or dropped pages count (0.929), matching Word&rsquo;s page count on 93 of 100. Engine rankings do not transfer between languages, which is why a blind set is kept per language. See the <a href="#accuracy">accuracy section</a> for the comparison charts and methodology.</p>
       </details>
       <details>
         <summary>Which file formats does Oxi support?</summary>

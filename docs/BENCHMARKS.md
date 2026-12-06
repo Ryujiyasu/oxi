@@ -14,11 +14,28 @@ An accuracy number is only as honest as the corpus it comes from. Oxidocs' docum
 
 The blind sets are drawn from the public [superdoc-dev/docx-corpus](https://docxcorp.us/) (ODC-BY, 736K real .docx from Common Crawl) by a deterministic rule declared *before* fetching: 10 document types × the next 5 documents in SHA-256-ascending manifest order, with a purely mechanical quarantine (valid zip, has `word/document.xml`, no macros, ≤ 4 MB). No quality-based selection, no post-hoc swaps. When a newer blind set is frozen, the old one is demoted to validation and only then becomes fixable.
 
-Everything below is measured against **Microsoft Word's own render** of the same file (Microsoft 365 16.0.20527.20088, 150 DPI, resize-to-match, structural similarity; one fresh Word process per document). Nobody grades their own homework.
+Everything below is measured against **Microsoft Word's own render** of the same file (150 DPI; the Word build is given with each set; resize-to-match, structural similarity; one fresh Word process per document). Nobody grades their own homework.
 
 One measurement note, because it would otherwise flatter a competitor: **OfficeCLI is measured with `--render html`, its own layout engine.** Its default `--render auto` is documented as "native on Windows w/ Word", and on a host with Word installed that path hands the rendering to Word itself — 0.996 SSIM against Word, because it *is* Word. Its own engine scores 0.972 on that same page. Only the second is a comparison.
 
-## Latest blind sets — blind-L50 and jaBlindL50 (2026-11-20)
+## Head-to-head final — 2026-12-06, six engines, 149 never-seen documents
+
+Eleven open-source engines were first run on a spent blind set; the five best (F-Office, WordCraft, ChristopherVR/ooxml, docxide-pdf, wordinweb) then met Oxidocs on two sets frozen before any of them was opened: **blind-N**, 49 English documents drawn from docx-corpus by the usual SHA-256 rule (one of the 50 was dropped because Word itself failed to export it), and **blind-M**, 100 Japanese documents from Common Crawl (`pipeline_data/FROZEN_BLIND_N.md`, `FROZEN_BLIND_M.md`). Every engine produced a PDF from its own command line, Oxidocs included (commit `f7dc3fb8`, the `<w:lastRenderedPageBreak/>` hint ignored), and every engine converted every document. Ground truth is Microsoft Word (Microsoft 365 16.0.20625.20174) at 150 DPI, one fresh Word process per document.
+
+| Engine | English (49): common / penalized / page count | Japanese (100): common / penalized / page count |
+|--------|-----------------------------------------------|-------------------------------------------------|
+| **Oxidocs 0.9.4** | **0.928 / 0.908 / 44** | **0.955 / 0.929 / 93** |
+| F-Office 0.4.2 | 0.988 / 0.981 / 47 | 0.955 / 0.905 / 86 |
+| ChristopherVR/ooxml 2.12.0 | 0.939 / 0.923 / 45 | 0.838 / 0.752 / 76 |
+| WordCraft 0.20.1 | 0.934 / 0.933 / 48 | 0.831 / 0.739 / 73 |
+| docxide-pdf 0.23.0 | 0.919 / 0.904 / 43 | 0.899 / 0.834 / 82 |
+| wordinweb 854d57b8 | 0.822 / 0.789 / 38 | 0.819 / 0.713 / 67 |
+
+**English: F-Office leads clearly** — 0.988, closer to Word than Oxidocs on 46 of the 49 documents against Oxidocs' 2. Oxidocs is fourth on common pages; most of its English loss is one-page documents drawn on two pages. **Japanese: Oxidocs and F-Office are level on common pages** (0.9554 and 0.9547); Oxidocs is ahead penalized (0.929 against 0.905) because it matches Word's page count on 93 of 100. Document by document F-Office is closer to Word on 59 Japanese documents and Oxidocs on 31.
+
+blind-M comes from a different population (Common Crawl, not docx-corpus) and is twice the size, so its 0.955 starts a new series and is not comparable with the blind-J / blind-L numbers below. Both sets were scored once; after the numbers were written they became development documents.
+
+## Earlier blind sets — blind-L50 and jaBlindL50 (2026-11-20)
 
 Frozen 2026-11-20 (`pipeline_data/FROZEN_BLIND_L.md`) by the same rule as every set below — the next unclaimed SHA-256 ranks per type, declared before anything was fetched — and measured once on a clean build of commit `e39af0a4` (DWrite renderer, the `<w:lastRenderedPageBreak/>` hint ignored), declared in the freeze file before its first render. Word opened and exported all 100 documents; Oxidocs rendered all 100. The same three English manifest entries as blind-J/K failed the mechanical quarantine at the draw, and the Japanese `technical` type is still exhausted, so its five slots went to `forms` by the top-up rule.
 
@@ -31,7 +48,7 @@ Frozen 2026-11-20 (`pipeline_data/FROZEN_BLIND_L.md`) by the same rule as every 
 
 Per document (common-page SSIM), Oxidocs is ahead of LibreOffice on 39 of the 50 English documents and 44 of the 50 Japanese ones. Only LibreOffice was re-run beside Oxidocs this time; the full field of engines was last measured on blind-J, below. These are different documents from blind-J, so the two rotations are not comparable number for number.
 
-## English blind set — blind-J50, 50 never-seen documents
+## Earlier measurement — English blind-J50 (2026-11-03, eleven engines)
 
 Frozen 2026-11-03 (`pipeline_data/FROZEN_BLIND_J.md`) as the next unclaimed SHA-256 ranks per type, **before** any measurement. Every engine renders the same 50 documents; where one produced nothing for a document, its row says how many it managed. Three English manifest entries failed the mechanical quarantine at the draw and the next ranks took their slots; Word opened and exported all 100 documents of the two sets.
 
@@ -55,7 +72,7 @@ Frozen 2026-11-03 (`pipeline_data/FROZEN_BLIND_J.md`) as the next unclaimed SHA-
 
 **Oxidocs is first in English, 0.003 ahead of ONLYOFFICE — inside the ±0.02 one sample carries — and places page breaks best (46 / 50).** Document by document the race is closer than the mean: ONLYOFFICE is nearer to Word on 30 of 50 documents and Oxidocs on 20; WordCraft wins 23 against Oxidocs' 27, LibreOffice 16 against 34. The worst Oxidocs document is at 0.352 — a one-page document Oxidocs spreads onto two, a defect, since LibreOffice scores it 0.813.
 
-## Japanese blind set — jaBlindJ50, 50 never-seen documents
+## Earlier measurement — Japanese jaBlindJ50 (2026-11-03, eleven engines)
 
 Frozen 2026-11-03 by the same rule, **before** any measurement. The Japanese `technical` type is still exhausted in the public manifest, so its five slots were filled by the pre-declared top-up rule (all five from `forms`).
 

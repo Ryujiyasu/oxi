@@ -18,6 +18,55 @@ changes are recorded here so the numbers are not read as one series.
 
 ---
 
+## 0.9.4 — 2026-12-07
+
+A month and about 1,200 commits after 0.9.0 — 177 of them layout fixes, each derived from a
+Word measurement — plus the browser VBA host, spreadsheet and PowerPoint work. Engine
+`f7dc3fb8`.
+
+### Rendering fidelity — head-to-head final, frozen before measurement
+
+Eleven open-source engines were run on a spent blind set; the five best met Oxi on two sets
+frozen before any engine opened them: **blind-N**, 49 English documents from docx-corpus by
+the SHA-order rule (`pipeline_data/FROZEN_BLIND_N.md`; one of 50 dropped because Word failed
+to export it), and **blind-M**, 100 Japanese documents from Common Crawl
+(`FROZEN_BLIND_M.md`). Every engine converted every document to PDF from its own command
+line; ground truth is Microsoft Word's 150 DPI render (Microsoft 365 16.0.20625.20174).
+Mean SSIM on common pages / penalized (missing pages score 0) / page counts equal to Word's.
+
+| Engine | English (49) | Japanese (100) |
+|---|---|---|
+| **Oxidocs 0.9.4** | **0.928 / 0.908 / 44** | **0.955 / 0.929 / 93** |
+| F-Office 0.4.2 | 0.988 / 0.981 / 47 | 0.955 / 0.905 / 86 |
+| ChristopherVR/ooxml 2.12.0 | 0.939 / 0.923 / 45 | 0.838 / 0.752 / 76 |
+| WordCraft 0.20.1 | 0.934 / 0.933 / 48 | 0.831 / 0.739 / 73 |
+| docxide-pdf 0.23.0 | 0.919 / 0.904 / 43 | 0.899 / 0.834 / 82 |
+| wordinweb 854d57b8 | 0.822 / 0.789 / 38 | 0.819 / 0.713 / 67 |
+
+Common-page two-language mean 0.9415 → **0.9.4** (penalized 0.918). In English F-Office is
+clearly first and closer to Word than Oxi on 46 of 49 documents; Oxi is fourth. In Japanese
+Oxi and F-Office are level on common pages (0.9554 / 0.9547) and Oxi is ahead penalized,
+matching Word's page count on 93 of 100. The worst Oxi documents in both languages are
+one-page documents drawn on two pages. blind-M is a different population from the
+docx-corpus sets, so its number starts a new series rather than continuing blind-J's.
+
+### What changed since 0.9.0
+
+- **Layout**: ideographic-space, kana and symbol spacing under balanced widths and grid
+  charSpace; table-cell punctuation squeeze and hanging; split-row continuation (widows,
+  trailing empty paragraphs, closing rules); vertical text (sideways Latin and half-width
+  forms, column-end hanging, ruby); floating-table placement and lanes; Han fallback to
+  PMingLiU as current Word does; design-width advances summed as cumulative twips;
+  automatic hyphenation
+- **PDF / CLI**: tracked changes in Word's final view; comment balloons hidden; synthetic
+  italic and bold for East Asian faces as Word draws them; CMYK JPEGs colour-managed; metafile
+  pictures rotated and their East Asian faces embedded; Symbol private-use characters mapped
+- **PowerPoint**: default-style, colour, table-style and autofit indirections resolved in the
+  parser; colour-modifier arithmetic matched to PowerPoint
+- **Spreadsheets and VBA**: formula engine and browser VBA host extended against Excel COM
+
+---
+
 ## 0.9.0 — 2026-11-04
 
 Nine days and 126 commits after 0.8.9, most of them layout fixes each derived from a Word

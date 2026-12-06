@@ -1,6 +1,6 @@
 [package]
 name = "oxicells-core"
-version = "0.9.0"
+version = "0.9.4"
 edition = "2021"
 license = "MPL-2.0"
 repository = "https://github.com/Ryujiyasu/oxi"
@@ -11,15 +11,15 @@ description = "Core spreadsheet processing engine for OxiCells (.xlsx)"
 print = ["dep:oxipdf-core"]
 
 [dependencies]
-oxidocs-common = { version = "0.9.0", path = "../oxidocs-common" }
-oxicells-calc = { version = "0.9.0", path = "../oxicells-calc" }
+oxidocs-common = { version = "0.9.4", path = "../oxidocs-common" }
+oxicells-calc = { version = "0.9.4", path = "../oxicells-calc" }
 quick-xml = "0.37"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "1"
 log = "0.4"
 encoding_rs = "0.8"
-oxipdf-core = { version = "0.9.0", path = "../oxipdf-core", optional = true }
+oxipdf-core = { version = "0.9.4", path = "../oxipdf-core", optional = true }
 
 [dev-dependencies]
 serde_json = "1"

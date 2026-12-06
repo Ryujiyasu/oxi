@@ -96,19 +96,18 @@ Full Office and VBA compatibility is still in progress; the benchmarks below say
 
 Scored against **Microsoft Office's own render** of the same file (SSIM at 150 DPI), on sets of 50 real documents per language that were frozen **before** measurement and are never used to tune the engine.
 
-**Latest (2026-11-20):** English **0.926** (page count matches Word on 49 / 50), Japanese **0.884** (43 / 50). Chinese **0.874** (48 / 50, 2026-11-09). PowerPoint **0.953** (48 / 48).
+**Latest — head-to-head final (2026-12-06):** six engines on 149 never-seen documents, every engine converting to PDF from its own command line, ground truth Microsoft Word 16.0.20625.20174. English: 49 documents from docx-corpus (blind-N). Japanese: 100 documents from Common Crawl (blind-M).
 
-**Against other engines** on the same never-seen documents (blind-J50 / jaBlindJ50, 2026-11-03, every engine at its latest release that day):
+| Engine | English (49): common / penalized / page count | Japanese (100): common / penalized / page count |
+|--------|-----------------------------------------------|-------------------------------------------------|
+| **Oxidocs 0.9.4** | **0.928 / 0.908 / 44** | **0.955 / 0.929 / 93** |
+| F-Office 0.4.2 | 0.988 / 0.981 / 47 | 0.955 / 0.905 / 86 |
+| ChristopherVR/ooxml 2.12.0 | 0.939 / 0.923 / 45 | 0.838 / 0.752 / 76 |
+| WordCraft 0.20.1 | 0.934 / 0.933 / 48 | 0.831 / 0.739 / 73 |
+| docxide-pdf 0.23.0 | 0.919 / 0.904 / 43 | 0.899 / 0.834 / 82 |
+| wordinweb 854d57b8 | 0.822 / 0.789 / 38 | 0.819 / 0.713 / 67 |
 
-| Engine | English | Japanese | Page count matches Word (EN / JA) |
-|--------|---------|----------|-----------------------------------|
-| **Oxidocs** | **0.924** | **0.892** | **46 / 45** |
-| ONLYOFFICE 10.0 | 0.921 | 0.770 | 43 / 42 |
-| LibreOffice 26.8 | 0.889 | 0.807 | 44 / 42 |
-| Polaris Office 11.1 | 0.823 | 0.812 | 34 / 33 |
-| ibisOffice 0.8.5 | 0.801 | 0.825 | 36 / 43 |
-
-Six more engines were measured; Oxidocs is first in both languages. In English its lead over ONLYOFFICE (0.003) is within one sample's noise, and ONLYOFFICE is closer to Word on 30 of the 50 documents. In Chinese, Oxidocs leads WPS Office 0.874 to 0.836.
+**English: F-Office leads clearly** and is closer to Word than Oxidocs on 46 of the 49 documents; Oxidocs is fourth. Most of its loss is one class of defect, a one-page document drawn on two pages. **Japanese: Oxidocs and F-Office are level on common pages** (0.9554 / 0.9547), and Oxidocs is ahead once added or dropped pages count, matching Word's page count on 93 of 100, the most of any engine. Earlier sets: Chinese **0.874** (48 / 50, 2026-11-09), PowerPoint **0.953** (48 / 48); the eleven-engine blind-J comparison of 2026-11-03 is in the benchmark page.
 
 ![Word vs Oxidocs vs LibreOffice vs @silurus/ooxml — same page, same ground truth](docs/img/vert-3way.png)
 
@@ -250,10 +249,10 @@ Oxidocs treats document parsing, rendering and macro execution as separate parts
 
 ## Roadmap
 
-The version number is a measurement, not a marketing number: it is the mean similarity to Word on the current frozen blind sets. `0.9.0` means the never-seen English and Japanese documents average 0.90 SSIM against Word's own render (0.924 and 0.892). A blind set is spent once its number is written down, and a new one is frozen before the next release. `1.0` — indistinguishable from Word on every document — is the project's stop condition. Per-release detail: [CHANGELOG.md](CHANGELOG.md).
+The version number is a measurement, not a marketing number: it is the mean similarity to Word on the current frozen blind sets. `0.9.4` means the never-seen English and Japanese documents average 0.94 SSIM against Word's own render (0.928 and 0.955, the 2026-12-06 final). A blind set is spent once its number is written down, and a new one is frozen before the next release. `1.0` — indistinguishable from Word on every document — is the project's stop condition. Per-release detail: [CHANGELOG.md](CHANGELOG.md).
 
 - **0.8 — done:** Word-compatible .docx rendering, the measurement loop, .pptx / .xlsx rendering, the formula engine and browser VBA host, PDF, round-trip editing, the browser editors, CLI, desktop app and Python bindings
-- **0.9 — now:** first among eleven engines in English and Japanese. Next: page breaks (the worst blind documents are one-page documents spread onto two), the typical English document (ONLYOFFICE is closer to Word on 30 of 50), Japanese / CJK input and editor polish
+- **0.9 — now:** level with F-Office in Japanese and ahead on page count; fourth in English, where F-Office is clearly first. Next: page breaks (the worst blind documents are one-page documents spread onto two), the typical English document (F-Office is closer to Word on 46 of 49), Japanese / CJK input and editor polish
 - **1.0 — indistinguishable from Word:** no document in the corpus below 1.0. Counterexamples are the contribution most wanted
 - **Beyond 1.0:** .odt rendering and bidirectional .docx ↔ .odt at the IR level, measured with the same loop
 

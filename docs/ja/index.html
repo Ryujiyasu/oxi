@@ -69,7 +69,7 @@
     {
       "@type": "Question",
       "name": "Microsoft Word とどれくらい同じ見た目になりますか？",
-      "acceptedAnswer": { "@type": "Answer", "text": "修正のターゲットには使わない初見文書だけの凍結ブラインドベンチマークで、Word とピクセル単位の SSIM を測定しています。英語 blind-J50（2026-11-03 凍結・測定、比較エンジンはすべて最新版）で Oxi は文書平均 0.924 で 11 エンジン中首位、Word とのページ数一致は 50 文書中 46 で最多。ONLYOFFICE が僅差で続き（0.921、43/50）、LibreOffice は 0.889（44/50）。日本語 blind-J50 では Oxi が 0.892 で ibisOffice（0.825）と LibreOffice（0.807）を上回り、ページ数一致も最多（45/50）です。エンジンの順位は言語によって入れ替わるため、言語ごとにブラインドセットを持っています。" }
+      "acceptedAnswer": { "@type": "Answer", "text": "修正のターゲットには使わない初見文書だけの凍結ブラインドセットで、Word とピクセル単位の SSIM を測定しています。2026-12-06 の決勝（オープンソース 6 エンジン、真値は Word 16.0.20625.20174）で、Oxi は英語 49 文書で 0.927 と F-Office（0.988）に及ばず、日本語 100 文書では共通ページで F-Office と互角（0.955）、増減ページを 0 点で数えると首位（0.929）、ページ数一致も 100 文書中 93 でした。エンジンの順位は言語によって入れ替わるため、言語ごとにブラインドセットを持っています。" }
     },
     {
       "@type": "Question",
@@ -202,8 +202,8 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
     <p class="note">無料 · 登録不要 · 処理はすべてブラウザ内で完結</p>
 
     <div class="stats" aria-label="主要な実測値">
-      <div class="stat"><div class="num">0.89</div><div class="lbl">Word との SSIM — 日本語ブラインド<br>ベンチマーク（初見 50 文書）</div></div>
-      <div class="stat"><div class="num">0.92</div><div class="lbl">Word との SSIM — 英語ブラインド<br>ベンチマーク（初見 50 文書）</div></div>
+      <div class="stat"><div class="num">0.95</div><div class="lbl">Word との SSIM — 日本語ブラインド<br>ベンチマーク（初見 100 文書）</div></div>
+      <div class="stat"><div class="num">0.92</div><div class="lbl">Word との SSIM — 英語ブラインド<br>ベンチマーク（初見 49 文書）</div></div>
       <div class="stat"><div class="num">100%</div><div class="lbl">官公庁の実文書（.docx）での<br>パース成功率</div></div>
       <div class="stat"><div class="num">0</div><div class="lbl">アップロードは 0 バイト<br>処理はすべて手元のブラウザで</div></div>
     </div>
@@ -245,8 +245,83 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
       <p class="sub">ここに並ぶ数値はすべて、リポジトリで公開している測定パイプラインで誰でも再現できます。</p>
       <p><strong>技術記事:</strong> <a href="../articles/word-pagination-gdi-rounding.ja.html">Wordの改ページ位置は、GDIの整数丸めで決まっている</a> — Wordの量子化規則を実測し、Rustで再現した方法。</p>
       <p><strong>解説記事:</strong> <a href="../articles/word-compat-table-shift.ja.html">「Word 互換」なのに、なぜ表はずれるのか</a> — 実際の書類 2 つを Word・LibreOffice・Oxi で並べて解説。</p>
-      <h3>英語ブラインドセット — 初見の 50 文書</h3>
-      <p>英語は最初から一番厳しい測り方をしています — 公開 docx-corpus から、修正のターゲットには一切使わない<strong>凍結ブラインドベンチ</strong> 50 文書。現行セットは <strong>blind-J50</strong>（種別ごとに未使用の次の SHA-256 順位、2026-11-03 に<strong>測定前</strong>凍結、規則は <code>pipeline_data/FROZEN_BLIND_J.md</code>）で、これがその唯一の測定です。比較エンジンはすべて測定日の最新公開版です。<strong>英語で Oxi はピクセル首位（0.924）</strong> — ONLYOFFICE（0.921）に 0.003 差（1 サンプルの ±0.02 の内側）、LibreOffice（0.889）と WordCraft（0.886）を上回ります。Word とのページ数一致も Oxi が最多の 46/50（ONLYOFFICE 43/50）。文書ごとに見ると接戦で、ONLYOFFICE は 50 文書中 30、Oxi は 20 文書で Word に近く、Oxi は WordCraft に 27、LibreOffice に 34 文書で勝ちます。増減したページを 0 点で数える penalized 平均は Oxi 0.911、ONLYOFFICE 0.901、LibreOffice 0.867、WordCraft 0.854、SILURUS 0.830、GenOffice 0.818、Polaris Office 0.771、ibisOffice 0.766、eigenpal 0.698、BetterOffice 0.654、OfficeCLI 0.483。真値は Microsoft Word（Microsoft 365 16.0.20527.20088）、150 DPI、文書ごとに新しい Word プロセスで出力。</p>
+      <h3>決勝 — 2026-12-06、6 エンジン、初見の 149 文書</h3>
+      <p>最新の測定は決勝方式です。オープンソースの 11 エンジンを使用済みのブラインドセットで予選にかけ、上位 5 つ（F-Office、WordCraft、ChristopherVR/ooxml、docxide-pdf、wordinweb）と Oxi を、どのエンジンも開く前に凍結した 2 つのセットで比べました。<strong>blind-N</strong> は公開 docx-corpus から従来どおり SHA-256 順で選んだ英語 49 文書（50 文書のうち 1 本は Word 自身が書き出せず除外）、<strong>blind-M</strong> は Common Crawl から集めた日本語 100 文書です（<code>pipeline_data/FROZEN_BLIND_N.md</code>、<code>FROZEN_BLIND_M.md</code>）。Oxi を含むすべてのエンジンが自前のコマンドラインから PDF を書き出し、全エンジンが全文書を変換しました。真値は Microsoft Word（Microsoft 365 16.0.20625.20174）、150 DPI、文書ごとに新しい Word プロセスで出力。</p>
+      <p><strong>英語は F-Office がはっきり首位（0.988）</strong>で（penalized 0.981、ページ数一致 47/49）、Oxi は 4 位の 0.927（penalized 0.908、44/49）。文書ごとでも F-Office が 49 文書中 46、Oxi が 2 文書で Word に近く、Oxi の英語の負けの多くは「1 ページの文書を 2 ページに描く」という 1 種類の不具合です。<strong>日本語は共通ページでは Oxi と F-Office が互角</strong>（0.955 と 0.955）。増えた・欠けたページを 0 点で数えると Oxi が上で（penalized 0.929 と 0.905）、これはページ数一致が最多の 93/100（F-Office は 86/100）だからです。文書ごとでは F-Office が 59、Oxi が 31 文書で Word に近い結果でした。</p>
+      <figure class="chart-card">
+        <h4>英語 — blind-N、初見の 49 文書、Word との平均 SSIM（2026-12-06）</h4>
+        <div class="barchart">
+          <div class="brow">
+            <div class="blabel">F-Office<span>penalized 0.981 · ページ数一致 47/49 · v0.4.2</span></div>
+            <div class="btrack"><div class="bfill" style="width:98.8%"></div></div>
+            <div class="bval">0.988</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">ChristopherVR/ooxml<span>penalized 0.923 · ページ数一致 45/49 · v2.12.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:93.9%"></div></div>
+            <div class="bval">0.939</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">WordCraft<span>penalized 0.933 · ページ数一致 48/49 · v0.20.1</span></div>
+            <div class="btrack"><div class="bfill" style="width:93.3%"></div></div>
+            <div class="bval">0.933</div>
+          </div>
+          <div class="brow">
+            <div class="blabel"><strong>Oxi</strong><span>penalized 0.908 · ページ数一致 44/49 · 0.9.4</span></div>
+            <div class="btrack"><div class="bfill oxi" style="width:92.8%"></div></div>
+            <div class="bval"><strong>0.927</strong></div>
+          </div>
+          <div class="brow">
+            <div class="blabel">docxide-pdf<span>penalized 0.904 · ページ数一致 43/49 · v0.23.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:91.9%"></div></div>
+            <div class="bval">0.919</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">wordinweb<span>penalized 0.789 · ページ数一致 38/49 · v854d57b8</span></div>
+            <div class="btrack"><div class="bfill" style="width:82.2%"></div></div>
+            <div class="bval">0.822</div>
+          </div>
+        </div>
+        <figcaption class="fnote">棒: Word と共通のページでの平均 SSIM。名前の下の行は penalized 平均（増えた・欠けたページを 0 点で数える）、ページ数一致、測定した版です。2 つのセットとも採点は一度だけで、数値を記録した時点で開発用の文書に移しました。</figcaption>
+      </figure>
+      <figure class="chart-card">
+        <h4>日本語 — blind-M、初見の 100 文書、Word との平均 SSIM（2026-12-06）</h4>
+        <div class="barchart">
+          <div class="brow">
+            <div class="blabel"><strong>Oxi</strong><span>penalized 0.929 · ページ数一致 93/100 · 0.9.4</span></div>
+            <div class="btrack"><div class="bfill oxi" style="width:95.5%"></div></div>
+            <div class="bval"><strong>0.955</strong></div>
+          </div>
+          <div class="brow">
+            <div class="blabel">F-Office<span>penalized 0.905 · ページ数一致 86/100 · v0.4.2</span></div>
+            <div class="btrack"><div class="bfill" style="width:95.5%"></div></div>
+            <div class="bval">0.955</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">docxide-pdf<span>penalized 0.834 · ページ数一致 82/100 · v0.23.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:89.9%"></div></div>
+            <div class="bval">0.899</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">ChristopherVR/ooxml<span>penalized 0.752 · ページ数一致 76/100 · v2.12.0</span></div>
+            <div class="btrack"><div class="bfill" style="width:83.8%"></div></div>
+            <div class="bval">0.838</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">WordCraft<span>penalized 0.739 · ページ数一致 73/100 · v0.20.1</span></div>
+            <div class="btrack"><div class="bfill" style="width:83.1%"></div></div>
+            <div class="bval">0.831</div>
+          </div>
+          <div class="brow">
+            <div class="blabel">wordinweb<span>penalized 0.713 · ページ数一致 67/100 · v854d57b8</span></div>
+            <div class="btrack"><div class="bfill" style="width:81.9%"></div></div>
+            <div class="bval">0.819</div>
+          </div>
+        </div>
+        <figcaption class="fnote">棒: Word と共通のページでの平均 SSIM。名前の下の行は penalized 平均（増えた・欠けたページを 0 点で数える）、ページ数一致、測定した版です。2 つのセットとも採点は一度だけで、数値を記録した時点で開発用の文書に移しました。</figcaption>
+      </figure>
+      <h3>過去の測定 — 英語 blind-J50（2026-11-03、11 エンジン）</h3>
+      <p>英語は最初から一番厳しい測り方をしています — 公開 docx-corpus から、修正のターゲットには一切使わない<strong>凍結ブラインドベンチ</strong> 50 文書。当時のセットは <strong>blind-J50</strong>（種別ごとに未使用の次の SHA-256 順位、2026-11-03 に<strong>測定前</strong>凍結、規則は <code>pipeline_data/FROZEN_BLIND_J.md</code>）で、これがその唯一の測定です。比較エンジンはすべて測定日の最新公開版です。<strong>英語で Oxi はピクセル首位（0.924）</strong> — ONLYOFFICE（0.921）に 0.003 差（1 サンプルの ±0.02 の内側）、LibreOffice（0.889）と WordCraft（0.886）を上回ります。Word とのページ数一致も Oxi が最多の 46/50（ONLYOFFICE 43/50）。文書ごとに見ると接戦で、ONLYOFFICE は 50 文書中 30、Oxi は 20 文書で Word に近く、Oxi は WordCraft に 27、LibreOffice に 34 文書で勝ちます。増減したページを 0 点で数える penalized 平均は Oxi 0.911、ONLYOFFICE 0.901、LibreOffice 0.867、WordCraft 0.854、SILURUS 0.830、GenOffice 0.818、Polaris Office 0.771、ibisOffice 0.766、eigenpal 0.698、BetterOffice 0.654、OfficeCLI 0.483。真値は Microsoft Word（Microsoft 365 16.0.20527.20088）、150 DPI、文書ごとに新しい Word プロセスで出力。</p>
       <p><strong>Word が保存した改ページ印について。</strong> Word は自分の描画で頁が始まった位置に <code>&lt;w:lastRenderedPageBreak/&gt;</code> を書き込みます。Oxi のパーサーはこれを読めますが、他のエンジンは読みません。このヒントの影響を除くため、0.8.9 で公開した blind-I の数字を、印をすべて取り除いたコピーで同じ凍結エンジンのまま測り直しました（2026-10-28）。英語 0.903 / 0.883 / 47/50、日本語 0.905 / 0.899 / 47/50 で、公開値と同じでした。ベンチマークは今後、既定で印を見せずに測ります（<code>OXI_IGNORE_LRPB=1</code>）。</p>
 
       <figure class="chart-card">
@@ -725,8 +800,8 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
         <figcaption class="fnote">上: エンジンごとの平均 — 右端の破線が Microsoft Word 自身（1.00）。SILURUS はアーキテクチャが最も近い競合（Oxi と同じく Rust + WebAssembly で Canvas に描画）、ONLYOFFICE と LibreOffice は成熟したネイティブスイート、BetterOffice（Rust + WebAssembly のエディタスイート）と eigenpal（ProseMirror ベースの DOM レンダラ、Apache-2.0）は 2026-07-27、GenOffice（Genspark の AI オフィススイート、Apache-2.0）は 2026-08-06、WordCraft と ibisOffice（どちらも自前のコマンドラインから PDF を書き出す Rust 製オフィススイート）は 2026-10-25 に比較に加わりました。各バーはそのバーに書かれた最新版での 2026-11-03 測定値で、いずれも同じ凍結グラウンドトゥルースに対して測定しています。下: 点 1 つが文書 1 件で、縦軸が Oxi。破線の対角線より上にある点が「Oxi のほうが Word に近い」文書です。ブラインドセットは「測定はするが修正対象にはしない」文書群なので、初見の実力がそのまま出ます — 負けている数字もそのまま公開しています。</figcaption>
       </figure>
 
-      <h3>日本語ブラインドセット — 初見の 50 文書</h3>
-      <p>日本語も同じ厳しさで測ります。現行セットは <strong>jaBlind-J50</strong>（2026-11-03 に<strong>測定前</strong>凍結。公開マニフェストの日本語 <em>technical</em> は枯渇しているため、その 5 枠は事前に宣言した規則で他種別の次の順位から補充 — 5 本とも forms）。<strong>Oxi はピクセルで首位（0.892）</strong>で、2 位の ibisOffice（0.825）に 0.067、LibreOffice（0.807）に 0.085 の差。文書ごとでも ibisOffice に 39、LibreOffice に 40、ONLYOFFICE に 42、Polaris Office に 43 文書で勝ち、ページ数一致も最多です（45/50）。エンジンの順位は言語で入れ替わります — ONLYOFFICE は英語 2 位・日本語 8 位、ibisOffice は英語 8 位・日本語 2 位 — これが言語ごとにブラインドを持つ理由です。過去の日本語セットは当時のエンジンで 0.842 / 0.802 / 0.802 / 0.857 / 0.905。1 サンプルなので、例の ±0.02 がそのまま付きます。</p>
+      <h3>過去の測定 — 日本語 blind-J50（2026-11-03、11 エンジン）</h3>
+      <p>日本語も同じ厳しさで測ります。当時のセットは <strong>jaBlind-J50</strong>（2026-11-03 に<strong>測定前</strong>凍結。公開マニフェストの日本語 <em>technical</em> は枯渇しているため、その 5 枠は事前に宣言した規則で他種別の次の順位から補充 — 5 本とも forms）。<strong>Oxi はピクセルで首位（0.892）</strong>で、2 位の ibisOffice（0.825）に 0.067、LibreOffice（0.807）に 0.085 の差。文書ごとでも ibisOffice に 39、LibreOffice に 40、ONLYOFFICE に 42、Polaris Office に 43 文書で勝ち、ページ数一致も最多です（45/50）。エンジンの順位は言語で入れ替わります — ONLYOFFICE は英語 2 位・日本語 8 位、ibisOffice は英語 8 位・日本語 2 位 — これが言語ごとにブラインドを持つ理由です。過去の日本語セットは当時のエンジンで 0.842 / 0.802 / 0.802 / 0.857 / 0.905。1 サンプルなので、例の ±0.02 がそのまま付きます。</p>
 
       <figure class="chart-card">
         <h4>日本語ブラインドセット — 初見の 50 文書、Word との文書平均 SSIM（2026-11-03）</h4>
@@ -1301,7 +1376,7 @@ footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space
       </details>
       <details>
         <summary>Word とどれくらい同じ見た目になりますか？</summary>
-        <p>修正のターゲットには使わない初見文書だけの凍結ブラインドベンチマークで、Word とピクセル単位の SSIM を測定しています。英語 blind-J50（2026-11-03 凍結・測定、比較エンジンはすべて最新版）で Oxi は文書平均 0.924 で 11 エンジン中首位、Word とのページ数一致は 50 文書中 46 で最多。ONLYOFFICE が僅差で続き（0.921、43/50）、LibreOffice は 0.889（44/50）。日本語 blind-J50 では Oxi が 0.892 で ibisOffice（0.825）と LibreOffice（0.807）を上回り、ページ数一致も最多（45/50）です。エンジンの順位は言語によって入れ替わるため、言語ごとにブラインドセットを持っています。 比較チャートと方法は<a href="#accuracy">精度の節</a>を参照。</p>
+        <p>修正のターゲットには使わない初見文書だけの凍結ブラインドセットで、Word とピクセル単位の SSIM を測定しています。2026-12-06 の決勝（オープンソース 6 エンジン、真値は Word 16.0.20625.20174）で、Oxi は英語 49 文書で 0.927 と F-Office（0.988）に及ばず、日本語 100 文書では共通ページで F-Office と互角（0.955）、増減ページを 0 点で数えると首位（0.929）、ページ数一致も 100 文書中 93 でした。エンジンの順位は言語によって入れ替わるため、言語ごとにブラインドセットを持っています。 比較チャートと方法は<a href="#accuracy">精度の節</a>を参照。</p>
       </details>
       <details>
         <summary>対応している形式は？</summary>
