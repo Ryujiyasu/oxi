@@ -4821,8 +4821,8 @@ function runValue(plan, index, spot, source) {
   const cell = plan.cells[wrapped(index, plan.cells.length)];
   if (!cell) return '';
   try {
-    return '=' + translate_formula('=' + cell.formula,
-      spot.row - source.row, spot.col - source.col);
+    return asFormula(translate_formula('=' + cell.formula,
+      spot.row - source.row, spot.col - source.col));
   } catch (error) {
     // A formula the engine cannot read is left exactly as it was rather than
     // moved by guesswork: a reference that should have moved and did not is
@@ -4972,12 +4972,55 @@ function selectionText() {
   return selectionGrid(false).map(line => line.map(fieldOf).join('\t')).join('\n');
 }
 
-/** Put the selection on the clipboard, and remember what it holds. */
+/**
+ * The styles of the selected cells, keyed by their place in the block
+ * (`down,across`). A cell that is not there has no entry, and a paste leaves
+ * the cell it lands on wearing what it wore.
+ */
+function selectionStyles() {
+  const box = region();
+  const styles = new Map();
+  for (let row = box.top; row <= box.bottom; row++) {
+    for (let col = box.left; col <= box.right; col++) {
+      const held = heldAt(row, col);
+      if (held) styles.set(`${row - box.top},${col - box.left}`, { ...held.style });
+    }
+  }
+  return styles;
+}
+
+/**
+ * Put the selection on the clipboard, and remember what it holds: the cells
+ * as written, their formatting, and where they came from, so a paste here
+ * can move their formulas' references by how far they travelled.
+ */
 function copyOut(event) {
   const text = selectionText();
   event.clipboardData.setData('text/plain', text);
   event.clipboardData.setData('text/html', selectionHtml());
-  copied = { text, cells: selectionGrid(true) };
+  const box = region();
+  copied = { text, cells: selectionGrid(true), styles: selectionStyles(),
+    from: { row: box.top, col: box.left } };
+}
+
+/**
+ * A copied cell's text as it lands `rows` down and `cols` across from where
+ * it was copied. A formula's relative references move with it, as in Excel:
+ * =A1+B1 copied one row down is =A2+B2, and $A$1 stays. A formula the engine
+ * cannot read goes in as it was, the same as a fill does.
+ */
+function landed(text, rows, cols) {
+  if (!text.startsWith('=') || (rows === 0 && cols === 0)) return text;
+  try {
+    return asFormula(translate_formula(text, rows, cols));
+  } catch (error) {
+    return text;
+  }
+}
+
+/** The engine hands a moved formula back with its '='; make sure of one. */
+function asFormula(text) {
+  return text.startsWith('=') ? text : '=' + text;
 }
 
 function selectionHtml() {
@@ -5036,29 +5079,38 @@ function asGrid(text) {
 /**
  * Write `grid` into the sheet from the selection.
  *
- * `moving` is the block a cut marked, when this paste is completing one. The
- * cells it names have already been emptied, but their styles are wanted at the
- * far end: cutting a column of dates and pasting it somewhere else should not
- * turn them into serial numbers on the way.
+ * `carry` is what came with the cells when they were copied or cut here:
+ * - `styles`, their formatting. A cut's cells have already been emptied by
+ *   the time this runs, but their styles are wanted at the far end: a column
+ *   of dates should not arrive as serial numbers.
+ * - `from`, where a copy came from, so formulas move their references by the
+ *   distance travelled. A cut has none: Excel moves a cut formula as it is,
+ *   still pointing at the same cells.
+ * Text from anywhere else has no `carry`, and lands as it reads.
  */
-function pasteGrid(grid, moving) {
+function pasteGrid(grid, carry) {
   if (grid.length === 0) return;
   const box = region();
+  const styleOf = (down, across) => (carry ? carry.styles?.get(`${down},${across}`) : undefined);
+  const from = carry?.from;
   // One value into a selected block fills the block — the way it does in Excel,
   // and the reason anyone selects a block before pasting one thing.
   const single = grid.length === 1 && grid[0].length === 1;
   if (single && spread()) {
-    change(() => eachInRegion((row, col) => put(row, col, grid[0][0])));
+    change(() => eachInRegion((row, col) => put(row, col,
+      from ? landed(grid[0][0], row - from.row, col - from.col) : grid[0][0], styleOf(0, 0))));
     draw();
     paint();
+    // The selection stays where it is, so nothing else refreshes the bar.
+    formulaBox.value = contentOf(heldAt(at.row, at.col));
     return;
   }
   const top = single ? at.row : box.top;
   const left = single ? at.col : box.left;
   change(() => grid.forEach((line, down) => {
     line.forEach((text, across) => {
-      put(top + down, left + across, text,
-        moving ? moving.styles.get(`${down},${across}`) : undefined);
+      put(top + down, left + across,
+        from ? landed(text, top - from.row, left - from.col) : text, styleOf(down, across));
     });
   }));
   draw();
@@ -5100,15 +5152,7 @@ document.addEventListener('cut', (event) => {
   // The formatting travels with the cells. Cutting a column of dates and
   // pasting it elsewhere should not turn them into serial numbers on the way,
   // and by the time the paste runs the source has already been emptied.
-  const box = region();
-  const styles = new Map();
-  for (let row = box.top; row <= box.bottom; row++) {
-    for (let col = box.left; col <= box.right; col++) {
-      const held = heldAt(row, col);
-      if (held) styles.set(`${row - box.top},${col - box.left}`, { ...held.style });
-    }
-  }
-  cutFrom = { sheet: shown, ...box, styles };
+  cutFrom = { sheet: shown, ...region(), styles: copied.styles };
   paint();
 });
 
@@ -5134,9 +5178,10 @@ document.addEventListener('paste', (event) => {
         for (let col = moving.left; col <= moving.right; col++) put(row, col, '');
       }
     }
-    // Our own copy comes back as the cells it was, formulas and all; text
-    // from anywhere else is read as the values it shows.
-    pasteGrid(copied && copied.text === text ? copied.cells : asGrid(text), moving);
+    // Our own copy comes back as the cells it was, formulas and formatting
+    // and all; text from anywhere else is read as the values it shows.
+    const own = copied && copied.text === text;
+    pasteGrid(own ? copied.cells : asGrid(text), moving || (own ? copied : undefined));
   });
   paint();
 });
