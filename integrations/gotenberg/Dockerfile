@@ -13,7 +13,7 @@
 # the oxi module, and the oxidocs binary next to it. OXI_ENABLE=true is set
 # here; everything else is the official image's behaviour.
 
-ARG GOTENBERG_VERSION=9.1.0
+ARG GOTENBERG_VERSION=9.12.0
 ARG OXI_COMMIT=de905fbaddb2d38ce8c9c9638f6410b51d414fec
 
 FROM rust:1.93-trixie AS oxi-stage
@@ -26,7 +26,7 @@ RUN git init -q oxi && cd oxi \
 RUN cd oxi && cargo build --release -p oxidocs-cli \
     && cp target/release/oxidocs /oxidocs
 
-FROM golang:1.27.3-trixie AS gotenberg-stage
+FROM golang:1.27.4-trixie AS gotenberg-stage
 ARG GOTENBERG_VERSION
 WORKDIR /src
 COPY go.mod go.sum *.go ./

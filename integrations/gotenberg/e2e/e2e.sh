@@ -44,6 +44,9 @@ check "stages merge -> oxi"             oxi ""            -F "files=@$S/simple.d
 check "stages remediate PDF/A-2b -> oxi" oxi ""           -F "files=@$S/simple.docx" -F 'stages=[{"op":"remediate","profile":"PDF/A-2b"}]'
 check "landscape=true -> libreoffice"   libreoffice "option: landscape" -F "files=@$S/simple.docx" -F landscape=true
 check "nativePdfa -> libreoffice"       libreoffice "option: nativePdfa" -F "files=@$S/simple.docx" -F nativePdfa=PDF/A-2b
+check "locale=de-DE -> libreoffice"     libreoffice "option: locale" -F "files=@$S/simple.docx" -F locale=de-DE
+check "showTrackedChanges=false -> oxi" oxi ""            -F "files=@$S/simple.docx" -F showTrackedChanges=false
+check "failOnMissingFonts=true -> libreoffice" libreoffice "option: failOnMissingFonts" -F "files=@$S/simple.docx" -F failOnMissingFonts=true
 check "unsupported content -> libreoffice" libreoffice "unsupported-content" -F "files=@$S/unsupported.docx"
 check "xlsx -> libreoffice"             libreoffice "no-docx" -F "files=@$S/sheet.xlsx"
 check "opt-out header -> libreoffice"   libreoffice "requested" -H 'Gotenberg-Oxi: off' -F "files=@$S/simple.docx"

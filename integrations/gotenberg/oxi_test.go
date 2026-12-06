@@ -92,7 +92,6 @@ func run(t *testing.T, o *Oxi, files map[string]string, values map[string][]stri
 	}
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(req, rec)
-	ctx.SetEchoContext(c)
 	c.Set("context", ctx.Context)
 
 	var r result
