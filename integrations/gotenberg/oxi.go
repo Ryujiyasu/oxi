@@ -48,7 +48,7 @@ const (
 	convertRoutePath   = "/forms/libreoffice/convert"
 )
 
-// libreOfficeFields are the form fields the Gotenberg 9 LibreOffice route
+// libreOfficeFields are the form fields the Gotenberg 9.12 LibreOffice route
 // reads besides "stages". Each one asks LibreOffice for something Oxi does
 // not do, so a request that sets one to anything but its default goes to
 // LibreOffice. A field outside this list, and outside "stages", also goes
@@ -57,14 +57,14 @@ var libreOfficeFields = []string{
 	"addOriginalDocumentAsStream", "allowDuplicateFieldNames", "centerWindow", "convertOooTargetToPdfTarget",
 	"displayPDFDocumentTitle", "exportBookmarksToPdfDestination", "exportFormFields", "exportHiddenSlides",
 	"exportLinksRelativeFsys", "exportNotes", "exportNotesInMargin", "exportNotesPages", "exportOnlyNotesPages",
-	"exportPlaceholders", "hideViewerMenubar", "hideViewerToolbar", "hideViewerWindowControls", "initialPage",
-	"initialView", "landscape", "magnification", "nativeBookmarks", "nativeLosslessImageCompression",
-	"nativeMaxImageResolution", "nativePages", "nativePdfa", "nativePdfua", "nativeQuality",
-	"nativeReduceImageResolution", "nativeTaggedPdf", "nativeTiledWatermarkText", "nativeWatermarkColor",
-	"nativeWatermarkFont", "nativeWatermarkFontSize", "nativeWatermarkRotation", "nativeWatermarkText",
-	"openBookmarkLevels", "openInFullScreenMode", "pageLayout", "paperHeight", "paperSize", "paperWidth",
-	"password", "resizeWindowToInitialPage", "singlePage", "skipEmptyPages", "updateIndexes",
-	"useTransitionEffects", "zoom",
+	"exportPlaceholders", "failOnMissingFonts", "hideViewerMenubar", "hideViewerToolbar",
+	"hideViewerWindowControls", "initialPage", "initialView", "landscape", "locale", "magnification",
+	"nativeBookmarks", "nativeLosslessImageCompression", "nativeMaxImageResolution", "nativePages",
+	"nativePdfa", "nativePdfua", "nativeQuality", "nativeReduceImageResolution", "nativeTaggedPdf",
+	"nativeTiledWatermarkText", "nativeWatermarkColor", "nativeWatermarkFont", "nativeWatermarkFontSize",
+	"nativeWatermarkRotation", "nativeWatermarkText", "openBookmarkLevels", "openInFullScreenMode",
+	"pageLayout", "paperHeight", "paperSize", "paperWidth", "password", "resizeWindowToInitialPage",
+	"showTrackedChanges", "singlePage", "skipEmptyPages", "updateIndexes", "useTransitionEffects", "zoom",
 }
 
 // passThroughFields are handled the same whichever engine converts:
@@ -280,7 +280,7 @@ func (o *Oxi) claim(c *echo.Context, ctx *api.Context) (inputs []string, stages 
 	}
 
 	form := ctx.FormData()
-	stages, stageFiles, err := pdf.FormDataStages(form)
+	stages, stageFiles, err := o.processor.FormDataStages(form)
 	if err != nil || form.Validate() != nil {
 		// Let the LibreOffice route report the invalid stages as it always has.
 		return nil, nil, nil, "invalid-form"

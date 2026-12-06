@@ -10,7 +10,7 @@ A [Gotenberg](https://gotenberg.dev) 9 module that converts `.docx` to PDF with 
 ## Quick start
 
 ```sh
-docker run --rm -p 3000:3000 ghcr.io/ryujiyasu/gotenberg-oxi:9.1.0-oxi-de905fba
+docker run --rm -p 3000:3000 ghcr.io/ryujiyasu/gotenberg-oxi:latest
 
 curl -s -D - -o out.pdf \
   -F files=@report.docx \
@@ -18,9 +18,11 @@ curl -s -D - -o out.pdf \
 # Gotenberg-Engine: oxi
 ```
 
+Each published image is also tagged `<gotenberg version>-oxi-<oxi commit>`, such as `9.12.0-oxi-<commit>`; the measured image of [Measured](#measured) is `9.1.0-oxi-de905fba`.
+
 To build it yourself instead (about 15 minutes, most of it the Rust build): `docker build -t gotenberg-oxi .` in this directory. `--build-arg OXI_COMMIT=<commit>` picks the Oxi version.
 
-The image is the official `gotenberg/gotenberg:9.1.0` with two changes: its `gotenberg` binary is rebuilt with this module, and `oxidocs` is installed beside it. The image sets `OXI_ENABLE=true`. Chromium, LibreOffice, the PDF engines and every other route behave as in the official image.
+The image is the official `gotenberg/gotenberg:9.12.0` with two changes: its `gotenberg` binary is rebuilt with this module, and `oxidocs` is installed beside it. The image sets `OXI_ENABLE=true`. Chromium, LibreOffice, the PDF engines and every other route behave as in the official image.
 
 ## Which engine converts a request
 
