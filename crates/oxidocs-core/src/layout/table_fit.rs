@@ -6339,7 +6339,7 @@ impl<'a> TableFitLayouter<'a> {
                                                 // Word, two in Oxi) pushed the page's last paragraph to p3.
                                                 // (Not on a proportional face -- OXI_PROP_PAIR, as the render.)
                                                 let close_kern = kern
-                                                    && super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
+                                                    && super::cell_pair_billed_half(self.compat_mode, self.compat_mode_explicit, &para.alignment, ch)
                                                     && !['\u{3001}', '\u{3002}'].iter()
                                                         .all(|&m| { let w = cm.char_width_em(m); w > 0.0 && w < 0.99 });
                                                 ((legacy || close_kern) && kinsoku::is_yakumono_closing(ch)
@@ -6603,11 +6603,11 @@ impl<'a> TableFitLayouter<'a> {
                                             let pair_end_credit = if !crate::env_flag!("OXI_CELL_KERN_PAIR_DISABLE")
                                                 && !(self.compat_mode < 15 && self.compress_punctuation)
                                                 // the pair is billed at half already (OXI_CELL_KERN_CLOSE_PAIR)
-                                                && !super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
                                                 && kinsoku::is_yakumono_trigger(ch)
                                                 && (s586_run_offset + s586_ci).checked_sub(1)
                                                     .and_then(|i| s586_para_chars.get(i).copied())
-                                                    .is_some_and(|p| kinsoku::is_yakumono_closing(p) && crate::font::is_fullwidth(p))
+                                                    .is_some_and(|p| kinsoku::is_yakumono_closing(p) && crate::font::is_fullwidth(p)
+                                                        && !super::cell_pair_billed_half(self.compat_mode, self.compat_mode_explicit, &para.alignment, p))
                                                 && run.style.kern.or_else(|| para.style.default_run_style.as_ref().and_then(|r| r.kern))
                                                     .map_or(false, |kv| kv > 0.0 && font_size >= kv)
                                                 && !['\u{3001}', '\u{3002}'].iter()
@@ -8869,8 +8869,9 @@ impl<'a> TableFitLayouter<'a> {
                                     {
                                         // OXI_CELL_KERN_CLOSE_PAIR: the wrap now bills a kerned closing
                                         // pair at half too, so its pieces only redistribute, as legacy.
-                                        let legacy = (self.compat_mode < 15 && self.compress_punctuation)
-                                            || super::cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment);
+                                        let legacy = self.compat_mode < 15 && self.compress_punctuation;
+                                        let billed = |c: char| legacy
+                                            || super::cell_pair_billed_half(self.compat_mode, self.compat_mode_explicit, &para.alignment, c);
                                         for line in lines.iter_mut() {
                                             let firsts: Vec<Option<char>> = line.iter().map(|f| f.0.chars().next()).collect();
                                             let mut out = Vec::with_capacity(line.len());
@@ -8896,7 +8897,8 @@ impl<'a> TableFitLayouter<'a> {
                                                     .collect();
                                                 let tail_pair = chars.last().copied().is_some_and(half)
                                                     && firsts.get(fi + 1).copied().flatten().is_some_and(kinsoku::is_yakumono_trigger);
-                                                if cuts.is_empty() && (!tail_pair || legacy) {
+                                                let tail_billed = chars.last().copied().is_some_and(|c| billed(c));
+                                                if cuts.is_empty() && (!tail_pair || tail_billed) {
                                                     out.push(frag);
                                                     continue;
                                                 }
@@ -8906,17 +8908,15 @@ impl<'a> TableFitLayouter<'a> {
                                                     self.registry.char_width_pt_with_fallback(c, fs, fm)
                                                 };
                                                 let mut total = frag.2;
-                                                if !legacy {
-                                                    total -= cuts.len() as f32 * fs * 0.5;
-                                                    if tail_pair { total -= fs * 0.5; }
-                                                }
+                                                total -= cuts.iter().filter(|&&i| !billed(chars[i - 1])).count() as f32 * fs * 0.5;
+                                                if tail_pair && !tail_billed { total -= fs * 0.5; }
                                                 let mut bounds = vec![0usize];
                                                 bounds.extend(cuts.iter().copied());
                                                 bounds.push(chars.len());
                                                 let mut pieces: Vec<(String, f32)> = bounds.windows(2).map(|w| {
                                                     let piece = &chars[w[0]..w[1]];
                                                     let mut width: f32 = piece.iter().map(|&c| natural(c)).sum();
-                                                    if w[1] < chars.len() || (tail_pair && !legacy) {
+                                                    if w[1] < chars.len() || (tail_pair && !tail_billed) {
                                                         width -= fs * 0.5;
                                                     }
                                                     (piece.iter().collect(), width)

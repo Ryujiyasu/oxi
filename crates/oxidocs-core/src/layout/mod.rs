@@ -141,16 +141,30 @@ fn s958_center_slack(center_tab_stop_tw: Option<(i32, i32)>, current_width_tw: i
 /// (`_pb_cellpair_gen.py` center / left arms). A justified cell already credits its
 /// marks' compression capacity, so billing the pair at half there counts the same
 /// marks twice (tests/fixtures/cell_pair_boundaries kern_15: «甲乙、「丙丁戊己庚|辛»).
-/// HELD OPT-IN (OXI_CELL_KERN_CLOSE_PAIR=1, default OFF = byte-identical): even on
+/// Default ON since 2026-12-06 (opt-out OXI_CELL_KERN_CLOSE_PAIR_DISABLE), scoped by
+/// cell_pair_billed_half to bracket-led pairs. Before that it was held because, even on
 /// left-aligned cells the fixture's kern_15 / compress_15 MS Mincho arms then hold
 /// «辛» that Word wraps -- the existing cell credits already cover part of the pair,
 /// so the half bill over-fits. Both truths agree the pair is half (9 marks-and-kanji
 /// fit 89.2pt only at 89.25); the credit stack has to be untangled first.
 pub(crate) fn cell_close_pair_on(compat_mode: u32, explicit: bool, align: &crate::ir::Alignment) -> bool {
-    crate::env_flag!("OXI_CELL_KERN_CLOSE_PAIR")
+    !crate::env_flag!("OXI_CELL_KERN_CLOSE_PAIR_DISABLE")
         && explicit
         && compat_mode >= 15
         && !matches!(align, crate::ir::Alignment::Justify | crate::ir::Alignment::Distribute)
+}
+
+/// OXI_CELL_PAIR_BRACKET (2026-12-06, default ON with OXI_CELL_KERN_CLOSE_PAIR, opt-out
+/// _DISABLE): the cell wrap bills a kerned closing pair at half only when its first mark is a
+/// closing BRACKET; a pair led by «、。，．» stays whole at wrap time (its compression is the
+/// punctuation-capacity credit's). devS crawl__3616ea58 (HG丸 M-PRO 11, kern 2, c15, centred
+/// 9000tw cell): Word fits «…（週１時間）、「職業（作業）」…（週８時間）» (41 marks, «）、» «）」»
+/// at 5.52) in one 439pt line; tests/fixtures/cell_pair_boundaries kern_15 / compress_15
+/// (ＭＳ 明朝, left): «甲乙、「丙丁戊己庚|辛» and «甲乙。）丙丁戊己庚|辛» wrap, «甲乙（（…辛» holds.
+pub(crate) fn cell_pair_billed_half(compat_mode: u32, explicit: bool, align: &crate::ir::Alignment, first: char) -> bool {
+    cell_close_pair_on(compat_mode, explicit, align)
+        && (crate::env_flag!("OXI_CELL_PAIR_BRACKET_DISABLE")
+            || !matches!(first, '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}' | '\u{FF64}' | '\u{FF61}'))
 }
 
 /// OXI_BALANCE_PROP_KANA (2026-12-02, default ON, opt-out _DISABLE): under
@@ -23521,7 +23535,7 @@ cells={} pitch={:.2} text={:?}",
                         .map_or(false, |k| k > 0.0 && font_size >= k);
                     // OXI_CELL_KERN_CLOSE_PAIR: as the cell wrap (table_fit).
                     let close_kern = kern
-                        && cell_close_pair_on(self.compat_mode, self.compat_mode_explicit, &para.alignment)
+                        && cell_pair_billed_half(self.compat_mode, self.compat_mode_explicit, &para.alignment, ch)
                         && !['\u{3001}', '\u{3002}'].iter()
                             .all(|&m| { let w = cm.char_width_em(m); w > 0.0 && w < 0.99 });
                     ((legacy || close_kern) && kinsoku::is_yakumono_closing(ch) && kinsoku::is_yakumono_trigger(next))
