@@ -984,6 +984,7 @@ function render() {
 
 // ---- engine ----------------------------------------------------------------
 import init, { parse_presentation, edit_pptx_with_splits, edit_pptx_structure } from './oxidocs_wasm.js';
+import { launchFile } from './desktop-launch.js';
 
 const btnSample = document.getElementById('btnSample');
 say(t('loading'));
@@ -1869,6 +1870,13 @@ applyLang();
 // Put back whatever this browser was last showing, before anything else asks
 // for a file.
 (async () => {
+  // The desktop app started with a .pptx opens that, not the deck kept from last time.
+  const launched = await launchFile('slides');
+  if (launched) {
+    await open(launched.name, new Uint8Array(await launched.arrayBuffer()));
+    window.__oxiSlidesReady = true;
+    return;
+  }
   const kept = await keptDeck();
   if (!kept || !kept.bytes) { window.__oxiSlidesReady = true; return; }
   let at = 0;

@@ -653,6 +653,7 @@ body.mm-previewing .page-canvas{outline:2px dashed var(--accent);outline-offset:
 
 <script type="module">
 import { renderVerticalText } from '../docs/vertical-text.js';
+import { launchFile } from '../docs/desktop-launch.js';
 import { textBaseline } from '../docs/text-baseline.js';
 import { drawRegisteredText } from '../docs/runtime-font-glyph.js';
 import * as fontApi from './oxidocs_wasm.js';
@@ -4866,7 +4867,10 @@ applyI18n();
 // The page opens on a blank document, ready to type in, as Word does (the
 // site, the desktop app). VS Code brings its own file, and the headless
 // renderer has drawn the one it was given.
-if (typeof acquireVsCodeApi !== 'function' && !window.__oxiHeadless && !currentDocx) doNew();
+// The desktop app started with a .docx opens that instead.
+const launched = await launchFile('docs');
+if (launched) await openFile(launched);
+else if (typeof acquireVsCodeApi !== 'function' && !window.__oxiHeadless && !currentDocx) doNew();
 </script>
 </body>
 </html>

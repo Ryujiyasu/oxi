@@ -9,15 +9,7 @@
     "devUrl": "http://localhost:8080/web/"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Oxidocs",
-        "width": 1280,
-        "height": 900,
-        "resizable": true,
-        "fullscreen": false
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     },
@@ -49,6 +41,12 @@
         "language": [
           "en-US",
           "ja-JP"
+        ],
+        "fragmentPaths": [
+          "windows/shortcuts.wxs"
+        ],
+        "componentRefs": [
+          "OxiEditorShortcuts"
         ]
       },
       "nsis": {
@@ -56,7 +54,8 @@
           "English",
           "Japanese"
         ],
-        "displayLanguageSelector": true
+        "displayLanguageSelector": true,
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "macOS": {
@@ -69,6 +68,36 @@
           "libgtk-3-0"
         ]
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "docx"
+        ],
+        "name": "Oxidocs.Document",
+        "description": "Word document",
+        "role": "Editor",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      },
+      {
+        "ext": [
+          "xlsx",
+          "xlsm"
+        ],
+        "name": "Oxicells.Workbook",
+        "description": "Excel workbook",
+        "role": "Editor",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      },
+      {
+        "ext": [
+          "pptx"
+        ],
+        "name": "Oxislides.Presentation",
+        "description": "PowerPoint presentation",
+        "role": "Editor",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      }
+    ]
   }
 }

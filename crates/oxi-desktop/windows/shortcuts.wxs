@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start-menu entries for the three editors (.msi; setup.exe gets the same
+     from hooks.nsh). Each starts the one app at its editor (the app= flag read
+     in src/main.rs), beside the app's own entry in ApplicationProgramsFolder,
+     and goes with it on uninstall. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="OxiEditorShortcuts" Guid="*">
+        <Shortcut Id="OxidocsShortcut" Name="Oxidocs" Description="Oxidocs (.docx)"
+                  Target="[INSTALLDIR]oxi-desktop.exe" Arguments="--app=docs" Icon="ProductIcon" WorkingDirectory="INSTALLDIR"/>
+        <Shortcut Id="OxicellsShortcut" Name="Oxicells" Description="Oxicells (.xlsx)"
+                  Target="[INSTALLDIR]oxi-desktop.exe" Arguments="--app=sheets" Icon="ProductIcon" WorkingDirectory="INSTALLDIR"/>
+        <Shortcut Id="OxislidesShortcut" Name="Oxislides" Description="Oxislides (.pptx)"
+                  Target="[INSTALLDIR]oxi-desktop.exe" Arguments="--app=slides" Icon="ProductIcon" WorkingDirectory="INSTALLDIR"/>
+        <RegistryValue Root="HKCU" Key="Software\oxi\Oxi" Name="Editor Shortcuts"
+                       Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

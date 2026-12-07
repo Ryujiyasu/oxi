@@ -638,6 +638,7 @@ End Sub</textarea>
 
 <script type="module">
 import { bindVbaFileDownloads } from './vba-file-downloads.js';
+import { launchFile } from '../docs/desktop-launch.js';
 import init, { parse_spreadsheet, format_cell_number, edit_xlsx,
                edit_xlsx_from_workbook, save_spreadsheet_vba_source, recalculate_spreadsheet,
                translate_formula, shift_band, rename_sheet,
@@ -7101,7 +7102,10 @@ try {
 } catch { /* a webview without storage keeps it hidden */ }
 applyLang();
 await init();
-await openSample();
+// The desktop app started with a workbook opens that rather than a blank one.
+const launched = await launchFile('sheets');
+if (launched) await open(await launched.arrayBuffer(), launched.name, launched.lastModified);
+else await openSample();
 </script>
 </body>
 </html>
