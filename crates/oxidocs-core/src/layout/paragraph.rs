@@ -8186,7 +8186,8 @@ impl<'a> ParagraphLayouter<'a> {
                         let (sc, cs) = if crate::env_flag!("OXI_S672_SCALE_DISABLE") { (1.0, 0.0) } else {
                             (f.style.text_scale.map_or(1.0, |s| s / 100.0), neg_cs(&f.style))
                         };
-                        let tw: f32 = f.text.chars().map(|c| m.char_width_em(c) * fs * sc + cs).sum();
+                        // OXI_TRACK_DESIGN_WIDTH: a letter the table lacks at its drawn width
+                        let tw: f32 = f.text.chars().map(|c| self.registry.design_width_em(c, m) * fs * sc + cs).sum();
                         (f.width + frag_width_adjustments[fi], tw)
                     })
                     .fold((0.0_f32, 0.0_f32), |(a, b), (c, d)| (a + c, b + d))
@@ -10302,7 +10303,7 @@ impl<'a> ParagraphLayouter<'a> {
                     let true_w: f32 = frag
                         .text
                         .chars()
-                        .map(|c| frag_metrics.char_width_em(c) * resolved_font_size * sc + cs)
+                        .map(|c| self.registry.design_width_em(c, frag_metrics) * resolved_font_size * sc + cs)
                         .sum();
                     // OXI_LATINX_KERN (2026-11-17): the word's kerned pairs move the next
                     // word too -- the element is already sized with them (KERNBREAK), but

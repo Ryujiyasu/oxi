@@ -2391,6 +2391,32 @@ impl FontMetricsRegistry {
         Some(em * font_size)
     }
 
+    /// `FontMetrics::char_width_em`, except that a character the measured table
+    /// lacks takes the face's own design advance (installed copy, then catalog)
+    /// where `char_width_em` would guess half an em. This is the advance the glyph
+    /// is drawn with, for code that tracks where drawn text really ends.
+    ///
+    /// OXI_TRACK_DESIGN_WIDTH (2026-12-08, default ON, opt-out _DISABLE):
+    /// S672's true-width track placed every word after the guess, while the
+    /// element it emitted had the design width; in the browser (no installed
+    /// fonts, Arial's table ASCII only) «phi phí phi» drew «phí» 2.44pt short of
+    /// the next word and «Số: 12 · Ngày» left a 1.84pt hole after «·».
+    pub fn design_width_em(&self, c: char, metrics: &FontMetrics) -> f32 {
+        let guessed = !metrics.char_widths.contains_key(&c)
+            && !is_zero_width_char(c)
+            && !is_nonspacing_kana_mark(c)
+            && !matches!(c, '\u{2011}' | '\u{00A0}')
+            && !is_fullwidth(c)
+            && !is_halfwidth_katakana(c)
+            && !(s1416_jis_fullwidth(c) && metrics.is_jis_fullwidth_face());
+        if guessed && !crate::env_flag!("OXI_TRACK_DESIGN_WIDTH_DISABLE") {
+            if let Some(em) = self.runtime_width_fallback(c, 1.0, metrics) {
+                return em + metrics.synthetic_bold_advance;
+            }
+        }
+        metrics.char_width_em(c)
+    }
+
     /// Pre-resolve the GDI character width map for a given font family and font size.
     /// Returns the ppem-specific width map (codepoint → width_px), avoiding
     /// repeated HashMap lookups in per-character loops.
