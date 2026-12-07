@@ -876,11 +876,14 @@ dependencies = [
  "oxidocs-fonts",
  "oxipdf-core",
  "oxislides-core",
+ "png",
  "rustybuzz",
  "serde",
  "subsetter",
  "tiny-skia",
  "ttf-parser",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

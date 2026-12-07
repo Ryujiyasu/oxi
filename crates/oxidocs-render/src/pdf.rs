@@ -329,20 +329,23 @@ pub fn layout_to_pdf(
                     }
                 }
                 oxidocs_core::layout::LayoutContent::Image { data, .. } => {
-                    if data.is_empty() {
+                    // The layout carries the stored picture file; the XObject wants its
+                    // decoded samples at their own size. A format this cannot read
+                    // (EMF, WMF, ...) draws nothing rather than noise.
+                    let Some(px) = crate::pdf_image::decode(data) else {
                         continue;
-                    }
+                    };
                     contents.push(ContentElement::Image(ImageData {
                         x: elem.x as f64,
                         y: elem.y as f64,
                         width: elem.width as f64,
                         height: elem.height as f64,
-                        data: data.clone(),
-                        color_space: ColorSpace::DeviceRgb,
+                        data: px.data,
+                        color_space: px.color_space,
                         bits_per_component: 8,
-                        pixel_width: elem.width as u32,
-                        pixel_height: elem.height as u32,
-                        alpha: None,
+                        pixel_width: px.width,
+                        pixel_height: px.height,
+                        alpha: px.alpha,
                     }));
                 }
                 // WordArt watermark: not drawn in the wasm PDF export yet
