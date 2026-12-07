@@ -10,8 +10,10 @@
 //! Vietnamese letter (Đ ư ờ ề ...) fell to 0.5em in WASM while the real
 //! glyphs are wider: «Điều» measured 21.34pt for 24.68pt of ink and the
 //! next word was drawn over the space («Điềukhoản»). On Windows the
-//! installed arial.ttf answered, which hid the fault. Expected advances
-//! are Arial's own hmtx (arial.ttf / arialbd.ttf, 2048 units per em).
+//! installed arial.ttf answered, which hid the fault. Cells priced «í» off
+//! the GDI pixel map instead (Arial hints it to 3px at 16ppem, narrower than
+//! «i»): 2.25pt for a 3.334pt glyph. Expected advances are Arial's own hmtx
+//! (arial.ttf / arialbd.ttf, 2048 units per em).
 
 use oxidocs_core::font::FontMetricsRegistry;
 
@@ -26,8 +28,10 @@ fn vietnamese_letters_take_design_advances_without_installed_fonts() {
     std::env::set_var("OXI_S1171_DISABLE", "1");
 
     let registry = FontMetricsRegistry::load();
-    let cases: [(&str, char, f32); 8] = [
+    let cases: [(&str, char, f32); 10] = [
         ("Arial", 'Đ', 1479.0),
+        ("Arial", 'í', 569.0),
+        ("Arial", 'à', 1139.0),
         ("Arial", 'ề', 1139.0),
         ("Arial", 'ư', 1371.0),
         ("Arial", 'ờ', 1343.0),

@@ -2317,6 +2317,23 @@ impl FontMetricsRegistry {
                 return w;
             }
         }
+        // OXI_RUNTIME_BEFORE_GDI on this path too (2026-12-08, opt-out
+        // OXI_RUNTIME_BEFORE_GDI_CELLS_DISABLE): a Latin face whose measured table
+        // lacks the glyph takes its design advance before the pixel map, as the body
+        // line break (char_width_pt_with_gdi_map) already does. Arial's hinted «í» is
+        // 3px at 16ppem, narrower than «i»: cells priced it 2.25pt at 12pt where the
+        // body and the drawn glyph use 3.334, so Vietnamese cell text was fitted short.
+        if !crate::env_flag!("OXI_RUNTIME_BEFORE_GDI_DISABLE")
+            && !crate::env_flag!("OXI_RUNTIME_BEFORE_GDI_CELLS_DISABLE")
+            && !metrics.char_widths.is_empty()
+            && metrics.units_per_em != 256
+            && !is_cjk_font_family(&metrics.family)
+            && (!is_fullwidth(c) || latin_face_symbol(c))
+        {
+            if let Some(w) = self.runtime_width_fallback(c, font_size, metrics) {
+                return w;
+            }
+        }
         // GDI hinting override: fallback for fonts not in compact.json
         let ppem = (font_size * 96.0 / 72.0).round() as u32;
         if let Some(char_widths) = gdi_widths::widths(&metrics.family, ppem) {
