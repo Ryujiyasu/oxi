@@ -2371,8 +2371,23 @@ impl FontMetricsRegistry {
             else if let Some(b) = f.strip_suffix(" Bold") { (b, true, false) }
             else if let Some(b) = f.strip_suffix(" Italic") { (b, false, true) }
             else { (f, false, false) };
-        let rt = crate::font::runtime::resolve(fam, bold, italic)?;
-        let &em = rt.char_widths.get(&c)?;
+        if let Some(rt) = crate::font::runtime::resolve(fam, bold, italic) {
+            if let Some(&em) = rt.char_widths.get(&c) {
+                return Some(em * font_size);
+            }
+        }
+        // OXI_CATALOG_DESIGN_WIDTH (2026-12-08, default ON, opt-out _DISABLE): a host
+        // with no installed face (WASM, Linux) asks the catalog copy of the same face, whose
+        // advances are the Windows hmtx itself (Arial / Arial Bold: 48 of 48 Vietnamese letters
+        // equal arial.ttf / arialbd.ttf). Arial's calibrated table stops at ASCII, so in the
+        // browser every Vietnamese letter fell to the half-em guess: «Điều» measured 21.34pt for
+        // 24.68pt of ink and the next word was drawn over the space. Installed hosts answer
+        // above and are unchanged.
+        if crate::env_flag!("OXI_CATALOG_DESIGN_WIDTH_DISABLE") {
+            return None;
+        }
+        let cat = catalog::resolve(fam, bold, italic)?;
+        let &em = cat.char_widths.get(&c)?;
         Some(em * font_size)
     }
 
