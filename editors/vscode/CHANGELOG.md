@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.23
+
+- **PowerPoint text formatting is saved.** Bold, italic, underline, size,
+  colour and alignment (left, centre, right and the new Justify) now go
+  into the file, not only onto the screen. They apply to the selected
+  characters, even part of a word; with only the caret, to the word it is
+  in; with a shape selected, to all of its text. Each change is one undo
+  step.
+- **Shape fill in PowerPoint.** Home › Drawing sets a selected shape's fill
+  colour, or no fill.
+- **A right-click menu on the spreadsheet cells:** cut, copy, paste; insert
+  and delete rows and columns; clear contents or formats; fill down and
+  right; sort; filter; hide and unhide; row height, column width and
+  AutoFit; comments, links and drop-down lists.
+- **Sort and Filter in the spreadsheet.** Sort A→Z or Z→A by the cursor's
+  column. Filter puts a button on each heading: sort by that column, or
+  tick the values to show. Ctrl+Shift+L turns the filter on and off;
+  Ctrl+D and Ctrl+R fill down and right.
+- **Undo reaches the saved file.** Undoing a chart, pivot table or comment
+  in a spreadsheet no longer brings it back when you save.
+
 ## 0.9.22
 
 - **Move, resize and delete shapes in PowerPoint.** Click a shape, picture
