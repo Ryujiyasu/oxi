@@ -4043,10 +4043,12 @@ function restore(built, side) {
     // A pivot table or Solver's answer came as a new file, so the file goes
     // back with the workbook.
     const file = swap[side === 'was' ? 'wasSource' : 'nowSource'];
-    if (file) {
-      source = file;
-      closeVbaProject();
-    }
+    if (file) source = file;
+    // The macro engine keeps the workbook it last ran on, and the save goes
+    // through it: left running, it would write back what was just undone (a
+    // comment the cell menu added came back in the saved file). It starts
+    // afresh from the workbook put back, as it does when a file is opened.
+    closeVbaProject();
     beyondValues = true;
   }
   for (let i = built.cells.length - 1; i >= 0; i--) {
