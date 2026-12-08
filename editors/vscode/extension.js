@@ -474,7 +474,8 @@ function withWebviewHead(html, webview, mediaRoot, page, extraHead = '') {
       // new and open buttons, and the drop sign. Add-ins too: their page is a
       // frame from the web, which the webview's policy does not load.
       ? ['header > .name', 'header > .what', '#reset', '#fresh', 'header label.file', '#drop', '#addins']
-      : ['#landingHeader', '#dropZone', '#sampleButtons', '.side-door', '#toolbar']
+      // The title bar's Open, as on the Word page.
+      : ['#landingHeader', '#dropZone', '#sampleButtons', '.side-door', '#toolbar', '#tbOpen']
   ).join(', ');
 
   const head =
