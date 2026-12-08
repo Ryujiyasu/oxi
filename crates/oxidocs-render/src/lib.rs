@@ -13,6 +13,7 @@
 pub mod font_program;
 pub mod fonts;
 pub mod pdf;
+mod pdf_image;
 #[cfg(feature = "raster")]
 pub mod raster;
 #[cfg(feature = "xlsx")]
