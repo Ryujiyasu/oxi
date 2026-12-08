@@ -212,7 +212,7 @@ globalThis.fetch = async (what) => {
 
 // The script imports the wasm glue by a relative path, so it has to run from
 // beside it rather than from a data URL or a scratch directory.
-const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(page)[1].replaceAll('./oxidocs_wasm.js', bindingURL);
+const script = /<script type="module">([\s\S]*?)<\/script>/.exec(page)[1].replaceAll('./oxidocs_wasm.js', bindingURL);
 const under = join(here, '_page_under_test.mjs');
 await writeFile(under, script);
 let broke = null;

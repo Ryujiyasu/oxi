@@ -470,11 +470,12 @@ function withWebviewHead(html, webview, mediaRoot, page, extraHead = '') {
       '#fmNew', '#fmOpen', '#fmCopy', '#fmPrint', '#fmRename',
     ]
     : page === 'xlsx-demo.html'
-      // The site's name and lede (a link away from the editor), the sample,
-      // new and open buttons, and the drop sign. Add-ins too: their page is a
-      // frame from the web, which the webview's policy does not load.
-      ? ['header > .name', 'header > .what', '#reset', '#fresh', 'header label.file', '#drop', '#addins']
-      : ['#landingHeader', '#dropZone', '#sampleButtons', '.side-door', '#toolbar']
+      // The sample, new and open buttons, and the drop sign. Add-ins too:
+      // their page is a frame from the web, which the webview's policy does
+      // not load.
+      ? ['#reset', '#fresh', '.tb label.file', '#drop', '#addins']
+      // The title bar's Open, as on the Word page.
+      : ['#landingHeader', '#dropZone', '#sampleButtons', '.side-door', '#toolbar', '#tbOpen']
   ).join(', ');
 
   const head =

@@ -32,9 +32,10 @@ for (const name of [
 ]) {
   cpSync(join(docs, name), join(web, name));
 }
-// The spreadsheet editor's row model, its VBA worker, and the workbook it
-// opens on start.
+// The frame the editors share (office-shell.js), the spreadsheet editor's row
+// model, its VBA worker, and the workbook it opens on start.
 for (const name of [
+  'office-shell.js',
   'row-model.js',
   'vba-runner.js',
   'vba-worker.js',
