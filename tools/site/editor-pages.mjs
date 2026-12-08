@@ -69,7 +69,11 @@ ${jsonLd(app, lang, url)}${uiLang}
 
 /** Reads web/<source>, for exact replacements that fail loudly when the page moves on. */
 function editor(source, page) {
-  let html = fs.readFileSync(path.join(root, 'web', source), 'utf8');
+  // The pages load the site's shared modules as '../docs/name.js' (beside
+  // them in web/, docs/ is one folder up). The site serves docs/ at its
+  // root, so those become './name.js'.
+  let html = fs.readFileSync(path.join(root, 'web', source), 'utf8')
+    .replace(/(['"])\.\.\/docs\//g, '$1./');
   return {
     map(fn) { html = fn(html); },
     swap(what, from, to) {
@@ -79,6 +83,11 @@ function editor(source, page) {
       html = html.replace(from, to);
     },
     done() {
+      // A module asked for anywhere but beside the page is one the site
+      // does not have: the spreadsheet editor sat at "Loading the engine…"
+      // for days on a 404 for ../docs/desktop-launch.js.
+      const astray = html.match(/(?:from|import)\s*\(?\s*['"](?!\.\/|https?:)([^'"]+\.m?js)['"]/);
+      if (astray) throw new Error(`${page} loads ${astray[1]}, which is not beside it on the site`);
       // Every module the page loads must be there.
       for (const m of html.matchAll(/(?:from|import)\s*\(?\s*['"]\.\/([\w.-]+\.js)['"]/g)) {
         if (!fs.existsSync(path.join(out, m[1]))) {
@@ -107,9 +116,6 @@ function withAbout(p, app, lang) {
 // --- Word -------------------------------------------------------------------
 for (const lang of ['en', 'ja']) {
   const p = editor('docs.html', pageOf('docs', lang));
-  // web/docs.html loads the site's shared modules as '../docs/name.js'. The
-  // site serves docs/ at its root, so those become './name.js'.
-  p.map((html) => html.replace(/(['"])\.\.\/docs\//g, '$1./'));
   p.swap('the <title>', '<title>Oxidocs</title>', siteHead('docs', lang)
     + '\n<link rel="icon" type="image/x-icon" href="./favicon.ico">');
   p.swap('the logo', '<span class="logo">Oxidocs</span>',
