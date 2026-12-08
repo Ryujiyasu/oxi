@@ -125,6 +125,14 @@ jobs:
           # The three editors are the pages the VS Code extension opens.
           node tools/site/editor-pages.mjs public
           ls -la public/oxidocs_wasm_bg.wasm
+          # GitLab Pages sends a file's .gz twin to a browser that accepts
+          # gzip, and it sends nothing compressed otherwise: the engine went
+          # out as 64 MB where 25 MB would do. -n keeps the tarball's hash
+          # reproducible.
+          find public -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.html' \
+            -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) \
+            -size +1k -exec gzip -9 -n -k {} +
+          ls -la public/oxidocs_wasm_bg.wasm.gz
           # Byte-reproducible, so an unchanged site gives an unchanged hash.
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - public | gzip -n -9 > site.tar.gz
           sha256sum site.tar.gz | tee site.tar.gz.sha256
