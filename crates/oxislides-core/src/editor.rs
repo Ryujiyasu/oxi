@@ -498,6 +498,151 @@ fn runs_of_slide(xml: &str) -> Vec<Vec<Vec<String>>> {
     shapes
 }
 
+/// Cut one run of a slide into several at character offsets `at`, each piece
+/// a copy of the run with its own share of the text: the same properties,
+/// the same everything but the `<a:t>`. This is how part of a run gets a look
+/// of its own -- the run is the unit a format applies to, so bolding one word
+/// of a sentence first makes that word a run.
+///
+/// `shape`, `paragraph` and `run` count as every other edit here does (the
+/// `p:sp` / `p:pic` of the shape tree, then `a:p`, then `a:r`). Offsets are in
+/// characters (Unicode scalar values) and must fall strictly inside the run's
+/// text; any that do not are ignored, and with none left the slide comes back
+/// unchanged.
+pub(crate) fn split_run_xml(
+    xml: &str,
+    shape: usize,
+    paragraph: usize,
+    run: usize,
+    at: &[usize],
+) -> Result<String, PptxError> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let write = |w: &mut Writer<Cursor<Vec<u8>>>, ev: Event<'_>| {
+        w.write_event(ev).map_err(|e| PptxError::InvalidData(e.to_string()))
+    };
+    let (mut in_tree, mut in_shape, mut in_para) = (false, false, false);
+    let (mut shape_idx, mut para_idx, mut run_idx) = (0usize, 0usize, 0usize);
+    // The target run's events, from its opening tag to its close.
+    let mut held: Option<Vec<Event<'static>>> = None;
+    let mut depth = 0usize;
+    loop {
+        let ev = reader.read_event().map_err(PptxError::Xml)?;
+        if let Some(events) = held.as_mut() {
+            match &ev {
+                Event::Start(_) => depth += 1,
+                Event::End(_) => depth -= 1,
+                Event::Eof => return Err(PptxError::InvalidData("unterminated run".into())),
+                _ => {}
+            }
+            events.push(ev.into_owned());
+            if depth == 0 {
+                let events = held.take().expect("just checked");
+                for piece in split_run_events(&events, at) {
+                    for e in piece {
+                        write(&mut writer, e)?;
+                    }
+                }
+                run_idx += 1;
+            }
+            continue;
+        }
+        match &ev {
+            Event::Eof => break,
+            Event::Start(e) => match local_name(e.name().as_ref()).as_str() {
+                "spTree" => {
+                    in_tree = true;
+                    shape_idx = 0;
+                }
+                "sp" | "pic" if in_tree => {
+                    in_shape = true;
+                    para_idx = 0;
+                }
+                "p" if in_shape => {
+                    in_para = true;
+                    run_idx = 0;
+                }
+                "r" if in_para && (shape_idx, para_idx, run_idx) == (shape, paragraph, run) => {
+                    held = Some(vec![ev.into_owned()]);
+                    depth = 1;
+                    continue;
+                }
+                _ => {}
+            },
+            Event::End(e) => match local_name(e.name().as_ref()).as_str() {
+                "spTree" => in_tree = false,
+                "sp" | "pic" if in_shape => {
+                    in_shape = false;
+                    shape_idx += 1;
+                }
+                "p" if in_para => {
+                    in_para = false;
+                    para_idx += 1;
+                }
+                "r" if in_para => run_idx += 1,
+                _ => {}
+            },
+            _ => {}
+        }
+        write(&mut writer, ev)?;
+    }
+    String::from_utf8(writer.into_inner().into_inner())
+        .map_err(|e| PptxError::InvalidData(e.to_string()))
+}
+
+/// The events of one run (`<a:r>` to `</a:r>`) as one copy per piece of its
+/// text, cut at `at` (characters). The text is the run's `<a:t>` content; a
+/// run with no text, or no cut inside it, comes back whole.
+fn split_run_events(events: &[Event<'static>], at: &[usize]) -> Vec<Vec<Event<'static>>> {
+    let is_t = |name: &[u8]| local_name(name) == "t";
+    let mut text = String::new();
+    let mut in_t = false;
+    for e in events {
+        match e {
+            Event::Start(s) if is_t(s.name().as_ref()) => in_t = true,
+            Event::End(s) if is_t(s.name().as_ref()) => in_t = false,
+            Event::Text(t) if in_t => text.push_str(&t.unescape().unwrap_or_default()),
+            Event::CData(t) if in_t => text.push_str(&String::from_utf8_lossy(t)),
+            _ => {}
+        }
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut cuts: Vec<usize> = at.iter().copied().filter(|&c| c > 0 && c < chars.len()).collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    if cuts.is_empty() {
+        return vec![events.to_vec()];
+    }
+    let mut bounds = vec![0];
+    bounds.extend(cuts);
+    bounds.push(chars.len());
+    bounds
+        .windows(2)
+        .map(|w| {
+            let piece: String = chars[w[0]..w[1]].iter().collect();
+            let mut out = Vec::with_capacity(events.len());
+            let mut in_t = false;
+            for e in events {
+                match e {
+                    Event::Start(s) if is_t(s.name().as_ref()) => {
+                        in_t = true;
+                        out.push(e.clone());
+                        out.push(Event::Text(BytesText::new(&piece).into_owned()));
+                    }
+                    Event::End(s) if is_t(s.name().as_ref()) => {
+                        in_t = false;
+                        out.push(e.clone());
+                    }
+                    // The old text is replaced whole by the piece above.
+                    Event::Text(_) | Event::CData(_) if in_t => {}
+                    _ => out.push(e.clone()),
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 /// Write out one buffered paragraph as TWO, cut at `at_char`.
 ///
 /// The buffer holds every event of the original `<a:p>`, text edits already
@@ -1823,5 +1968,55 @@ mod format_tests {
         let out = patch_slide_xml(SLIDE, &HashMap::new(), &HashMap::new(),
                                   &HashSet::new(), &HashMap::new(), &HashMap::new(), &HashMap::new()).expect("patch");
         assert!(out.contains(r#"<a:rPr sz="1800" lang="en"/>"#), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod split_run_tests {
+    use super::*;
+
+    const SLIDE: &str = concat!(
+        r#"<?xml version="1.0"?><p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>"#,
+        r#"<p:sp><p:txBody><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp>"#,
+        r#"<p:sp><p:txBody><a:p>"#,
+        r#"<a:r><a:rPr sz="1800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>日本語 &amp; text</a:t></a:r>"#,
+        r#"<a:r><a:t>tail</a:t></a:r>"#,
+        r#"</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+    );
+
+    #[test]
+    fn a_run_cut_twice_becomes_three_runs_with_its_properties() {
+        let out = split_run_xml(SLIDE, 1, 0, 0, &[2, 5]).expect("split");
+        let runs = runs_of_slide(&out);
+        assert_eq!(runs[1][0], vec!["日本", "語 &", " text", "tail"], "{out}");
+        assert_eq!(out.matches(r#"<a:srgbClr val="FF0000"/>"#).count(), 3, "every piece keeps the colour: {out}");
+        assert_eq!(out.matches(r#"sz="1800""#).count(), 3, "and the size: {out}");
+        assert_eq!(runs[0][0], vec!["Title"], "the other shape is untouched");
+    }
+
+    #[test]
+    fn cuts_outside_the_text_change_nothing() {
+        let out = split_run_xml(SLIDE, 1, 0, 0, &[0, 12, 40]).expect("split");
+        assert_eq!(runs_of_slide(&out), runs_of_slide(SLIDE));
+    }
+
+    #[test]
+    fn only_the_addressed_run_is_cut() {
+        let out = split_run_xml(SLIDE, 1, 0, 1, &[2]).expect("split");
+        let runs = runs_of_slide(&out);
+        assert_eq!(runs[1][0], vec!["日本語 & text", "ta", "il"], "{out}");
+    }
+
+    #[test]
+    fn the_pieces_can_be_formatted_one_by_one() {
+        let cut = split_run_xml(SLIDE, 1, 0, 0, &[4]).expect("split");
+        let mut m = HashMap::new();
+        m.insert((1usize, 0usize, 1usize), RunFormat { bold: Some(true), ..Default::default() });
+        let out = patch_slide_xml(&cut, &HashMap::new(), &HashMap::new(), &std::collections::HashSet::new(),
+                                  &m, &HashMap::new(), &HashMap::new()).expect("patch");
+        assert_eq!(out.matches(r#"b="1""#).count(), 1, "{out}");
+        let bold = out.find(r#"b="1""#).unwrap();
+        assert!(out[bold..].find("&amp; text").unwrap() < out[bold..].find("tail").unwrap(), "{out}");
+        assert!(out[..bold].contains("日本語</a:t>") || out[..bold].contains("日本語 </a:t>"), "{out}");
     }
 }

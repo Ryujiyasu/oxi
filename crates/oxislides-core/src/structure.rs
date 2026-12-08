@@ -523,6 +523,29 @@ pub fn delete_shape(data: &[u8], slide: usize, shape: usize) -> Result<Vec<u8>, 
     pkg.write()
 }
 
+/// Cut run `run` of paragraph `paragraph` of shape `shape` on slide `slide`
+/// into pieces at the character offsets `at`, each piece keeping the run's
+/// properties. A selection that covers part of a run becomes its own run this
+/// way, so a format can then go on exactly the selected text.
+pub fn split_run(
+    data: &[u8],
+    slide: usize,
+    shape: usize,
+    paragraph: usize,
+    run: usize,
+    at: &[usize],
+) -> Result<Vec<u8>, PptxError> {
+    let mut pkg = Package::read(data)?;
+    let part = slide_part(&pkg, slide)?;
+    let xml = pkg.text(&part)?;
+    let new_xml = crate::editor::split_run_xml(&xml, shape, paragraph, run, at)?;
+    if new_xml == xml {
+        return Ok(data.to_vec());
+    }
+    pkg.set(&part, new_xml.into_bytes());
+    pkg.write()
+}
+
 /// Give slide `slide` the transition `transition`, or take its transition
 /// away when None. Only the transition element of the slide part changes.
 pub fn set_transition(

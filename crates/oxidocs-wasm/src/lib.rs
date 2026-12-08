@@ -1834,12 +1834,15 @@ enum JsSlideStructOp {
     DeleteShape { slide: usize, shape: usize },
     AddTextBox { slide: usize, x: f32, y: f32, width: f32, height: f32, text: String, font_size: Option<f32> },
     SetShapeFill { slide: usize, shape: usize, color: Option<String> },
+    /// Cut one run into pieces at character offsets (Unicode scalar values),
+    /// each keeping the run's properties: part of a run gets its own look.
+    SplitRun { slide: usize, shape: usize, paragraph: usize, run: usize, at: Vec<usize> },
     /// The slide's transition (Transitions tab), or none to remove it.
     SetTransition { slide: usize, transition: Option<oxislides_core::transition::SlideTransition> },
 }
 
 /// Apply structural edits (slides: new / duplicate / delete / move; shapes:
-/// add a text box / delete / fill colour) in order, returning the modified bytes.
+/// add a text box / delete / fill colour; runs: split) in order, returning the modified bytes.
 #[cfg(any(feature = "suite", feature = "slides"))]
 #[wasm_bindgen]
 pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError> {
@@ -1859,6 +1862,9 @@ pub fn edit_pptx_structure(data: &[u8], ops: JsValue) -> Result<Vec<u8>, JsError
             }
             JsSlideStructOp::SetShapeFill { slide, shape, color } => {
                 st::set_shape_fill(&bytes, slide, shape, color.as_deref())
+            }
+            JsSlideStructOp::SplitRun { slide, shape, paragraph, run, at } => {
+                st::split_run(&bytes, slide, shape, paragraph, run, &at)
             }
             JsSlideStructOp::SetTransition { slide, transition } => {
                 st::set_transition(&bytes, slide, transition.as_ref())

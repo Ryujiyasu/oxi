@@ -1559,7 +1559,7 @@ const RIBBON_JA = {
     'New Slide': '新しいスライド', 'None': 'なし', 'Orientation': '印刷の向き', 'Oval (小判型)': '小判型',
     'Paste': '貼り付け', 'Percent Style': 'パーセント スタイル', 'Picture': '画像', 'Print Layout': '印刷レイアウト',
     'Read Mode': '閲覧モード', 'Redo (Ctrl+Y)': 'やり直し (Ctrl+Y)', 'Reset Zoom': '100% に戻す',
-    'Round (丸印)': '丸印', 'Run VBA Macro': 'VBA マクロの実行', 'Shape': '図形', 'Shape Fill': '図形の塗りつぶし',
+    'Round (丸印)': '丸印', 'Run VBA Macro': 'VBA マクロの実行', 'Shape': '図形', 'Shape Fill': '図形の塗りつぶし', 'No Fill': '塗りつぶしなし',
     'Shape Outline': '図形の枠線', 'Size': 'サイズ', 'Slide': 'スライド イン', 'Sort': '並べ替え',
     'Square (角印)': '角印', 'Strikethrough': '取り消し線', 'Table': '表', 'Text Box': 'テキスト ボックス',
     'Underline': '下線', 'Undo (Ctrl+Z)': '元に戻す (Ctrl+Z)', 'Variants': 'バリエーション',
@@ -2107,6 +2107,7 @@ const COLOR_PALETTE = [
 
 let currentFontColor = '#FF0000';
 let currentHighlightColor = '#FFFF00';
+let currentShapeFill = '#4472C4';
 
 function buildRibbon(format) {
     ribbon.className = 'ribbon visible ' + format;
@@ -2126,6 +2127,12 @@ function buildRibbon(format) {
                 if (cmd === 'copy') { pptxCopySlide(false); return; }
                 if (cmd === 'cut') { pptxCopySlide(true); return; }
                 if (cmd === 'paste' && pptxPasteSlide()) return;
+            }
+            // Slide text: the look goes into the deck, not just the screen.
+            if (currentFileType === 'pptx') {
+                if (['bold', 'italic', 'underline'].includes(cmd)) { toggleSlideText(cmd); return; }
+                const algn = { justifyLeft: 'l', justifyCenter: 'ctr', justifyRight: 'r', justifyFull: 'just' }[cmd];
+                if (algn) { alignSlideText(algn); return; }
             }
             if (['bold', 'italic', 'underline', 'strikeThrough',
                  'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
@@ -2168,6 +2175,12 @@ function buildRibbon(format) {
             sel.appendChild(opt);
         }
         sel.addEventListener('change', () => {
+            if (currentFileType === 'pptx') {
+                const size = Number(sel.value);
+                if (size > 0) formatSlideText({ font_size: size });
+                sel.blur();
+                return;
+            }
             // execCommand fontSize only supports 1-7, so we use CSS instead
             const size = sel.value + 'pt';
             const selection = window.getSelection();
@@ -2215,7 +2228,11 @@ function buildRibbon(format) {
                 setColor(c);
                 bar.style.background = c;
                 palette.classList.remove('open');
-                if (applyCmd === 'foreColor') {
+                if (typeof applyCmd === 'function') {
+                    applyCmd(c);
+                } else if (applyCmd === 'foreColor' && currentFileType === 'pptx') {
+                    formatSlideText({ color: c.replace('#', '').toUpperCase() });
+                } else if (applyCmd === 'foreColor') {
                     document.execCommand('foreColor', false, c);
                 } else if (applyCmd === 'hiliteColor') {
                     document.execCommand('hiliteColor', false, c);
@@ -2231,7 +2248,10 @@ function buildRibbon(format) {
         btn.addEventListener('click', (e) => {
             if (e.detail === 1) {
                 // Single click: apply current color
-                if (applyCmd === 'foreColor') document.execCommand('foreColor', false, getColor());
+                if (typeof applyCmd === 'function') applyCmd(getColor());
+                else if (applyCmd === 'foreColor' && currentFileType === 'pptx') {
+                    formatSlideText({ color: getColor().replace('#', '').toUpperCase() });
+                } else if (applyCmd === 'foreColor') document.execCommand('foreColor', false, getColor());
                 else if (applyCmd === 'hiliteColor') document.execCommand('hiliteColor', false, getColor());
             }
         });
@@ -2273,9 +2293,11 @@ function buildRibbon(format) {
     });
 
     // Build font group items shared across formats
-    function fontGroupItems(includeStrike) {
+    function fontGroupItems(includeStrike, slides = false) {
+        // A slide's typeface and highlight are not written into the deck
+        // yet, so the slide editor does not offer them.
         const items = [
-            createFontFamilySelect(),
+            ...(slides ? [] : [createFontFamilySelect()]),
             createFontSizeSelect(),
             { text: 'B', title: 'Bold', style: 'font-weight:bold', action: ribbonAction('bold') },
             { text: 'I', title: 'Italic', style: 'font-style:italic', action: ribbonAction('italic') },
@@ -2285,7 +2307,7 @@ function buildRibbon(format) {
             items.push({ text: 'S', title: 'Strikethrough', style: 'text-decoration:line-through', action: ribbonAction('strikeThrough') });
         }
         items.push(createColorBtn('A', 'Font Color', () => currentFontColor, (c) => { currentFontColor = c; }, 'foreColor'));
-        items.push(createColorBtn('ab', 'Highlight Color', () => currentHighlightColor, (c) => { currentHighlightColor = c; }, 'hiliteColor'));
+        if (!slides) items.push(createColorBtn('ab', 'Highlight Color', () => currentHighlightColor, (c) => { currentHighlightColor = c; }, 'hiliteColor'));
         return items;
     }
 
@@ -2398,14 +2420,17 @@ function buildRibbon(format) {
                     { text: '⧉', title: 'Duplicate Slide', action: () => pptxDuplicateSlide() },
                     { text: '🗑', title: 'Delete Slide', action: () => pptxDeleteSlide() },
                 ]},
-                { label: t('font'), items: fontGroupItems(false) },
+                { label: t('font'), items: fontGroupItems(false, true) },
                 { label: t('paragraph'), items: [
                     { text: '☰', title: 'Align Left', action: ribbonAction('justifyLeft') },
                     { text: '☰', title: 'Center', action: ribbonAction('justifyCenter') },
                     { text: '☰', title: 'Align Right', action: ribbonAction('justifyRight') },
+                    { text: '☰', title: 'Justify', action: ribbonAction('justifyFull') },
                 ]},
                 { label: 'Drawing', items: [
-                    { text: '□', title: 'Shape' }, { text: '⬜', title: 'Shape Fill' }, { text: '▢', title: 'Shape Outline' },
+                    createColorBtn('⬜', 'Shape Fill', () => currentShapeFill, (c) => { currentShapeFill = c; },
+                        (c) => fillSelectedShape(c.replace('#', '').toUpperCase())),
+                    { text: '⊘', title: 'No Fill', action: () => fillSelectedShape(null) },
                 ]},
                 { label: t('editing'), items: [
                     { text: '🔍', title: 'Find & Replace', action: () => toggleFindReplace() },
@@ -2539,7 +2564,9 @@ function hideRibbon() {
 // Keyboard shortcuts for formatting (Ctrl/Cmd+B, I, U, Z, Y, H, F)
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'b') { e.preventDefault(); document.execCommand('bold'); }
+        const look = { b: 'bold', i: 'italic', u: 'underline' }[e.key];
+        if (look && currentFileType === 'pptx') { e.preventDefault(); toggleSlideText(look); }
+        else if (e.key === 'b') { e.preventDefault(); document.execCommand('bold'); }
         else if (e.key === 'i') { e.preventDefault(); document.execCommand('italic'); }
         else if (e.key === 'u') { e.preventDefault(); document.execCommand('underline'); }
         else if (e.key === 'h' || e.key === 'f') { e.preventDefault(); toggleFindReplace(); }
@@ -4037,6 +4064,234 @@ function deleteSelectedShape() {
         bytes: edit_pptx_structure(bytes, [{ op: 'delete_shape', slide, shape: sp }]),
         slide,
     }));
+}
+
+/* ---- Text formatting on slides --------------------------------------------
+ * A look (bold, italic, underline, size, colour) belongs to a run in the
+ * file, and alignment to a paragraph. A format goes on the text the selection
+ * covers: a run covered only in part is first cut at the selection's edges
+ * (the engine's `split_run`), so exactly the selected text changes. With the
+ * caret in a word and nothing selected the word is the selection, as in
+ * PowerPoint; with a shape selected and no text selection, the whole shape.
+ * Each change goes through the package edit path, like a move: one undo step,
+ * written into the deck, and so in the saved file. (The browser's own
+ * execCommand formatting only ever changed the screen.)
+ */
+let pptxTextRange = null;   // the last selection inside slide text
+document.addEventListener('selectionchange', () => {
+    if (currentFileType !== 'pptx') return;
+    const sel = window.getSelection();
+    if (!sel.rangeCount) { pptxTextRange = null; return; }
+    const range = sel.getRangeAt(0);
+    pptxTextRange = slideRunOf(range.startContainer) || slideRunOf(range.endContainer) ? range.cloneRange() : null;
+});
+
+function slideRunOf(node) {
+    const el = node && (node.nodeType === 1 ? node : node.parentElement);
+    return el?.closest?.('.slide-main .edit-slide-run[data-slide]') || null;
+}
+
+/** `offset` in `container` as a UTF-16 offset into `span`'s text. */
+function offsetInRun(span, container, offset) {
+    const r = document.createRange();
+    r.selectNodeContents(span);
+    r.setEnd(container, offset);
+    return r.toString().length;
+}
+
+/** The word round UTF-16 offset `at` of `text`, or null off any word. */
+function wordAround(text, at) {
+    if (typeof Intl === 'undefined' || !Intl.Segmenter) return null;
+    // The word the caret is in, or else the one it sits just after.
+    let ending = null;
+    for (const seg of new Intl.Segmenter(currentLang === 'ja' ? 'ja' : undefined, { granularity: 'word' }).segment(text)) {
+        if (!seg.isWordLike) continue;
+        const end = seg.index + seg.segment.length;
+        if (seg.index <= at && at < end) return { start: seg.index, end };
+        if (end === at) ending = { start: seg.index, end };
+    }
+    return ending;
+}
+
+/** What a format applies to: [{ span, start, end }] (UTF-16 offsets into
+ *  each run's text), in document order, or [] when there is nothing. With
+ *  `paragraphs`, a bare caret counts as its run (an alignment needs only the
+ *  paragraph). */
+function slideFormatTargets(paragraphs = false) {
+    const range = pptxTextRange && pptxTextRange.startContainer.isConnected ? pptxTextRange : null;
+    if (range) {
+        const spans = [...document.querySelectorAll('.slide-main .edit-slide-run[data-slide]')]
+            .filter((span) => range.intersectsNode(span));
+        if (range.collapsed) {
+            const span = slideRunOf(range.startContainer);
+            if (!span) return [];
+            const text = span.textContent;
+            if (paragraphs) return [{ span, start: 0, end: text.length }];
+            const word = wordAround(text, offsetInRun(span, range.startContainer, range.startOffset));
+            // Off any word there is nothing to format: PowerPoint keeps such a
+            // look for the next thing typed, which a run in the file cannot.
+            return word ? [{ span, start: word.start, end: word.end }] : [];
+        }
+        const parts = [];
+        for (const span of spans) {
+            const len = span.textContent.length;
+            const start = span.contains(range.startContainer) ? offsetInRun(span, range.startContainer, range.startOffset) : 0;
+            const end = span.contains(range.endContainer) ? offsetInRun(span, range.endContainer, range.endOffset) : len;
+            if (end > start || len === 0) parts.push({ span, start, end });
+        }
+        if (parts.length) return parts;
+    }
+    if (pptxSelectedShape) {
+        const { slide, sp } = pptxSelectedShape;
+        return [...document.querySelectorAll(`.slide-main .edit-slide-run[data-slide="${slide}"][data-shape="${sp}"]`)]
+            .map((span) => ({ span, start: 0, end: span.textContent.length }));
+    }
+    return [];
+}
+
+const runAddress = (span) => ({ slide: +span.dataset.slide, shape: +span.dataset.shape,
+    para: +span.dataset.para, run: +span.dataset.run });
+
+/** The cuts that make each target its own run, and where each target ends up.
+ *  Offsets go to the engine in characters (code points), not UTF-16 units. */
+function planRunFormat(parts) {
+    const splits = [];
+    const pieces = [];
+    const delta = new Map();    // slide/shape/para -> runs added before this one
+    for (const { span, start, end } of parts) {
+        if (span.classList.contains('empty-run')) continue;   // no run in the file yet
+        const a = runAddress(span);
+        const text = span.textContent;
+        const cp = (i) => Array.from(text.slice(0, i)).length;
+        const len = cp(text.length);
+        const s = cp(start), e = cp(end);
+        const at = [];
+        if (s > 0 && s < len) at.push(s);
+        if (e < len && e > s) at.push(e);
+        const key = a.slide + '/' + a.shape + '/' + a.para;
+        const before = delta.get(key) || 0;
+        pieces.push({ ...a, run: a.run + before + (s > 0 && s < len ? 1 : 0) });
+        if (at.length) splits.push({ op: 'split_run', slide: a.slide, shape: a.shape, paragraph: a.para, run: a.run, at });
+        delta.set(key, before + at.length);
+    }
+    // Cut the later runs first, so each cut's run number is still the one read
+    // off the page.
+    splits.sort((x, y) => y.slide - x.slide || y.shape - x.shape || y.paragraph - x.paragraph || y.run - x.run);
+    return { splits, pieces };
+}
+
+/** Put the selection back over `pieces` after the deck is drawn again. */
+function reselectRuns(pieces) {
+    if (!pieces.length) return;
+    const find = (p) => document.querySelector(`.slide-main .edit-slide-run[data-slide="${p.slide}"][data-shape="${p.shape}"][data-para="${p.para}"][data-run="${p.run}"]`);
+    const first = find(pieces[0]);
+    const last = find(pieces[pieces.length - 1]);
+    if (!first || !last) return;
+    const range = document.createRange();
+    range.setStartBefore(first.firstChild || first);
+    range.setEndAfter(last.lastChild || last);
+    first.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    pptxTextRange = range.cloneRange();
+    selectShape(pieces[0].slide, pieces[0].shape);
+}
+
+/** Give the selected slide text `look` ({ bold, italic, underline, font_size,
+ *  color }), or `look(parts)` when it depends on what is selected. */
+function formatSlideText(look) {
+    const parts = slideFormatTargets();
+    const { splits, pieces } = planRunFormat(parts);
+    if (!pieces.length) return false;
+    const fmt = typeof look === 'function' ? look(parts.filter((p) => !p.span.classList.contains('empty-run'))) : look;
+    const formats = pieces.map((p) => ({ slide_index: p.slide, shape_index: p.shape,
+        paragraph_index: p.para, run_index: p.run, ...fmt }));
+    const slide = pieces[0].slide;
+    const done = pptxChange(null, (bytes) => ({
+        bytes: edit_pptx_with_splits(splits.length ? edit_pptx_structure(bytes, splits) : bytes,
+            [], [], [], formats, [], []),
+        slide,
+    }));
+    if (done) reselectRuns(pieces);
+    return true;
+}
+
+/** Bold, italic or underline on when any of the selection lacks it, else off. */
+function toggleSlideText(prop) {
+    const has = {
+        bold: (st) => (parseInt(st.fontWeight, 10) || 400) >= 600,
+        italic: (st) => st.fontStyle === 'italic' || st.fontStyle.startsWith('oblique'),
+        underline: (st) => /underline/.test(st.textDecorationLine || st.textDecoration),
+    }[prop];
+    return formatSlideText((parts) => ({ [prop]: !parts.every((p) => has(getComputedStyle(p.span))) }));
+}
+
+/** Align the paragraphs of the selection (or of the selected shape): "l",
+ *  "ctr", "r" or "just". */
+function alignSlideText(algn) {
+    const seen = new Map();
+    for (const { span } of slideFormatTargets(true)) {
+        const a = runAddress(span);
+        seen.set(a.slide + '/' + a.shape + '/' + a.para, a);
+    }
+    const paras = [...seen.values()];
+    if (!paras.length) return false;
+    const aligns = paras.map((a) => ({ slide_index: a.slide, shape_index: a.shape, paragraph_index: a.para, algn }));
+    // Nothing is cut, so the selection comes back at the same runs and offsets.
+    const range = pptxTextRange && pptxTextRange.startContainer.isConnected ? pptxTextRange : null;
+    const mark = (container, offset) => {
+        const span = slideRunOf(container);
+        return span && { ...runAddress(span), at: offsetInRun(span, container, offset) };
+    };
+    const from = range && mark(range.startContainer, range.startOffset);
+    const to = range && mark(range.endContainer, range.endOffset);
+    const slide = paras[0].slide;
+    const done = pptxChange(null, (bytes) => ({
+        bytes: edit_pptx_with_splits(bytes, [], [], [], [], [], aligns),
+        slide,
+    }));
+    if (done) {
+        selectShape(paras[0].slide, paras[0].shape);
+        if (from && to) restoreTextSelection(from, to);
+    }
+    return true;
+}
+
+/** Select from run `from` at `from.at` to run `to` at `to.at` (UTF-16). */
+function restoreTextSelection(from, to) {
+    const find = (p) => document.querySelector(`.slide-main .edit-slide-run[data-slide="${p.slide}"][data-shape="${p.shape}"][data-para="${p.para}"][data-run="${p.run}"]`);
+    const a = find(from), b = find(to);
+    if (!a || !b) return;
+    const point = (span, at) => {
+        const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+        let left = at, node;
+        while ((node = walker.nextNode())) {
+            if (left <= node.length) return [node, left];
+            left -= node.length;
+        }
+        return [span, span.childNodes.length];
+    };
+    const range = document.createRange();
+    range.setStart(...point(a, from.at));
+    range.setEnd(...point(b, to.at));
+    a.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    pptxTextRange = range.cloneRange();
+}
+
+/** Home › Drawing › Shape Fill: a solid colour ('RRGGBB') or none (null). */
+function fillSelectedShape(color) {
+    if (!pptxSelectedShape) return false;
+    const { slide, sp } = pptxSelectedShape;
+    pptxChange(null, (bytes) => ({
+        bytes: edit_pptx_structure(bytes, [{ op: 'set_shape_fill', slide, shape: sp, color }]),
+        slide,
+    }));
+    selectShape(slide, sp);
+    return true;
 }
 
 /** The arrow keys move the selected shape 6 points (Ctrl: 1 point). */
