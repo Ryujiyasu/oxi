@@ -2317,6 +2317,23 @@ impl FontMetricsRegistry {
                 return w;
             }
         }
+        // OXI_RUNTIME_BEFORE_GDI on this path too (2026-12-08, opt-out
+        // OXI_RUNTIME_BEFORE_GDI_CELLS_DISABLE): a Latin face whose measured table
+        // lacks the glyph takes its design advance before the pixel map, as the body
+        // line break (char_width_pt_with_gdi_map) already does. Arial's hinted «í» is
+        // 3px at 16ppem, narrower than «i»: cells priced it 2.25pt at 12pt where the
+        // body and the drawn glyph use 3.334, so Vietnamese cell text was fitted short.
+        if !crate::env_flag!("OXI_RUNTIME_BEFORE_GDI_DISABLE")
+            && !crate::env_flag!("OXI_RUNTIME_BEFORE_GDI_CELLS_DISABLE")
+            && !metrics.char_widths.is_empty()
+            && metrics.units_per_em != 256
+            && !is_cjk_font_family(&metrics.family)
+            && (!is_fullwidth(c) || latin_face_symbol(c))
+        {
+            if let Some(w) = self.runtime_width_fallback(c, font_size, metrics) {
+                return w;
+            }
+        }
         // GDI hinting override: fallback for fonts not in compact.json
         let ppem = (font_size * 96.0 / 72.0).round() as u32;
         if let Some(char_widths) = gdi_widths::widths(&metrics.family, ppem) {
@@ -2371,9 +2388,50 @@ impl FontMetricsRegistry {
             else if let Some(b) = f.strip_suffix(" Bold") { (b, true, false) }
             else if let Some(b) = f.strip_suffix(" Italic") { (b, false, true) }
             else { (f, false, false) };
-        let rt = crate::font::runtime::resolve(fam, bold, italic)?;
-        let &em = rt.char_widths.get(&c)?;
+        if let Some(rt) = crate::font::runtime::resolve(fam, bold, italic) {
+            if let Some(&em) = rt.char_widths.get(&c) {
+                return Some(em * font_size);
+            }
+        }
+        // OXI_CATALOG_DESIGN_WIDTH (2026-12-08, default ON, opt-out _DISABLE): a host
+        // with no installed face (WASM, Linux) asks the catalog copy of the same face, whose
+        // advances are the Windows hmtx itself (Arial / Arial Bold: 48 of 48 Vietnamese letters
+        // equal arial.ttf / arialbd.ttf). Arial's calibrated table stops at ASCII, so in the
+        // browser every Vietnamese letter fell to the half-em guess: «Điều» measured 21.34pt for
+        // 24.68pt of ink and the next word was drawn over the space. Installed hosts answer
+        // above and are unchanged.
+        if crate::env_flag!("OXI_CATALOG_DESIGN_WIDTH_DISABLE") {
+            return None;
+        }
+        let cat = catalog::resolve(fam, bold, italic)?;
+        let &em = cat.char_widths.get(&c)?;
         Some(em * font_size)
+    }
+
+    /// `FontMetrics::char_width_em`, except that a character the measured table
+    /// lacks takes the face's own design advance (installed copy, then catalog)
+    /// where `char_width_em` would guess half an em. This is the advance the glyph
+    /// is drawn with, for code that tracks where drawn text really ends.
+    ///
+    /// OXI_TRACK_DESIGN_WIDTH (2026-12-08, default ON, opt-out _DISABLE):
+    /// S672's true-width track placed every word after the guess, while the
+    /// element it emitted had the design width; in the browser (no installed
+    /// fonts, Arial's table ASCII only) «phi phí phi» drew «phí» 2.44pt short of
+    /// the next word and «Số: 12 · Ngày» left a 1.84pt hole after «·».
+    pub fn design_width_em(&self, c: char, metrics: &FontMetrics) -> f32 {
+        let guessed = !metrics.char_widths.contains_key(&c)
+            && !is_zero_width_char(c)
+            && !is_nonspacing_kana_mark(c)
+            && !matches!(c, '\u{2011}' | '\u{00A0}')
+            && !is_fullwidth(c)
+            && !is_halfwidth_katakana(c)
+            && !(s1416_jis_fullwidth(c) && metrics.is_jis_fullwidth_face());
+        if guessed && !crate::env_flag!("OXI_TRACK_DESIGN_WIDTH_DISABLE") {
+            if let Some(em) = self.runtime_width_fallback(c, 1.0, metrics) {
+                return em + metrics.synthetic_bold_advance;
+            }
+        }
+        metrics.char_width_em(c)
     }
 
     /// Pre-resolve the GDI character width map for a given font family and font size.
