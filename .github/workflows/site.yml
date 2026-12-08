@@ -113,7 +113,7 @@ jobs:
           set -eu
           mkdir -p public
           cp -r docs/* public/
-          cp web/vba-runner.js web/vba-worker.js web/vba-editor-settings.js web/vba-file-downloads.js web/oxi-office.js public/
+          cp web/vba-runner.js web/vba-worker.js web/vba-editor-settings.js web/vba-file-downloads.js web/oxi-office.js web/office-shell.js public/
           # The Excel and PowerPoint editors' own modules and the workbook the
           # Excel editor opens on (web/row-model.js replaces docs/'s copy,
           # which only the unpublished docs/sheets.html used).

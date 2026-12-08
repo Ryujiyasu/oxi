@@ -25,6 +25,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<script src="./office-shell.js"></script>
 <style>
 :root {
     /* Oxi brand palette — Japanese traditional colors (和の伝統色) */
@@ -50,10 +51,7 @@
     --text: var(--oxi-text);
     --text-secondary: var(--oxi-text-secondary);
     --border: var(--oxi-border);
-    --ribbon-bg: #f3f3f3;
-    --ribbon-tab-bg: var(--surface);
     --ribbon-hover: var(--oxi-hover);
-    --title-bar-bg: var(--oxi-primary);
 }
 .dark {
     --bg: #1a1a2e;                /* 墨色 (Sumi-iro) — ink black with blue tint */
@@ -61,10 +59,7 @@
     --text: #e8e4dc;              /* Warm white, like candlelit paper */
     --text-secondary: #a8a098;
     --border: #3a3850;
-    --ribbon-bg: #22223a;
-    --ribbon-tab-bg: #262640;
     --ribbon-hover: #363652;
-    --title-bar-bg: #141428;      /* 漆黒 (Shikkoku) — lacquer black */
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -73,62 +68,20 @@ body {
     color: var(--text);
     transition: background 0.2s, color 0.2s;
 }
-/* Title bar — Oxi style */
-.title-bar {
-    display: flex;
-    align-items: center;
-    height: 36px;
-    background: var(--title-bar-bg);
-    color: white;
-    font-size: 12px;
-    padding: 0 12px;
-    user-select: none;
-}
-.title-bar.docx { background: var(--oxi-docs); }
-.title-bar.xlsx { background: var(--oxi-cells); }
-.title-bar.pptx { background: var(--oxi-slides); }
-.title-bar.pdf { background: var(--oxi-pdf); }
-.dark .title-bar { background: var(--title-bar-bg); }
-.title-bar .qat {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-}
-.title-bar .qat button {
-    background: none;
-    border: none;
-    color: rgba(255,255,255,0.85);
-    cursor: pointer;
-    font-size: 14px;
-    padding: 4px 8px;
-    border-radius: 4px;
-}
-.title-bar .qat button:hover { background: rgba(255,255,255,0.18); }
-.title-bar .title-text {
-    flex: 1;
-    text-align: center;
-    font-size: 12px;
-    font-weight: 400;
-    opacity: 0.95;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.title-bar .title-right {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-}
-.title-bar .title-right button {
-    background: none;
-    border: none;
-    color: rgba(255,255,255,0.85);
-    cursor: pointer;
-    font-size: 12px;
-    padding: 2px 8px;
-    border-radius: 4px;
-}
-.title-bar .title-right button:hover { background: rgba(255,255,255,0.18); }
+/* The title bar, ribbon and status bar are the Word editor's
+   (office-shell.js); this page gives them PowerPoint's colour, or the colour
+   of whatever else it has open. */
+:root { --accent: #C43E1C; --accent-h: #A8341A; --accent-l: #FBE9E4; --act: #F3D6CD; --act-b: #DFA391; }
+html[data-app="docx"] { --accent: #185ABD; --accent-h: #1048A0; --accent-l: #E6EEF9; --act: #D0D8E8; --act-b: #9DB2D6; }
+html[data-app="xlsx"] { --accent: #107C41; --accent-h: #0B6A37; --accent-l: #E3F2E9; --act: #CFE5D8; --act-b: #8DC0A2; }
+html[data-app="pdf"] { --accent: #B5495B; --accent-h: #963B4B; --accent-l: #F7E6E9; --act: #EDD0D5; --act-b: #D08E99; }
+.dark { --rib: #22223a; --rib-b: #3a3850; --grp: #3a3850; --txt: #e8e4dc; --hover: #363652; --act: #3a3a5a; --act-b: #55557a; }
+.dark .tb, .dark .rtabs, .dark .sb { background: #141428; }
+.dark .font-sel, .dark .size-sel { background: var(--surface); color: var(--text); border-color: #555; }
+#ribbon .rib { overflow-x: auto; scrollbar-width: thin; }
+#ribbon .rg { flex-shrink: 0; }
+#statusBar { display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 50; }
+#statusBar.visible { display: flex; }
 /* Landing header */
 header {
     background: var(--oxi-primary);
@@ -140,17 +93,6 @@ header {
 }
 header h1 { font-size: 16px; font-weight: 600; }
 header span { font-size: 12px; opacity: 0.7; }
-#langToggle {
-    margin-left: auto;
-    background: transparent;
-    border: 1px solid rgba(255,255,255,0.3);
-    color: white;
-    padding: 3px 10px;
-    border-radius: 3px;
-    cursor: pointer;
-    font-size: 12px;
-}
-#langToggle:hover { border-color: rgba(255,255,255,0.7); }
 .container {
     max-width: 1100px;
     margin: 16px auto;
@@ -271,174 +213,6 @@ input[type="file"] { display: none; }
 .oxi-vscode-host .side-door,
 .oxi-vscode-host #toolbar { display: none !important; }
 
-/* Ribbon menu bar — Oxi style */
-.ribbon {
-    display: none;
-    background: var(--ribbon-bg);
-    border-bottom: 1px solid var(--border);
-    padding: 0;
-    margin-top: 0;
-    overflow: hidden;
-}
-.ribbon.visible { display: block; }
-.ribbon-tabs {
-    display: flex;
-    gap: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
-    background: var(--ribbon-tab-bg);
-    border-bottom: 1px solid var(--border);
-    padding-left: 0;
-}
-.ribbon-tab-file {
-    padding: 7px 20px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    color: white;
-    border: none;
-    background: var(--oxi-primary);
-    letter-spacing: 0.3px;
-    border-radius: 0;
-}
-.ribbon-tab-file:hover { filter: brightness(1.1); }
-.ribbon.docx .ribbon-tab-file { background: var(--oxi-docs); }
-.ribbon.xlsx .ribbon-tab-file { background: var(--oxi-cells); }
-.ribbon.pptx .ribbon-tab-file { background: var(--oxi-slides); }
-.ribbon.pdf .ribbon-tab-file { background: var(--oxi-pdf); }
-.ribbon-tab {
-    padding: 7px 16px;
-    font-size: 13px;
-    font-weight: 400;
-    cursor: pointer;
-    color: var(--text-secondary);
-    border: none;
-    background: transparent;
-    border-bottom: 2px solid transparent;
-    letter-spacing: 0.3px;
-}
-.ribbon-tab:hover { background: var(--ribbon-hover); }
-.ribbon-tab.active {
-    color: var(--text);
-    background: var(--ribbon-bg);
-    border-bottom-color: var(--oxi-primary);
-    font-weight: 600;
-}
-.ribbon.docx .ribbon-tab.active { border-bottom-color: var(--oxi-docs); }
-.ribbon.xlsx .ribbon-tab.active { border-bottom-color: var(--oxi-cells); }
-.ribbon.pptx .ribbon-tab.active { border-bottom-color: var(--oxi-slides); }
-.ribbon.pdf .ribbon-tab.active { border-bottom-color: var(--oxi-pdf); }
-.ribbon-content {
-    display: flex;
-    align-items: stretch;
-    gap: 0;
-    padding: 4px 6px 2px 6px;
-    min-height: 80px;
-    background: var(--ribbon-bg);
-    /* In a narrow window (a VS Code pane, a phone) the groups keep their
-       shape and the ribbon scrolls sideways rather than squeezing them. */
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-.ribbon-group {
-    display: flex;
-    flex-direction: column;
-    padding: 0 8px;
-    border-right: 1px solid var(--border);
-    flex-shrink: 0;
-}
-.ribbon-group:last-child { border-right: none; }
-.ribbon-group-items {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex: 1;
-}
-.ribbon-group-label {
-    font-size: 10px;
-    white-space: nowrap;
-    color: var(--text-secondary);
-    text-align: center;
-    padding: 2px 0 1px 0;
-    border-top: 1px solid var(--border);
-    margin-top: auto;
-}
-.ribbon-btn {
-    padding: 3px 6px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: transparent;
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--text);
-    transition: all 0.1s;
-    min-width: 26px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-}
-.ribbon-btn:hover {
-    background: var(--ribbon-hover);
-    border-color: rgba(91,79,199,0.2);
-}
-.ribbon-btn.active {
-    background: var(--oxi-primary-light);
-    border-color: rgba(91,79,199,0.3);
-}
-.ribbon-btn-large {
-    padding: 4px 8px;
-    font-size: 11px;
-    min-width: 50px;
-}
-.ribbon-btn-large .rb-icon { font-size: 20px; margin-bottom: 2px; }
-.ribbon-btn-large .rb-label { font-size: 10px; }
-.ribbon-btn svg { width: 16px; height: 16px; vertical-align: middle; }
-.ribbon-sep {
-    width: 1px;
-    height: 24px;
-    background: #d0d0d0;
-    margin: 0 2px;
-    align-self: center;
-}
-/* Ribbon dropdowns */
-.ribbon-select {
-    padding: 2px 4px;
-    border: 1px solid #c0c0c0;
-    border-radius: 3px;
-    font-size: 12px;
-    background: white;
-    cursor: pointer;
-    outline: none;
-    height: 26px;
-}
-.ribbon-select:hover { border-color: #888; }
-.ribbon-select:focus { border-color: var(--oxi-primary); }
-.ribbon-font-family { width: 130px; }
-.ribbon-font-size { width: 48px; }
-/* Color picker button */
-.ribbon-color-btn {
-    padding: 2px 6px;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    background: transparent;
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: bold;
-    min-width: 28px;
-    text-align: center;
-    position: relative;
-    line-height: 1.2;
-}
-.ribbon-color-btn:hover { background: #dde4f0; border-color: #b0bdd4; }
-.ribbon-color-bar {
-    display: block;
-    height: 3px;
-    border-radius: 1px;
-    margin-top: 1px;
-}
 /* Color palette popup */
 .color-palette {
     display: none;
@@ -464,38 +238,6 @@ input[type="file"] { display: none; }
 }
 .color-swatch:hover { border-color: #333; transform: scale(1.15); }
 
-/* Status bar / zoom — Oxi style */
-.status-bar {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    background: var(--oxi-primary-dark);
-    padding: 2px 12px;
-    font-size: 12px;
-    color: rgba(255,255,255,0.9);
-    margin-top: 0;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 50;
-    height: 26px;
-}
-.status-bar.docx { background: var(--oxi-docs); }
-.status-bar.xlsx { background: var(--oxi-cells); }
-.status-bar.pptx { background: var(--oxi-slides); }
-.status-bar.pdf { background: var(--oxi-pdf); }
-.dark .status-bar { background: #16162a; }
-.status-bar.visible { display: flex; }
-.status-bar .status-left { display: flex; gap: 16px; }
-.status-bar .zoom-controls { display: flex; align-items: center; gap: 6px; }
-.zoom-controls button {
-    width: 22px; height: 22px; border: none; background: transparent;
-    cursor: pointer; font-size: 14px; border-radius: 3px; color: rgba(255,255,255,0.9);
-}
-.zoom-controls button:hover { background: rgba(255,255,255,0.15); }
-.zoom-controls input[type="range"] { width: 100px; cursor: pointer; accent-color: #fff; }
-.zoom-controls .zoom-label { min-width: 40px; text-align: center; }
 
 /* Find & Replace dialog */
 .find-replace-dialog {
@@ -1159,8 +901,6 @@ html.oxi-audience, html.oxi-audience body { background: #000; overflow: hidden; 
 .dark .side-door a:hover { border-bottom-color: var(--text); }
 .dark .page-wrapper { box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
 .dark .edit-page { background: var(--surface); color: var(--text); }
-.dark .ribbon-select { background: var(--surface); color: var(--text); border-color: #555; }
-.dark .ribbon-color-btn { color: var(--text); }
 .dark .color-palette { background: var(--surface); border-color: #555; }
 .dark .find-replace-dialog { background: var(--surface); border-color: #555; color: var(--text); }
 .dark .find-replace-dialog input[type="text"] { background: #1e1e2e; color: var(--text); border-color: #555; }
@@ -1230,18 +970,21 @@ if (new URLSearchParams(location.search).has('audience')
 }
 </script>
 
-<div class="title-bar" id="titleBar" style="display:none">
+<div class="tb" id="titleBar" style="display:none">
+    <span class="logo" id="appLogo">Oxislides</span>
     <div class="qat">
-        <button id="qatSave" title="Save (Ctrl+S)">&#x1F4BE;</button>
-        <button id="qatUndo" title="Undo (Ctrl+Z)">&#x21A9;</button>
-        <button id="qatRedo" title="Redo (Ctrl+Y)">&#x21AA;</button>
+        <button id="qatSave" title="Save (Ctrl+S)"><svg><use href="#i-save"/></svg></button>
+        <button id="qatUndo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+        <button id="qatRedo" title="Redo (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
     </div>
-    <div class="title-text" id="titleText">Oxi</div>
-    <div class="title-right">
-        <button class="dark-mode-toggle" id="darkModeToggle" onclick="toggleDarkMode()" title="Toggle Dark Mode">&#x263D;</button>
-        <button id="langToggle" onclick="toggleLang()">日本語</button>
+    <span class="dn" id="titleText">Oxi</span>
+    <div class="ra">
+        <button id="tbOpen" data-i18n="open">Open</button>
+        <button id="tbPdf">PDF</button>
+        <select id="langSel" title="Language"><option value="en">EN</option><option value="ja">JA</option></select>
     </div>
 </div>
+<div id="ribbon"></div>
 <header id="landingHeader">
     <svg viewBox="0 0 256 256" width="24" height="24" role="img" aria-label="Oxidocs"><rect x="16" y="16" width="224" height="224" rx="52" fill="#C7462F"/><rect x="66" y="66" width="56" height="56" rx="7" fill="#FFFFFF" opacity=".46"/><g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M62 62 h132 v132 h-132 z"/><path d="M128 62 V194"/><path d="M62 128 H194"/></g></svg>
     <h1>Oxidocs</h1>
@@ -1270,18 +1013,15 @@ if (new URLSearchParams(location.search).has('audience')
     <div class="toolbar" id="toolbar">
         <button id="btnDownload" class="primary" data-i18n="download">Download</button>
     </div>
-    <div class="ribbon" id="ribbon"></div>
     <div id="status"></div>
     <div id="pages-container"></div>
-    <div class="status-bar" id="statusBar">
-        <div class="status-left">
-            <span id="statusInfo" data-i18n="ready">Ready</span>
-        </div>
-        <div class="zoom-controls">
-            <button id="zoomOut" title="Zoom Out">−</button>
+    <div class="sb" id="statusBar">
+        <span id="statusInfo" data-i18n="ready">Ready</span>
+        <div class="zg">
+            <button class="rb" id="zoomOut" title="Zoom Out">-</button>
+            <span id="zoomLabel">100%</span>
             <input type="range" id="zoomSlider" min="50" max="200" value="100">
-            <button id="zoomIn" title="Zoom In">+</button>
-            <span class="zoom-label" id="zoomLabel">100%</span>
+            <button class="rb" id="zoomIn" title="Zoom In">+</button>
         </div>
     </div>
 </div>
@@ -1429,11 +1169,12 @@ const I18N = {
         noSignatures: 'No signatures found',
         // Ribbon — Oxi-original tab/group names
         file: 'File',
+        open: 'Open',
         home: 'Home', insert: 'Insert', layout: 'Layout', view: 'View',
         formulas: 'Formulas', data: 'Data', review: 'Review',
         tools: 'Tools', format: 'Format',
-        undo: 'History', clipboard: 'Clipboard', font: 'Typography',
-        paragraph: 'Paragraph', editing: 'Find',
+        undo: 'History', clipboard: 'Clipboard', font: 'Font',
+        paragraph: 'Paragraph', editing: 'Editing',
         alignment: 'Align', number: 'Number',
         tables: 'Tables', illustrations: 'Media', links: 'Links',
         pageSetup: 'Page', views: 'Views',
@@ -1508,11 +1249,12 @@ const I18N = {
         noSignatures: '署名が見つかりません',
         // Ribbon — Oxi独自のタブ/グループ名
         file: 'ファイル',
+        open: '開く',
         home: 'ホーム', insert: '挿入', layout: 'レイアウト', view: '表示',
         formulas: '数式', data: 'データ', review: 'レビュー',
         tools: 'ツール', format: '書式',
-        undo: '履歴', clipboard: 'クリップボード', font: '文字',
-        paragraph: '段落', editing: '検索',
+        undo: '履歴', clipboard: 'クリップボード', font: 'フォント',
+        paragraph: '段落', editing: '編集',
         alignment: '配置', number: '数値',
         tables: '表', illustrations: 'メディア', links: 'リンク',
         pageSetup: 'ページ', views: '表示形式',
@@ -1564,9 +1306,10 @@ const RIBBON_JA = {
     'Square (角印)': '角印', 'Strikethrough': '取り消し線', 'Table': '表', 'Text Box': 'テキスト ボックス',
     'Underline': '下線', 'Undo (Ctrl+Z)': '元に戻す (Ctrl+Z)', 'Variants': 'バリエーション',
     'Duplicate Slide': 'スライドの複製', 'Delete Slide': 'スライドの削除',
-    'Presenter View (Alt+F5)': '発表者ツール (Alt+F5)',
+    'Presenter View (Alt+F5)': '発表者ツール (Alt+F5)', 'Presenter View': '発表者ツール',
     'Verify Signatures': '署名の検証', 'Zoom In': '拡大', 'Zoom Out': '縮小',
     'Font Family': 'フォント', 'Font Size': 'フォント サイズ', 'Font Color': 'フォントの色', 'Highlight Color': '蛍光ペンの色',
+    'Duplicate': '複製', 'Delete': '削除', 'Find': '検索', 'Editing': '編集',
 };
 function ribbonText(text) { return currentLang === 'ja' && RIBBON_JA[text] || text; }
 
@@ -1579,7 +1322,7 @@ function applyI18n() {
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
         el.placeholder = t(el.dataset.i18nPlaceholder);
     });
-    document.getElementById('langToggle').textContent = t('toggleLang');
+    document.getElementById('langSel').value = currentLang;
     // Update Find/Replace labels
     const frLabels = document.querySelectorAll('.fr-row label');
     if (frLabels[0]) frLabels[0].textContent = t('find');
@@ -1587,7 +1330,11 @@ function applyI18n() {
 }
 
 function toggleLang() {
-    currentLang = currentLang === 'en' ? 'ja' : 'en';
+    setLang(currentLang === 'en' ? 'ja' : 'en');
+}
+
+function setLang(lang) {
+    currentLang = lang;
     applyI18n();
     // Re-build ribbon if visible
     if (typeof rebuildCurrentRibbon === 'function') rebuildCurrentRibbon();
@@ -2109,43 +1856,88 @@ let currentFontColor = '#FF0000';
 let currentHighlightColor = '#FFFF00';
 let currentShapeFill = '#4472C4';
 
+/** A ribbon or quick-access command, from either place. */
+function ribbonCommand(cmd) {
+    if (cmd === 'undo' && undoPptxPackageIfNothingElse()) return;
+    // With the thumbnail pane active, the clipboard holds slides.
+    if (currentFileType === 'pptx' && pptxThumbsActive()) {
+        if (cmd === 'copy') { pptxCopySlide(false); return; }
+        if (cmd === 'cut') { pptxCopySlide(true); return; }
+        if (cmd === 'paste' && pptxPasteSlide()) return;
+    }
+    // Slide text: the look goes into the deck, not just the screen.
+    if (currentFileType === 'pptx') {
+        if (['bold', 'italic', 'underline'].includes(cmd)) { toggleSlideText(cmd); return; }
+        const algn = { justifyLeft: 'l', justifyCenter: 'ctr', justifyRight: 'r', justifyFull: 'just' }[cmd];
+        if (algn) { alignSlideText(algn); return; }
+    }
+    if (['bold', 'italic', 'underline', 'strikeThrough',
+         'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
+         'copy', 'cut', 'paste', 'undo', 'redo'].includes(cmd)) {
+        document.execCommand(cmd, false, null);
+    }
+}
+
+/** Ribbon icons of the shared set (office-shell.js), by the button's title. */
+const RIBBON_ICONS = {
+    'Paste': 'i-paste', 'Cut': 'i-cut', 'Copy': 'i-copy',
+    'Bold': 'i-b', 'Italic': 'i-i', 'Underline': 'i-u', 'Strikethrough': 'i-s',
+    'Align Left': 'i-al', 'Center': 'i-ac', 'Align Right': 'i-ar', 'Justify': 'i-aj',
+    'Find & Replace': 'i-find', 'Table': 'i-tbl', 'Picture': 'i-img', 'Link': 'i-link',
+    'Margins': 'i-margins', 'Orientation': 'i-orient', 'Size': 'i-size',
+    'Read Mode': 'i-read', 'Print Layout': 'i-print-layout',
+    'Percent Style': 'i-num', 'Comma Style': 'i-comma', 'Increase Decimal': 'i-dec-up', 'Decrease Decimal': 'i-dec-down',
+    'Chart': 'i-chart', 'Insert Function': 'i-fx', 'AutoSum': 'i-sum', 'Sort': 'i-sort', 'Filter': 'i-filter',
+    'Run VBA Macro': 'i-macro', 'Gridlines': 'i-grid',
+    'New Slide': 'i-slide-new', 'Duplicate Slide': 'i-slide-dup', 'Delete Slide': 'i-trash',
+    'No Fill': 'i-nofill', 'Text Box': 'i-textbox', 'Themes': 'i-theme', 'Variants': 'i-variant',
+    'From Beginning': 'i-play', 'From Current Slide': 'i-play-cur', 'Presenter View (Alt+F5)': 'i-presenter',
+    'Preview': 'i-play', 'Zoom In': 'i-zoom-in', 'Zoom Out': 'i-zoom-out',
+    'Verify Signatures': 'i-signature', 'Round (丸印)': 'i-stamp',
+};
+
+/** The application name the title bar shows for a kind of file. */
+const APP_NAMES = { docx: 'Oxidocs', xlsx: 'Oxicells', pptx: 'Oxislides', pdf: 'Oxipdf' };
+
+/** A file's name as the title bar shows it: without its extension, as Word does. */
+function documentTitle(name) {
+    return String(name || '').replace(/\.[^.]+$/, '') || name;
+}
+
+/** The title bar, ribbon and status bar take the colour and name of `format`. */
+function showShell(format) {
+    document.documentElement.dataset.app = format;
+    const logo = document.getElementById('appLogo');
+    if (logo) logo.textContent = APP_NAMES[format] || 'Oxidocs';
+}
+
+document.getElementById('qatUndo').addEventListener('click', () => ribbonCommand('undo'));
+document.getElementById('qatRedo').addEventListener('click', () => ribbonCommand('redo'));
+document.getElementById('qatSave').addEventListener('click', () => {
+    if (typeof downloadEdited === 'function') downloadEdited();
+});
+for (const id of ['qatUndo', 'qatRedo']) {
+    document.getElementById(id).addEventListener('mousedown', (e) => e.preventDefault());
+}
+document.getElementById('tbOpen').addEventListener('click', () => document.getElementById('fileInput').click());
+document.getElementById('tbPdf').addEventListener('click', () => exportCurrentPdf());
+document.getElementById('langSel').addEventListener('change', (e) => setLang(e.target.value));
+
 function buildRibbon(format) {
-    ribbon.className = 'ribbon visible ' + format;
+    ribbon.className = 'visible';
     ribbon.innerHTML = '';
 
     const tabs = document.createElement('div');
-    tabs.className = 'ribbon-tabs';
+    tabs.className = 'rtabs';
     const contentArea = document.createElement('div');
-    contentArea.className = 'ribbon-content';
+    contentArea.className = 'rib';
 
-    // Ribbon button action: execCommand for formatting, or custom handler
-    function ribbonAction(cmd) {
-        return () => {
-            if (cmd === 'undo' && undoPptxPackageIfNothingElse()) return;
-            // With the thumbnail pane active, the clipboard holds slides.
-            if (currentFileType === 'pptx' && pptxThumbsActive()) {
-                if (cmd === 'copy') { pptxCopySlide(false); return; }
-                if (cmd === 'cut') { pptxCopySlide(true); return; }
-                if (cmd === 'paste' && pptxPasteSlide()) return;
-            }
-            // Slide text: the look goes into the deck, not just the screen.
-            if (currentFileType === 'pptx') {
-                if (['bold', 'italic', 'underline'].includes(cmd)) { toggleSlideText(cmd); return; }
-                const algn = { justifyLeft: 'l', justifyCenter: 'ctr', justifyRight: 'r', justifyFull: 'just' }[cmd];
-                if (algn) { alignSlideText(algn); return; }
-            }
-            if (['bold', 'italic', 'underline', 'strikeThrough',
-                 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull',
-                 'copy', 'cut', 'paste', 'undo', 'redo'].includes(cmd)) {
-                document.execCommand(cmd, false, null);
-            }
-        };
-    }
+    const ribbonAction = (cmd) => () => ribbonCommand(cmd);
 
     // Create font family dropdown
     function createFontFamilySelect() {
         const sel = document.createElement('select');
-        sel.className = 'ribbon-select ribbon-font-family';
+        sel.className = 'font-sel';
         sel.title = ribbonText('Font Family');
         for (const f of FONT_FAMILIES) {
             const opt = document.createElement('option');
@@ -2165,7 +1957,7 @@ function buildRibbon(format) {
     // Create font size dropdown
     function createFontSizeSelect() {
         const sel = document.createElement('select');
-        sel.className = 'ribbon-select ribbon-font-size';
+        sel.className = 'size-sel';
         sel.title = ribbonText('Font Size');
         for (const s of FONT_SIZES) {
             const opt = document.createElement('option');
@@ -2206,18 +1998,32 @@ function buildRibbon(format) {
         wrapper.style.display = 'inline-block';
 
         const btn = document.createElement('button');
-        btn.className = 'ribbon-color-btn';
+        btn.className = 'cb';
         btn.title = ribbonText(title);
-        const letterSpan = document.createElement('span');
-        letterSpan.textContent = label;
-        const bar = document.createElement('span');
-        bar.className = 'ribbon-color-bar';
+        // The face the Word editor gives each: a letter A, a highlighted ab,
+        // a paint bucket.
+        if (label === 'ab') {
+            btn.innerHTML = '<span style="background:#FF0;padding:0 2px;font-size:11px">ab</span>';
+        } else {
+            btn.innerHTML = OxiShell.icon(label === 'A' ? 'i-color' : 'i-fill');
+            btn.firstChild.style.cssText = 'width:14px;height:14px';
+        }
+        const bar = document.createElement('div');
+        bar.className = 'bar';
         bar.style.background = getColor();
-        btn.appendChild(letterSpan);
         btn.appendChild(bar);
 
         const palette = document.createElement('div');
         palette.className = 'color-palette';
+        // Placed against the window rather than the ribbon: the ribbon
+        // scrolls sideways in a narrow window and would cut it off.
+        const togglePalette = () => {
+            const r = wrapper.getBoundingClientRect();
+            palette.style.position = 'fixed';
+            palette.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 172)) + 'px';
+            palette.style.top = r.bottom + 'px';
+            palette.classList.toggle('open');
+        };
         for (const c of COLOR_PALETTE) {
             const swatch = document.createElement('div');
             swatch.className = 'color-swatch';
@@ -2258,14 +2064,12 @@ function buildRibbon(format) {
         // Right-click or long-press shows palette
         btn.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            palette.classList.toggle('open');
+            togglePalette();
         });
         // Also add a small dropdown arrow
         const arrow = document.createElement('button');
-        arrow.className = 'ribbon-btn';
-        arrow.style.padding = '2px 2px';
-        arrow.style.fontSize = '8px';
-        arrow.style.minWidth = '14px';
+        arrow.className = 'rb';
+        arrow.style.cssText = 'padding:2px 1px;font-size:8px;min-width:12px;color:#666';
         arrow.textContent = '▼';
         arrow.title = currentLang === 'ja' ? ribbonText(title) + 'を選ぶ' : 'Choose ' + title;
         arrow.addEventListener('mousedown', (e) => e.preventDefault());
@@ -2274,7 +2078,7 @@ function buildRibbon(format) {
             document.querySelectorAll('.color-palette.open').forEach(p => {
                 if (p !== palette) p.classList.remove('open');
             });
-            palette.classList.toggle('open');
+            togglePalette();
         });
 
         const container = document.createElement('div');
@@ -2287,18 +2091,17 @@ function buildRibbon(format) {
 
     // Close color palettes on outside click
     document.addEventListener('click', (e) => {
-        if (!e.target.closest('.ribbon-color-btn') && !e.target.closest('.color-palette') && !e.target.closest('.ribbon-btn')) {
+        if (!e.target.closest('.cb') && !e.target.closest('.color-palette') && !e.target.closest('.rb')) {
             document.querySelectorAll('.color-palette.open').forEach(p => p.classList.remove('open'));
         }
     });
 
     // Build font group items shared across formats
-    function fontGroupItems(includeStrike, slides = false) {
+    function fontGroup(includeStrike, slides = false) {
         // A slide's typeface and highlight are not written into the deck
         // yet, so the slide editor does not offer them.
+        const boxes = [...(slides ? [] : [createFontFamilySelect()]), createFontSizeSelect()];
         const items = [
-            ...(slides ? [] : [createFontFamilySelect()]),
-            createFontSizeSelect(),
             { text: 'B', title: 'Bold', style: 'font-weight:bold', action: ribbonAction('bold') },
             { text: 'I', title: 'Italic', style: 'font-style:italic', action: ribbonAction('italic') },
             { text: 'U', title: 'Underline', style: 'text-decoration:underline', action: ribbonAction('underline') },
@@ -2308,32 +2111,33 @@ function buildRibbon(format) {
         }
         items.push(createColorBtn('A', 'Font Color', () => currentFontColor, (c) => { currentFontColor = c; }, 'foreColor'));
         if (!slides) items.push(createColorBtn('ab', 'Highlight Color', () => currentHighlightColor, (c) => { currentHighlightColor = c; }, 'hiliteColor'));
-        return items;
+        return { label: t('font'), rows: [boxes, items] };
     }
+
+    // The groups every application's Home tab starts and ends with, laid out
+    // as the Word editor's.
+    const clipboardGroup = () => ({ label: t('clipboard'), items: [
+        { big: true, title: 'Paste', action: ribbonAction('paste') },
+        { sm: true, title: 'Cut', action: ribbonAction('cut') },
+        { sm: true, title: 'Copy', action: ribbonAction('copy') },
+    ]});
+    const editingGroup = () => ({ label: t('editing'), items: [
+        { big: true, title: 'Find & Replace', label: 'Find', action: () => toggleFindReplace() },
+    ]});
 
     let tabDefs;
     if (format === 'docx') {
         tabDefs = [
             { name: t('home'), groups: [
-                { label: t('undo'), items: [
-                    { text: '↩', title: 'Undo (Ctrl+Z)', action: ribbonAction('undo') },
-                    { text: '↪', title: 'Redo (Ctrl+Y)', action: ribbonAction('redo') },
-                ]},
-                { label: t('clipboard'), items: [
-                    { icon: '📋', title: 'Paste', action: ribbonAction('paste') },
-                    { icon: '✂️', title: 'Cut', action: ribbonAction('cut') },
-                    { icon: '📄', title: 'Copy', action: ribbonAction('copy') },
-                ]},
-                { label: t('font'), items: fontGroupItems(true) },
+                clipboardGroup(),
+                fontGroup(true),
                 { label: t('paragraph'), items: [
                     { text: '☰', title: 'Align Left', action: ribbonAction('justifyLeft') },
                     { text: '☰', title: 'Center', style: 'letter-spacing:1px', action: ribbonAction('justifyCenter') },
                     { text: '☰', title: 'Align Right', action: ribbonAction('justifyRight') },
                     { text: '☰', title: 'Justify', action: ribbonAction('justifyFull') },
                 ]},
-                { label: t('editing'), items: [
-                    { text: '🔍', title: 'Find & Replace', action: () => toggleFindReplace() },
-                ]},
+                editingGroup(),
             ]},
             { name: t('insert'), groups: [
                 { label: t('tables'), items: [{ text: '⊞', title: 'Table' }] },
@@ -2354,16 +2158,8 @@ function buildRibbon(format) {
     } else if (format === 'xlsx') {
         tabDefs = [
             { name: t('home'), groups: [
-                { label: t('undo'), items: [
-                    { text: '↩', title: 'Undo (Ctrl+Z)', action: ribbonAction('undo') },
-                    { text: '↪', title: 'Redo (Ctrl+Y)', action: ribbonAction('redo') },
-                ]},
-                { label: t('clipboard'), items: [
-                    { icon: '📋', title: 'Paste', action: ribbonAction('paste') },
-                    { icon: '✂️', title: 'Cut', action: ribbonAction('cut') },
-                    { icon: '📄', title: 'Copy', action: ribbonAction('copy') },
-                ]},
-                { label: t('font'), items: fontGroupItems(false) },
+                clipboardGroup(),
+                fontGroup(false),
                 { label: t('alignment'), items: [
                     { text: '⬅', title: 'Align Left', action: ribbonAction('justifyLeft') },
                     { text: '⬌', title: 'Center', action: ribbonAction('justifyCenter') },
@@ -2373,9 +2169,7 @@ function buildRibbon(format) {
                     { text: '%', title: 'Percent Style' }, { text: ',', title: 'Comma Style' },
                     { text: '.0', title: 'Increase Decimal' }, { text: '.', title: 'Decrease Decimal' },
                 ]},
-                { label: t('editing'), items: [
-                    { text: '🔍', title: 'Find & Replace', action: () => toggleFindReplace() },
-                ]},
+                editingGroup(),
             ]},
             { name: t('insert'), groups: [
                 { label: 'Charts', items: [{ text: '📊', title: 'Chart' }] },
@@ -2406,21 +2200,13 @@ function buildRibbon(format) {
     } else if (format === 'pptx') {
         tabDefs = [
             { name: t('home'), groups: [
-                { label: t('undo'), items: [
-                    { text: '↩', title: 'Undo (Ctrl+Z)', action: ribbonAction('undo') },
-                    { text: '↪', title: 'Redo (Ctrl+Y)', action: ribbonAction('redo') },
-                ]},
-                { label: t('clipboard'), items: [
-                    { icon: '📋', title: 'Paste', action: ribbonAction('paste') },
-                    { icon: '✂️', title: 'Cut', action: ribbonAction('cut') },
-                    { icon: '📄', title: 'Copy', action: ribbonAction('copy') },
-                ]},
+                clipboardGroup(),
                 { label: 'Slides', items: [
-                    { text: '+', title: 'New Slide', action: () => pptxNewSlide() },
-                    { text: '⧉', title: 'Duplicate Slide', action: () => pptxDuplicateSlide() },
-                    { text: '🗑', title: 'Delete Slide', action: () => pptxDeleteSlide() },
+                    { big: true, title: 'New Slide', action: () => pptxNewSlide() },
+                    { sm: true, title: 'Duplicate Slide', label: 'Duplicate', action: () => pptxDuplicateSlide() },
+                    { sm: true, title: 'Delete Slide', label: 'Delete', action: () => pptxDeleteSlide() },
                 ]},
-                { label: t('font'), items: fontGroupItems(false, true) },
+                fontGroup(false, true),
                 { label: t('paragraph'), items: [
                     { text: '☰', title: 'Align Left', action: ribbonAction('justifyLeft') },
                     { text: '☰', title: 'Center', action: ribbonAction('justifyCenter') },
@@ -2432,27 +2218,25 @@ function buildRibbon(format) {
                         (c) => fillSelectedShape(c.replace('#', '').toUpperCase())),
                     { text: '⊘', title: 'No Fill', action: () => fillSelectedShape(null) },
                 ]},
-                { label: t('editing'), items: [
-                    { text: '🔍', title: 'Find & Replace', action: () => toggleFindReplace() },
-                ]},
+                editingGroup(),
             ]},
             { name: 'Insert', groups: [
-                { label: 'Slides', items: [{ text: '+', title: 'New Slide', action: () => pptxNewSlide() }] },
-                { label: 'Images', items: [{ text: '🖼', title: 'Picture', action: () => pickPptxPicture() }] },
-                { label: 'Text', items: [{ text: 'A', title: 'Text Box', action: () => startTextBoxPlacement() }] },
+                { label: 'Slides', items: [{ big: true, title: 'New Slide', action: () => pptxNewSlide() }] },
+                { label: 'Images', items: [{ big: true, title: 'Picture', action: () => pickPptxPicture() }] },
+                { label: 'Text', items: [{ big: true, title: 'Text Box', action: () => startTextBoxPlacement() }] },
             ]},
             { name: 'Design', groups: [
                 { label: 'Themes', items: [
-                    { text: '🎨', title: 'Themes', action: (e) => openThemeGallery(e.currentTarget, 'themes') },
-                    { text: '🖌', title: 'Variants', action: (e) => openThemeGallery(e.currentTarget, 'variants') },
+                    { big: true, title: 'Themes', action: (e) => openThemeGallery(e.currentTarget, 'themes') },
+                    { big: true, title: 'Variants', action: (e) => openThemeGallery(e.currentTarget, 'variants') },
                 ]},
             ]},
             { name: 'Transitions', groups: transitionRibbonGroups() },
             { name: 'Slide Show', groups: [
                 { label: 'Start', items: [
-                    { text: '▶', title: 'From Beginning', action: () => startSlideShow(0) },
-                    { text: '▷', title: 'From Current Slide', action: () => startSlideShow(currentSlideIndex) },
-                    { text: '🖥', title: 'Presenter View (Alt+F5)', action: () => startPresenterView(currentSlideIndex) },
+                    { big: true, title: 'From Beginning', action: () => startSlideShow(0) },
+                    { big: true, title: 'From Current Slide', action: () => startSlideShow(currentSlideIndex) },
+                    { big: true, title: 'Presenter View (Alt+F5)', label: 'Presenter View', action: () => startPresenterView(currentSlideIndex) },
                 ]},
             ]},
         ];
@@ -2480,59 +2264,87 @@ function buildRibbon(format) {
         ];
     }
 
+    // One button, as the Word editor draws it: an icon of the shared set
+    // (or the item's text where there is none), with its name beside it on
+    // the small buttons and under it on the big ones.
+    function ribbonButton(item) {
+        if (item.type === 'custom') return item.el;
+        const big = item.big || item.large;
+        const btn = document.createElement('button');
+        btn.className = 'rb' + (big ? ' big' : item.sm ? ' sm' : '');
+        btn.title = ribbonText(item.title);
+        const icon = item.svg || RIBBON_ICONS[item.title];
+        if (icon) {
+            btn.innerHTML = OxiShell.icon(icon);
+        } else {
+            const face = document.createElement('span');
+            face.textContent = item.icon || item.text;
+            if (item.style) face.style.cssText = item.style;
+            btn.appendChild(face);
+        }
+        if (big || item.sm) {
+            const name = document.createElement('span');
+            name.textContent = ribbonText(item.label || item.title);
+            btn.appendChild(name);
+        }
+        if (item.action) {
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            btn.addEventListener('click', item.action);
+        }
+        return btn;
+    }
+
+    // A row of a group; small buttons next to each other stack in a column.
+    function ribbonRow(items) {
+        const row = document.createElement('div');
+        row.className = 'rr';
+        let column = null;
+        for (const item of items) {
+            if (item.sm) {
+                if (!column) {
+                    column = document.createElement('div');
+                    column.className = 'rc';
+                    column.style.cssText = 'justify-content:center;gap:2px';
+                    row.appendChild(column);
+                }
+                column.appendChild(ribbonButton(item));
+            } else {
+                column = null;
+                row.appendChild(ribbonButton(item));
+            }
+        }
+        if (items.some(i => i.big || i.large)) row.style.cssText = 'gap:3px;align-items:stretch;flex:1';
+        return row;
+    }
+
     function showTab(idx) {
-        // Skip file tab (index 0 in tabs.children is the File button)
-        const tabBtns = tabs.querySelectorAll('.ribbon-tab');
+        const tabBtns = tabs.querySelectorAll('button[data-tab]');
         for (const t of tabBtns) t.classList.remove('active');
         tabBtns[idx].classList.add('active');
         contentArea.innerHTML = '';
         const def = tabDefs[idx];
         for (const group of def.groups) {
             const g = document.createElement('div');
-            g.className = 'ribbon-group';
-            const itemsRow = document.createElement('div');
-            itemsRow.className = 'ribbon-group-items';
-            for (const item of group.items) {
-                if (item.type === 'custom') {
-                    itemsRow.appendChild(item.el);
-                    continue;
-                }
-                const btn = document.createElement('button');
-                btn.className = item.large ? 'ribbon-btn ribbon-btn-large' : 'ribbon-btn';
-                btn.title = ribbonText(item.title);
-                if (item.large) {
-                    const icon = document.createElement('span');
-                    icon.className = 'rb-icon';
-                    icon.textContent = item.icon || item.text;
-                    const lbl = document.createElement('span');
-                    lbl.className = 'rb-label';
-                    lbl.textContent = ribbonText(item.label || item.title);
-                    btn.appendChild(icon);
-                    btn.appendChild(lbl);
-                } else {
-                    btn.textContent = item.icon || item.text;
-                }
-                if (item.style) btn.style.cssText = item.style;
-                if (item.action) {
-                    btn.addEventListener('mousedown', (e) => {
-                        e.preventDefault();
-                    });
-                    btn.addEventListener('click', item.action);
-                }
-                itemsRow.appendChild(btn);
+            g.className = 'rg';
+            if (group.rows) {
+                const rows = document.createElement('div');
+                rows.className = 'rc';
+                rows.style.gap = '3px';
+                for (const items of group.rows) rows.appendChild(ribbonRow(items));
+                g.appendChild(rows);
+            } else {
+                g.appendChild(ribbonRow(group.items));
             }
-            g.appendChild(itemsRow);
-            const label = document.createElement('div');
-            label.className = 'ribbon-group-label';
+            const label = document.createElement('span');
+            label.className = 'rg-l';
             label.textContent = ribbonText(group.label);
             g.appendChild(label);
             contentArea.appendChild(g);
         }
     }
 
-    // File tab (styled differently)
     const fileTab = document.createElement('button');
-    fileTab.className = 'ribbon-tab-file';
+    fileTab.className = 'ftab';
     fileTab.textContent = t('file');
     fileTab.onclick = () => {
         openBackstage();
@@ -2541,7 +2353,7 @@ function buildRibbon(format) {
 
     tabDefs.forEach((def, i) => {
         const tab = document.createElement('button');
-        tab.className = 'ribbon-tab';
+        tab.dataset.tab = String(i);
         tab.textContent = ribbonText(def.name);
         tab.onclick = () => showTab(i);
         tabs.appendChild(tab);
@@ -2555,9 +2367,11 @@ function buildRibbon(format) {
 function rebuildCurrentRibbon() {
     if (currentFileType) buildRibbon(currentFileType);
 }
+// The language switch (a classic script) rebuilds the ribbon in the new language.
+window.rebuildCurrentRibbon = rebuildCurrentRibbon;
 
 function hideRibbon() {
-    ribbon.className = 'ribbon';
+    ribbon.className = '';
     ribbon.innerHTML = '';
 }
 
@@ -3167,7 +2981,7 @@ function applyVbaWorkbookView(selection, previous) {
     document.getElementById('vbaSource').value = selected.source;
     document.getElementById('vbaProcedure').value = previous?.procedure ?? '';
     document.getElementById('vbaArguments').value = previous?.args ?? '[]';
-    document.getElementById('titleText').textContent = currentFileName + ' - Oxidocs';
+    document.getElementById('titleText').textContent = documentTitle(currentFileName);
     document.getElementById('btnDownload').textContent = t('download') + ' .' + vbaWorkbookExtension(currentFileName, currentDocIR, xlsxVbaSourceBound);
     renderEditableXlsx(currentDocIR);
     refreshVbaProcedures(true);
@@ -7392,13 +7206,12 @@ async function handleFile(file) {
     toolbar.classList.add('visible');
     buildRibbon(ext);
     statusBar.classList.add('visible');
-    statusBar.className = 'status-bar visible ' + ext;
     // Show Office-style title bar, hide landing header
     const titleBar = document.getElementById('titleBar');
     const landingHeader = document.getElementById('landingHeader');
     titleBar.style.display = 'flex';
-    titleBar.className = 'title-bar ' + ext;
-    document.getElementById('titleText').textContent = file.name + ' - Oxidocs';
+    showShell(ext);
+    document.getElementById('titleText').textContent = documentTitle(file.name);
     if (landingHeader) landingHeader.style.display = 'none';
     currentZoom = 100;
     applyZoom();
@@ -7584,12 +7397,11 @@ function createNewDocument() {
         btnDownload.textContent = `${t('download')} .docx`;
         buildRibbon('docx');
         statusBar.classList.add('visible');
-        statusBar.className = 'status-bar visible docx';
         const titleBar = document.getElementById('titleBar');
         const landingHeader = document.getElementById('landingHeader');
         titleBar.style.display = 'flex';
-        titleBar.className = 'title-bar docx';
-        document.getElementById('titleText').textContent = 'Document1 - Oxidocs';
+        showShell('docx');
+        document.getElementById('titleText').textContent = 'Document1';
         if (landingHeader) landingHeader.style.display = 'none';
         currentZoom = 100;
         applyZoom();

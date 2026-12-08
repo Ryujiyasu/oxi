@@ -112,14 +112,6 @@ for (const lang of ['en', 'ja']) {
   p.map((html) => html.replace(/(['"])\.\.\/docs\//g, '$1./'));
   p.swap('the <title>', '<title>Oxidocs</title>', siteHead('docs', lang)
     + '\n<link rel="icon" type="image/x-icon" href="./favicon.ico">');
-  // After the page's own styles, so these win.
-  p.swap('the end of the page styles', '</style>', `</style>
-<style>
-.tb a.logo{color:inherit;text-decoration:none}
-.tb a.logo:hover{opacity:.8}
-.tb .ra a.src{color:rgba(255,255,255,.9);text-decoration:none;padding:3px 7px;border-radius:3px;font-size:12px}
-.tb .ra a.src:hover{background:rgba(255,255,255,.18)}
-</style>`);
   p.swap('the logo', '<span class="logo">Oxidocs</span>',
     `<a class="logo" href="${HOME[lang]}" title="Oxidocs">Oxidocs</a>`);
   p.swap('the title bar buttons', '<button id="btnPdf">PDF</button>',
@@ -166,16 +158,12 @@ body.oxi-site-slides #sampleButtons,
 body.oxi-site-slides .side-door,
 body.oxi-site-slides #toolbar,
 body.oxi-site-slides #landingHeader { display: none !important; }
-.title-bar a.home{color:inherit;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px}
-.title-bar a.home:hover{opacity:.85}
-.title-bar a.src{color:inherit;text-decoration:none;opacity:.9;font-size:12px;padding:3px 7px;border-radius:3px}
-.title-bar a.src:hover{background:rgba(255,255,255,.18)}
 </style>`);
   p.swap('<body>', '<body>', '<body class="oxi-site-slides">');
-  p.swap('the quick access toolbar', '<div class="qat">',
-    `<div class="qat">\n        <a class="home" href="${HOME[lang]}" title="Oxidocs">Oxislides</a>`);
-  p.swap('the title bar buttons', '<div class="title-right">',
-    `<div class="title-right">
+  p.swap('the logo', '<span class="logo" id="appLogo">Oxislides</span>',
+    `<a class="logo" id="appLogo" href="${HOME[lang]}" title="Oxidocs">Oxislides</a>`);
+  p.swap('the title bar buttons', '<button id="tbPdf">PDF</button>',
+    `<button id="tbPdf">PDF</button>
         <a class="src" href="#about" data-site-about>${aboutLabel(lang)}</a>
         <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>`);
   p.swap('the file input', 'accept=".docx,.xlsx,.xlsm,.pptx,.pdf"', 'accept=".pptx"');
