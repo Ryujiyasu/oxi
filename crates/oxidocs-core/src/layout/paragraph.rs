@@ -4923,6 +4923,31 @@ impl<'a> ParagraphLayouter<'a> {
                     _ => 1.0,
                 };
                 (effective_lh / factor).max(0.0)
+            } else if s736_empty_tol
+                && !crate::env_flag!("OXI_GRID_EMPTY_CENTERED_DISABLE")
+                && !page.doc_grid_no_type
+                && para.style.snap_to_grid
+                && grid_pitch.is_some_and(|pitch| pitch > 0.0)
+                && matches!(para.style.line_spacing_rule.as_deref(), None | Some("auto"))
+                // It only ever widens S736's tolerance: where the centred box is the
+                // larger one (10.5pt marks: 2.25 vs 2.5) S736 keeps the call -- taking
+                // the centred box there pushed forms__0108a25a / technical__9e4d04b4 /
+                // forms__01d938ea onto an extra page.
+                && effective_lh.min((effective_lh + natural_lh) / 2.0) < (effective_lh - s736_tol).max(0.0)
+            {
+                // OXI_GRID_EMPTY_CENTERED (2026-12-08, default ON, opt-out _DISABLE): on a
+                // typed line grid the page-bottom EMPTY paragraph may hang past the content
+                // bottom by the grid leading BELOW its text = half of (grid line − natural),
+                // because the grid centres the text in its line (the footer-tight rule's
+                // centred box). Self-authored probe `_pb_gridtol.py` (lines grid 18pt, MS
+                // Mincho, mark swept past the bottom in 0.5pt steps, compat 14 and 15
+                // identical): mark 1pt keeps to 8.0 / pushes 8.5 (centred 8.36), mark 10.5pt
+                // keeps 2.0 / pushes 2.5 (2.25); S736's 2.5 constant pushed the 1pt arms.
+                // ja crawl__9d33821c: a 1pt document-final mark 2.9pt over the bottom stays
+                // on page 1 in Word; Oxi made a blank page 2.
+                brk_branch = "grid_empty_centered";
+                centered_box_is_threshold = true;
+                effective_lh.min((effective_lh + natural_lh) / 2.0)
             } else if s736_empty_tol {
                 brk_branch = "s736_empty_tol";
                 if !crate::env_flag!("OXI_S1041_DISABLE") {
@@ -11218,6 +11243,19 @@ impl<'a> ParagraphLayouter<'a> {
                     && cur_col + 1 < num_columns
                     && !crate::env_flag!("OXI_S733_DISABLE")
                 {
+                    // OXI_COLBRK_BEFORE_MOVES (2026-12-08, default ON, opt-out
+                    // _DISABLE): when the paragraph's FIRST line ends in the
+                    // column break, its space-before is taken at the top of the
+                    // next column, not above the break line. `_pb_colbrk.py`
+                    // arm d (before 12pt): the break line stays at 127.5 = the
+                    // previous line's bottom and the next section still starts
+                    // at 141.0, while the column-2 part moves down by 12.
+                    let moved_before = if line_idx == 0 && effective_spacing > 0.0
+                        && !crate::env_flag!("OXI_COLBRK_BEFORE_MOVES_DISABLE")
+                    {
+                        for e in elements.iter_mut() { e.y -= effective_spacing; }
+                        effective_spacing
+                    } else { 0.0 };
                     cur_col += 1;
                     start_x = col_x_positions[cur_col];
                     cursor.set(column_flow_top(if pages.len() > s749_pages_at_entry {
@@ -11225,6 +11263,7 @@ impl<'a> ParagraphLayouter<'a> {
                     } else {
                         col_band_top
                     }, start_x, pages.len()));
+                    cursor.advance(moved_before);
                     // S1240 (2026-08-27, default ON, opt-out OXI_S1240_DISABLE):
                     // a PARAGRAPH-FINAL column break's paragraph MARK occupies
                     // one line at the NEW column's top — the mark follows the

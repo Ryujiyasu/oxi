@@ -4209,7 +4209,7 @@ impl<'a> TableFitLayouter<'a> {
                                 // before spacing, after same-style contextual suppression.
                                 // Keep adjacency before updating the previous-style state.
                                 let carry_space_before = if !self.preserve_same_style_cell_spacing
-                                    && !self.doc_body_has_real_cjk
+                                    && !(self.doc_body_has_real_cjk && crate::env_flag!("OXI_S939_CJK_DISABLE"))
                                     && !crate::env_flag!("OXI_S939_DISABLE")
                                     && prev_cell_sa.is_some()
                                     && para.style.contextual_spacing

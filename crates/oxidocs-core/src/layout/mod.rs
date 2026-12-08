@@ -8942,7 +8942,37 @@ impl LayoutEngine {
             // OXI_FORMCHECKBOX: an inline check-box square rides its text line
             let inline_box = matches!(e.content, LayoutContent::BoxRect { .. })
                 && e.paragraph_index.is_some() && e.flow_line_offset > 0.0;
-            if e.paragraph_index.is_none() || e.cell_paragraph_index.is_some()
+            // OXI_BALANCE_LIST_LABEL (2026-12-08, default ON, opt-out _DISABLE): a list
+            // label («(1)», «(a)») is emitted without a paragraph index; it rides the
+            // text line at its own height, so it joins that row. en/reference__01330dfb
+            // (11 numbered paragraphs in a balanced 2-column band): the first label
+            // rejected the balance, the S750 line-count fallback started the right
+            // column mid-page, wrapped it to the top and left the band 2 lines long
+            // (the signature table spilled to page 2).
+            // A label in a larger size than its text sits a little higher than the
+            // text line's top (en/reference__01330dfb «(a)» 12pt on 11pt text,
+            // 0.8pt), so it is matched by its vertical centre falling inside the
+            // text line and takes that line's row.
+            let same_col_text = |p: &LayoutElement| p.paragraph_index.is_some()
+                && p.cell_paragraph_index.is_none()
+                && matches!(p.content, LayoutContent::Text { .. })
+                && usize::from(p.x >= xs[1] - 1.0) == usize::from(e.x >= xs[1] - 1.0);
+            let label_row = if !crate::env_flag!("OXI_BALANCE_LIST_LABEL_DISABLE")
+                && e.paragraph_index.is_none() && e.cell_paragraph_index.is_none()
+                && matches!(e.content, LayoutContent::Text { .. })
+            {
+                let mid = y + e.height * 0.5;
+                elements.iter().filter(|p| same_col_text(p))
+                    .map(|p| p.y - p.flow_line_offset)
+                    .find(|&py| (py - y).abs() < 0.5)
+                    .or_else(|| elements.iter().filter(|p| same_col_text(p)
+                        && mid > p.y - p.flow_line_offset
+                        && mid < p.y - p.flow_line_offset + p.height)
+                        .map(|p| p.y - p.flow_line_offset).next())
+            } else { None };
+            let list_label = label_row.is_some();
+            let y = label_row.unwrap_or(y);
+            if (e.paragraph_index.is_none() && !list_label) || e.cell_paragraph_index.is_some()
                 || !(matches!(e.content, LayoutContent::Text { .. }) || inline_box) {
                 if prefix_table && first_body.is_finite()
                     && (e.cell_paragraph_index.is_some() || matches!(e.content, LayoutContent::TableBorder { .. }))
@@ -15111,7 +15141,19 @@ cells={} pitch={:.2} text={:?}",
             // (nyserda '(c) Indirect Costs': Word gap 25.8 = line + 12pt before;
             // the OR-both gate zeroed it). Mixed pairs require a direct val=0
             // override under a contextual style → corpus-wide only nyserda.
-            if para.style.style_id.as_deref() == prev_style_id {
+            // OXI_CTX_FIRST_PARA (2026-12-08, default ON, opt-out _DISABLE): the
+            // document's first paragraph has no neighbour above, so contextualSpacing
+            // removes nothing. Self-authored `_pb_ctxfirst.py` (Arial 12, before 12pt,
+            // compat 14 and 15): first paragraph with/without contextualSpacing both at
+            // 84.0 = 72 + 12; after a table (whose cell paragraph shares the style) the
+            // same paragraph loses it (87.0 vs 99.0), so only the document start is
+            // exempt. ja crawl__5ca0470b's centred title (before 240, contextual) sat
+            // 12pt high and the form ran to a third page.
+            let doc_first_para = !crate::env_flag!("OXI_CTX_FIRST_PARA_DISABLE")
+                && body_para_index == Some(0)
+                && pages.is_empty()
+                && !S816_PAST_FIRST_SECTION.with(|c| c.get());
+            if para.style.style_id.as_deref() == prev_style_id && !doc_first_para {
                 // S874 (2026-07-16, default ON, opt-out OXI_S874_DISABLE): the
                 // COMPLETE contextualSpacing model, replacing S782 per-side +
                 // S861 zero-out. DERIVED from a 19-point controlled probe
@@ -26746,8 +26788,15 @@ cells={} pitch={:.2} text={:?}",
         cur: &ParagraphStyle,
         cur_sb: f32,
     ) -> f32 {
+        // OXI_S939_CJK (2026-12-08, default ON, opt-out _DISABLE): the layer
+        // model holds in CJK documents too; S939 had only been scoped to Latin.
+        // `_pb_jactx.py`: crawl__4fcd8341's cell (MS Mincho 8pt, before 155,
+        // TableParagraph + contextualSpacing) steps 12.0 in Word and 19.5 with
+        // the flag stripped; a self-authored cell gives 12.0 / 19.5 for both
+        // Japanese and Latin text.
         if self.preserve_same_style_cell_spacing
-            || self.doc_body_has_real_cjk || crate::env_flag!("OXI_S939_DISABLE") {
+            || (self.doc_body_has_real_cjk && crate::env_flag!("OXI_S939_CJK_DISABLE"))
+            || crate::env_flag!("OXI_S939_DISABLE") {
             return 0.0;
         }
         let Some(a) = prev_sa else { return 0.0 };

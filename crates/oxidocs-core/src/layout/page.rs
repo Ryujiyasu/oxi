@@ -20,6 +20,19 @@ impl<'a> std::ops::Deref for PageLayouter<'a> {
 }
 
 impl<'a> PageLayouter<'a> {
+    /// OXI_COLBRK_NO_BALANCE (2026-12-08, default ON, opt-out _DISABLE): Word
+    /// does not balance a continuous multi-column section that holds an
+    /// explicit column break; the section ends at its longest column.
+    /// `_pb_colbrk.py` (Word COM, 8 arms): with a break (3+1, 1+5, 6+1, 0+6,
+    /// text either side, unequal widths) the next section starts under the
+    /// longer column every time; without one the 6 lines split 3/3.
+    /// policies__00f77c4c p1: Oxi balanced the 2-column title band and ran
+    /// 28pt high.
+    fn run_has_column_break(blocks: &[Block], start: usize, end: usize) -> bool {
+        !crate::env_flag!("OXI_COLBRK_NO_BALANCE_DISABLE")
+            && blocks.get(start..end.min(blocks.len())).is_some_and(|bs| bs.iter().any(|b|
+                matches!(b, Block::Paragraph(p) if p.runs.iter().any(|r| r.text.contains('\x0B')))))
+    }
     #[allow(unused_assignments)]
     /// `logical` carries the LOGICAL page number across IR pages: in = the
     /// number of the last page emitted before this one (0 if none), out = the
@@ -2086,7 +2099,23 @@ impl<'a> PageLayouter<'a> {
                     }
                 }
                 if let Some(&(off, h)) = s1497_mid.get(&block_idx) {
-                    S1497_BAND.with(|c| c.set(Some((off - (cursor.cursor_y - s1500_fy), h))));
+                    // OXI_BAND_AT_PAINT (2026-12-08, opt-out _DISABLE): the band
+                    // a picture cuts the host with sits where the picture is
+                    // painted -- after the host's collapsed space-before
+                    // (s734_image_before) -- not at the bare entry cursor.
+                    // forms__008cf2ed p1: a 9.75pt-offset picture under an empty
+                    // 8.6pt host with before 8; Word keeps the host line above
+                    // the picture and starts the next paragraph at its bottom
+                    // (263.4), Oxi cut the host and ran 17pt low.
+                    // Measured on an EMPTY host only; a text host (policies__0016b30b,
+                    // 332pt figure under its caption) keeps the band at the entry
+                    // cursor -- with the shift its next paragraph rose a page.
+                    let empty_host = matches!(block, Block::Paragraph(p)
+                        if p.runs.iter().all(|r| r.text.trim().is_empty()));
+                    let paint_before = if !crate::env_flag!("OXI_BAND_AT_PAINT_DISABLE") && empty_host {
+                        image_before
+                    } else { 0.0 };
+                    S1497_BAND.with(|c| c.set(Some((off + paint_before - (cursor.cursor_y - s1500_fy), h))));
                 } else {
                     cursor.advance(band_h);
                 }
@@ -3168,6 +3197,7 @@ impl<'a> PageLayouter<'a> {
                     if num_columns == 2
                         && (run_cols != num_columns || closes_multicol)
                         && !crate::env_flag!("OXI_S750_DISABLE")
+                        && !Self::run_has_column_break(&page.blocks, allocation_start, col_runs[active_run_idx].0)
                     {
                         let allocated_bottom = column_search.observe(
                             ir_index, allocation_start, col_runs[active_run_idx].0,
@@ -3355,6 +3385,18 @@ impl<'a> PageLayouter<'a> {
                     }
                     // New section continues below ALL columns of the section
                     // it succeeds (continuous flow, same page if room).
+                    // OXI_COLBRK_NO_BALANCE: an unbalanced band ends under its
+                    // longest column, which the cursor (last column) misses.
+                    if num_columns > 1
+                        && Self::run_has_column_break(&page.blocks, allocation_start, col_runs[active_run_idx].0)
+                    {
+                        let longest = elements.iter()
+                            .filter(|e| e.y >= col_band_top - 0.1 && e.cell_paragraph_index.is_none()
+                                && matches!(e.content, LayoutContent::Text { .. }))
+                            .map(|e| e.y - e.flow_line_offset + e.flow_line_height.unwrap_or(e.height))
+                            .fold(f32::NEG_INFINITY, f32::max);
+                        if longest.is_finite() { section_max_y = section_max_y.max(longest); }
+                    }
                     section_max_y = section_max_y.max(cursor.cursor_y);
                     cursor.set(section_max_y);
                     allocation_start = col_runs[active_run_idx].0;
@@ -6543,7 +6585,24 @@ impl<'a> PageLayouter<'a> {
                         para, page, &s758_bands, current_page_idx,
                         cursor.cursor_y, prev_space_after, start_x, content_width,
                     );
-                    cursor.advance(wrap_advance);
+                    // OXI_BAND_AFTER_SPENT (2026-12-08, default ON, opt-out _DISABLE):
+                    // the previous paragraph's space-after is spent above the band,
+                    // and it still collapses with this paragraph's space-before, so
+                    // the first line starts at band bottom + max(0, before - after).
+                    // `_pb_bandbefore.py` (forms__008cf2ed slice, picture band bottom
+                    // 263): before/after 0/0 and 8/8 -> 263.25, 8/0 -> 271.5,
+                    // 24/8 -> 279.0, 24/0 -> 287.25. Oxi added the whole before
+                    // (S1515 zeroes the after) and ran 8pt low.
+                    let spent = if wrap_advance > 0.0
+                        && !crate::env_flag!("OXI_S1515_DISABLE")
+                        && !crate::env_flag!("OXI_BAND_AFTER_SPENT_DISABLE")
+                        && para.style.before_lines.is_none() && !para.style.before_autospacing
+                    {
+                        prev_space_after.max(0.0)
+                            .min(para.style.space_before.unwrap_or(0.0).max(0.0))
+                            .min(wrap_advance)
+                    } else { 0.0 };
+                    cursor.advance(wrap_advance - spent);
                     // S1515 (2026-09-21, default ON, opt-out OXI_S1515_DISABLE): a
                     // paragraph that resumes BELOW a square-wrapped float starts at
                     // the band's bottom; the previous paragraph's after-spacing is
@@ -6731,6 +6790,14 @@ impl<'a> PageLayouter<'a> {
                     // reservation used to guarantee this by advancing first).
                     if let Some(&(off, h)) = s1497_mid.get(&block_idx) {
                         if let Some(&(fp, fy)) = s734_flow_pos.get(&block_idx).or(s1089_flow_pos.get(&block_idx)) {
+                            // OXI_BAND_AT_PAINT: a picture band sits after the
+                            // host's space-before, where the picture is painted.
+                            // (empty host only, as at the S1497_BAND set)
+                            let empty_host = matches!(page.blocks.get(block_idx), Some(Block::Paragraph(p))
+                                if p.runs.iter().all(|r| r.text.trim().is_empty()));
+                            let fy = fy + if !crate::env_flag!("OXI_BAND_AT_PAINT_DISABLE") && empty_host && s734_flow_pos.contains_key(&block_idx) {
+                                s734_image_before.get(&block_idx).copied().unwrap_or(0.0)
+                            } else { 0.0 };
                             let mut bottom = fy + off + h;
                             if let Some(stroke) = s_tb_shape_stroke.get(&block_idx) {
                                 bottom = s1486_wrap_bottom(bottom, *stroke);
@@ -7689,6 +7756,21 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
                     } else {
                         prev_space_after
                     };
+                    // OXI_CTX_BEFORE_TABLE (2026-12-08, default ON, opt-out _DISABLE):
+                    // contextualSpacing drops a paragraph's space-after when the
+                    // table that follows starts with a paragraph of the same style.
+                    // `_pb_ctxtbl.py`: Head (after 18) + 1-cell table, cell 85.5 with
+                    // the same style, 103.5 with another style or without the flag;
+                    // crawl__5ca0470b «■応募者の情報» (after 18, ctx) -> its table
+                    // at 252.0 in Word, 282.0 with the flag stripped.
+                    let after_advance = if prev_contextual_spacing
+                        && table.style.position.is_none()
+                        && !crate::env_flag!("OXI_CTX_BEFORE_TABLE_DISABLE")
+                        && table.rows.first().and_then(|r| r.cells.first())
+                            .and_then(|c| c.blocks.first())
+                            .is_some_and(|b| matches!(b, Block::Paragraph(p)
+                                if p.style.style_id == prev_para_style_id))
+                    { 0.0 } else { after_advance };
                     cursor.advance(after_advance);
                     prev_space_after = 0.0;
 
@@ -10635,6 +10717,7 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
             && !crate::env_flag!("OXI_S750_DISABLE")
             && !crate::env_flag!("OXI_TEXT_BALANCE_DISABLE")
             && !crate::env_flag!("OXI_COL_TRAILING_BALANCE_DISABLE")
+            && !Self::run_has_column_break(&page.blocks, allocation_start, page.blocks.len())
         {
             let allocated_bottom = column_search.observe(
                 ir_index, allocation_start, page.blocks.len(), page, current_page_idx,
@@ -11572,6 +11655,20 @@ old_page={} chain_advance={:.1} chain_min_y={:.1} new_top={:.1} fresh_bottom={:.
             } else {
                 None
             };
+            // OXI_HF_RUN_DIST (2026-12-08, default ON, opt-out _DISABLE): the
+            // header/footer distances follow the same merged section as the
+            // header/footer set (S1553). en/policies__00f77c4c: sections 1 / 3
+            // have footer 759tw / 0; Word sets every page from p2 on with its
+            // footer at the page foot (814.2), Oxi kept section 1's 37.95pt
+            // (775.1, 39pt high).
+            let (header_y, footer_dist) = if !crate::env_flag!("OXI_HF_RUN_DIST_DISABLE")
+                && page.vertical_runs.len() > 1
+            {
+                lp.elements.iter().filter_map(|e| e.paragraph_index).min()
+                    .and_then(|b| page.vertical_runs.iter().rfind(|r| r.0 <= b))
+                    .map_or((header_y, footer_dist), |r|
+                        (r.3.unwrap_or(header_y), r.4.unwrap_or(footer_dist)))
+            } else { (header_y, footer_dist) };
             let (hs_hdr, hs_hdr_first, hs_hdr_even, hs_ftr, hs_ftr_first, hs_ftr_even, hs_title_pg, hs_even_odd):
                 (&[Block], &[Block], &[Block], &[Block], &[Block], &[Block], bool, bool) = match s1553_run {
                 Some(r) => (&r.header, &r.header_first, &r.header_even, &r.footer, &r.footer_first, &r.footer_even, r.title_pg, r.even_odd_hf),

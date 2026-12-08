@@ -46,6 +46,13 @@ thread_local! {
 }
 
 thread_local! {
+    /// OXI_CELL_GRID_FLOW_W: the grid of the table being parsed (points) and the
+    /// grid column the next cell of the current row starts at. Saved and restored
+    /// around nested tables.
+    static TBL_GRID: std::cell::RefCell<(Vec<f32>, usize)> = const { std::cell::RefCell::new((Vec::new(), 0)) };
+}
+
+thread_local! {
     /// OXI_RUNIN_INDENT: the document declares compatibility mode 15 or later.
     static RUNIN_COMPAT15: std::cell::Cell<bool> = std::cell::Cell::new(true);
 }
@@ -6252,7 +6259,10 @@ fn parse_paragraph_with_inline_images_impl(
         && std::env::var("OXI_S982_DISABLE").is_err()
         && in_cell
         // ★VISIBLE text (S1034's gate: whitespace-only is image-only)
-        && runs.iter().any(|run| s1251_host(run, s1251_ws_host))
+        // OXI_CELL_TAB_IMAGE (2026-12-08, default ON, opt-out _DISABLE): a tab
+        // hosts the picture too (Word keeps «<tab/>[picture]» on one cell line).
+        && runs.iter().any(|run| s1251_host(run, s1251_ws_host)
+            || (run.text.contains('\t') && std::env::var_os("OXI_CELL_TAB_IMAGE_DISABLE").is_none()))
         && inline_img_runs.iter().all(|(_, im)| !im.data.is_empty())
         && cell_inline_flow_width.map_or(false, |w| s984_inline_w <= w + 0.01);
     // S1066b (2026-08-05, default ON, opt-out OXI_S1066_DISABLE): the S1066
@@ -15437,6 +15447,7 @@ fn parse_table(
     let mut style = TableStyle::default();
     let mut grid_columns = Vec::new();
     let mut depth = 0;
+    let outer_grid = TBL_GRID.with(|g| g.take());
 
     loop {
         match reader.read_event()? {
@@ -15448,6 +15459,7 @@ fn parse_table(
                     }
                     "tblGrid" if depth == 0 => {
                         grid_columns = parse_table_grid(reader)?;
+                        TBL_GRID.with(|g| *g.borrow_mut() = (grid_columns.clone(), 0));
                     }
                     "tr" if depth == 0 => {
                         let mut inherited_row_no_split = false;
@@ -15942,6 +15954,7 @@ fn parse_table(
         }
     }
 
+    TBL_GRID.with(|g| *g.borrow_mut() = outer_grid);
     Ok(Table {
         rows,
         style,
@@ -16523,6 +16536,7 @@ fn parse_table_row(
     inherited_row_no_split: bool,
 ) -> Result<TableRow, ParseError> {
     let mut cells = Vec::new();
+    TBL_GRID.with(|g| g.borrow_mut().1 = 0);
     let mut height: Option<f32> = None;
     let mut height_rule: Option<String> = None;
     let mut header = false;
@@ -16766,6 +16780,7 @@ fn parse_table_row(
                             if local_name(attr.key.as_ref()) == "val" {
                                 grid_before =
                                     String::from_utf8_lossy(&attr.value).parse().unwrap_or(0);
+                                TBL_GRID.with(|g| g.borrow_mut().1 = grid_before as usize);
                             }
                         }
                     }
@@ -16802,6 +16817,25 @@ fn parse_table_row(
     })
 }
 
+/// OXI_CELL_GRID_FLOW_W (2026-12-08, default ON, opt-out _DISABLE): the width a cell
+/// with no dxa w:tcW gives its inline-picture flow gate (S984/S1066) — the grid
+/// columns it spans. en/correspondence__01290350 writes no tcW at all: its
+/// «[pic][pic]» / «␠[pic][pic]» / «[pic]␠␠␠␠␠␠[pic]» cells (3752tw column) share
+/// one line in Word's PDF (x 72.2|123.9, 74.9|117.5, 72.2|130.0); with no width
+/// the gate refused and each picture took its own line (+78pt, a 1-page letter
+/// on 2 pages).
+fn cell_grid_width(grid_span: u32) -> Option<f32> {
+    if std::env::var_os("OXI_CELL_GRID_FLOW_W_DISABLE").is_some() {
+        return None;
+    }
+    TBL_GRID.with(|g| {
+        let g = g.borrow();
+        let (cols, start) = (&g.0, g.1);
+        let end = start + grid_span.max(1) as usize;
+        (end <= cols.len() && end > start).then(|| cols[start..end].iter().sum())
+    })
+}
+
 /// Parse a w:tc element (table cell)
 fn parse_table_cell(
     reader: &mut Reader<&[u8]>,
@@ -16823,8 +16857,9 @@ fn parse_table_cell(
                 let local = local_name(e.name().as_ref());
                 match local.as_str() {
                     "p" if depth == 0 => {
+                        let flow_width = cell_props.width.or_else(|| cell_grid_width(cell_props.grid_span));
                         let mut pr =
-                            parse_paragraph(reader, ctx, styles, false, true, cell_props.width)?;
+                            parse_paragraph(reader, ctx, styles, false, true, flow_width)?;
                         // S486: preserve in-cell floating text boxes/shapes
                         // (previously discarded). S488: stamp each preserved
                         // text box with its anchor paragraph's index within THIS
@@ -17098,6 +17133,7 @@ fn parse_table_cell(
         }
     }
 
+    TBL_GRID.with(|g| g.borrow_mut().1 += cell_props.grid_span.max(1) as usize);
     if std::env::var("OXI_DBG_CELLIR").is_ok() {
         let np = blocks.iter().filter(|b| matches!(b, Block::Paragraph(_))).count();
         let ni = blocks.iter().filter(|b| matches!(b, Block::Image(_))).count();
