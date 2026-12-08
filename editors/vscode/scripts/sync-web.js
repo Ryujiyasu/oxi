@@ -555,9 +555,10 @@ const PAGES = [
   {
     page: 'xlsx-demo.html',
     bridge: SHEETS_BRIDGE,
-    // The page opens a sample workbook once the engine is up; in VS Code the
-    // workbook is the file VS Code sends, so the sample is not fetched.
-    edits: [["\nawait openSample();\n", "\nif (typeof acquireVsCodeApi !== 'function') await openSample();\n"]],
+    // The page opens a sample workbook once the engine is up (unless the
+    // desktop app started it with a file); in VS Code the workbook is the file
+    // VS Code sends, so the sample is not fetched.
+    edits: [["\nelse await openSample();\n", "\nelse if (typeof acquireVsCodeApi !== 'function') await openSample();\n"]],
   },
 ];
 
