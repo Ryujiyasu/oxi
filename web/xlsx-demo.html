@@ -288,6 +288,26 @@ aside ul li::before { content: '·'; position: absolute; left: 4px; color: var(-
   color: var(--txt);
 }
 .tabmenu button:hover { background: var(--accent-l); }
+.tabmenu button:disabled { color: var(--mute, #999); cursor: default; background: none; }
+.tabmenu hr { border: none; border-top: 1px solid var(--rule); margin: 4px 2px; }
+header button.lit { background: rgba(255, 255, 255, .36); }
+/* A filter's list of values, under the button on its heading. */
+.filterpop { position: fixed; z-index: 21; background: var(--bg); color: var(--txt); border: 1px solid var(--rule);
+  border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); padding: 6px; width: 230px; font-size: 13px; }
+.filterpop .vals { max-height: 220px; overflow: auto; border: 1px solid var(--rule); border-radius: 4px;
+  padding: 4px 6px; margin: 6px 0; }
+.filterpop label { display: flex; gap: 6px; align-items: center; padding: 2px 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.filterpop .row { display: flex; gap: 6px; justify-content: flex-end; }
+.filterpop button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--rule);
+  background: var(--bg); color: var(--txt); cursor: pointer; }
+.filterpop button.wide { display: block; width: 100%; text-align: left; border: none; padding: 5px 8px; }
+.filterpop button.wide:hover { background: var(--accent-l); }
+/* A question the page asks (a height, a comment): a webview has no prompt(). */
+dialog.ask { border: 1px solid var(--rule); border-radius: 8px; padding: 14px; min-width: 280px;
+  background: var(--bg); color: var(--txt); font-size: 13px; }
+dialog.ask input { width: 100%; box-sizing: border-box; margin: 8px 0 12px; font: inherit; padding: 4px 6px; }
+dialog.ask .row { display: flex; gap: 6px; justify-content: flex-end; }
 
 #drop {
   position: absolute;
@@ -499,6 +519,12 @@ header #on { margin-right: 4px; }
   </datalist>
   <button id="addBand" disabled data-i18n="insert" data-i18n-title="insertWhy" title="Insert rows or columns (Ctrl+Shift+Plus)">Insert</button>
   <button id="cutBand" disabled data-i18n="remove" data-i18n-title="removeWhy" title="Delete rows or columns (Ctrl+Minus)">Delete</button>
+  <select id="sort" disabled data-i18n-title="sortWhy" title="Sort the selected cells, or the table round the cursor, by the cursor's column">
+    <option value="" data-i18n="sort">Sort</option>
+    <option value="1" data-i18n="sortAsc">A &#8594; Z</option>
+    <option value="2" data-i18n="sortDesc">Z &#8594; A</option>
+  </select>
+  <button id="filter" disabled data-i18n="filter" data-i18n-title="filterWhy" title="Filter buttons on the table's heading row (Ctrl+Shift+L)">Filter</button>
   <button id="back" class="step" disabled data-i18n-title="undo" title="Undo (Ctrl+Z)">&#8630;</button>
   <button id="on" class="step" disabled data-i18n-title="redo" title="Redo (Ctrl+Y)">&#8631;</button>
   <button id="macros" data-i18n="macros" data-i18n-title="macrosWhy" title="Run a VBA macro">Macros</button>
@@ -712,6 +738,17 @@ const I18N = {
     numfmt: 'Format', numfmtWhy: 'How the numbers look. Any Excel format code, or pick one.',
     insert: 'Insert', insertWhy: 'Insert rows or columns (Ctrl+Shift+Plus)',
     remove: 'Delete', removeWhy: 'Delete rows or columns (Ctrl+Minus)',
+    sort: 'Sort', sortWhy: "Sort the selected cells, or the table round the cursor, by the cursor's column",
+    sortAsc: 'A → Z', sortDesc: 'Z → A', filter: 'Filter', filterWhy: "Filter buttons on the table's heading row (Ctrl+Shift+L)",
+    cmCut: 'Cut', cmCopy: 'Copy', cmPaste: 'Paste', cmPasteBlocked: 'The clipboard cannot be read from here: press Ctrl+V.',
+    cmInsRows: 'Insert rows', cmInsCols: 'Insert columns', cmDelRows: 'Delete rows', cmDelCols: 'Delete columns',
+    cmClear: 'Clear contents', cmClearFormats: 'Clear formats', cmFillDown: 'Fill down', cmFillRight: 'Fill right',
+    cmHideRows: 'Hide rows', cmHideCols: 'Hide columns', cmUnhide: 'Unhide',
+    cmRowHeight: 'Row height…', cmColWidth: 'Column width…', cmAutofit: 'AutoFit column width',
+    cmComment: 'Comment…', cmNoComment: 'Delete comment', cmLink: 'Link…', cmList: 'Drop-down list…', cmNoList: 'Remove drop-down list',
+    askRowHeight: 'Row height (points)', askColWidth: 'Column width (characters)', askComment: 'Comment',
+    askLink: 'Address', askList: 'The choices, separated by commas', ok: 'OK', cancel: 'Cancel',
+    fAll: '(Select all)', fBlank: '(Blanks)', fClear: 'Clear filter from this column', sorted: 'Sorted',
     undo: 'Undo (Ctrl+Z)', redo: 'Redo (Ctrl+Y)',
     macros: 'Macros', macrosWhy: 'Run a VBA macro',
     sample: 'Sample workbook', fresh: 'New',
@@ -795,6 +832,17 @@ const I18N = {
     numfmt: '表示形式', numfmtWhy: '数値の見え方。Excel の書式コードか、一覧から選べます。',
     insert: '挿入', insertWhy: '行または列を挿入 (Ctrl+Shift+Plus)',
     remove: '削除', removeWhy: '行または列を削除 (Ctrl+Minus)',
+    sort: '並べ替え', sortWhy: '選んだセル、またはカーソルのある表を、カーソルの列で並べ替えます',
+    sortAsc: '昇順 (A → Z)', sortDesc: '降順 (Z → A)', filter: 'フィルター', filterWhy: '表の見出し行にフィルター ボタンを付けます (Ctrl+Shift+L)',
+    cmCut: '切り取り', cmCopy: 'コピー', cmPaste: '貼り付け', cmPasteBlocked: 'ここからはクリップボードを読めません。Ctrl+V を押してください。',
+    cmInsRows: '行の挿入', cmInsCols: '列の挿入', cmDelRows: '行の削除', cmDelCols: '列の削除',
+    cmClear: '数式と値のクリア', cmClearFormats: '書式のクリア', cmFillDown: '下方向へコピー', cmFillRight: '右方向へコピー',
+    cmHideRows: '行を表示しない', cmHideCols: '列を表示しない', cmUnhide: '再表示',
+    cmRowHeight: '行の高さ…', cmColWidth: '列の幅…', cmAutofit: '列の幅の自動調整',
+    cmComment: 'コメント…', cmNoComment: 'コメントの削除', cmLink: 'リンク…', cmList: 'ドロップダウン リスト…', cmNoList: 'ドロップダウン リストの削除',
+    askRowHeight: '行の高さ (ポイント)', askColWidth: '列の幅 (文字数)', askComment: 'コメント',
+    askLink: 'アドレス', askList: '選択肢 (カンマ区切り)', ok: 'OK', cancel: 'キャンセル',
+    fAll: '(すべて選択)', fBlank: '(空白セル)', fClear: 'この列のフィルターをクリア', sorted: '並べ替えました',
     undo: '元に戻す (Ctrl+Z)', redo: 'やり直し (Ctrl+Y)',
     macros: 'マクロ', macrosWhy: 'VBA マクロを実行します',
     sample: 'サンプルを開く', fresh: '新規',
@@ -1881,6 +1929,7 @@ function paintSheet() {
     ink.restore();
   }
   paintHeaders(ink, view);
+  paintFilterButtons(ink, view);
   paintSelection(ink, view);
 }
 
@@ -4525,6 +4574,7 @@ function paint() {
   sayFace();
   if (rulesBox) rulesBox.disabled = !book;
   if (findBox) findBox.disabled = !book;
+  sayFilter();
   // Merging needs more than one cell, and unmerging needs one that is already
   // merged; with a single unmerged cell picked the menu has nothing to offer.
   if (mergeBox) {
@@ -5171,6 +5221,11 @@ document.addEventListener('paste', (event) => {
   const text = event.clipboardData.getData('text/plain');
   if (!text) return;
   event.preventDefault();
+  pasteText(text);
+});
+
+/** Paste `text` at the selection: what Ctrl+V and the cell menu's Paste do. */
+function pasteText(text) {
   // A cut and its paste are one action: the cells arrive and the ones they
   // came from empty, and taking that back has to undo both halves at once.
   const moving = cutFrom && cutFrom.sheet === shown ? cutFrom : null;
@@ -5187,7 +5242,7 @@ document.addEventListener('paste', (event) => {
     pasteGrid(own ? copied.cells : asGrid(text), moving || (own ? copied : undefined));
   });
   paint();
-});
+}
 
 // ── Keeping what was typed ──────────────────────────────────────────────────
 //
@@ -5872,6 +5927,20 @@ function onKey(event) {
     if (!saveButton.disabled) save();
     return;
   }
+  // Ctrl+Shift+L: the filter buttons, on or off. Ctrl+D / Ctrl+R: fill the
+  // selection down or right from its first row or column, as in Excel.
+  if (jump && event.shiftKey && (event.key === 'L' || event.key === 'l')) {
+    event.preventDefault();
+    toggleFilter();
+    return;
+  }
+  if (jump && !event.shiftKey && (event.key === 'd' || event.key === 'r')) {
+    event.preventDefault();
+    const box = region();
+    if (event.key === 'd' && box.bottom > box.top) runUiMacro([`${uiRange()}.FillDown`]);
+    if (event.key === 'r' && box.right > box.left) runUiMacro([`${uiRange()}.FillRight`]);
+    return;
+  }
   // A printable key without Ctrl starts a new value, the way it does in Excel:
   // you do not open the cell first, you just type. This has to come before the
   // shortcuts below: they are Ctrl+B, Ctrl+Z, Ctrl+- and so on, and a bare B,
@@ -6058,6 +6127,15 @@ sheetBox.addEventListener('focus', (event) => {
 
 sheetBox.addEventListener('mousedown', (event) => {
   if (event.button !== 0) return;
+  const filterCol = filterButtonAt(event);
+  if (filterCol !== null) {
+    if (editor) commit();
+    event.preventDefault();
+    const box = filterButtonRect(sheetNow().auto_filter, filterCol);
+    const frame = sheetBox.getBoundingClientRect();
+    showFilterPop(filterCol, frame.left + box.x + box.w - 230, frame.top + box.y + box.h + 2);
+    return;
+  }
   const spot = whatIsAt(event);
   if (!spot) return;
   if (spot.edgeCol !== undefined) {
@@ -6731,6 +6809,370 @@ async function runUiMacro(lines, message) {
     return false;
   }
 }
+
+// ── The cell menu, sorting and the filter ──────────────────────────────────
+//
+// What a right-click on the cells offers, and the Sort and Filter controls.
+// Rows, columns, formats, comments, links, lists, sorting and the filter go
+// through the macro engine, as the chart does: the page writes the lines of
+// VBA a person would record, the engine applies them as it applies a
+// macro's, and the result is one step Undo takes back.
+
+const vq = (text) => '"' + String(text).replace(/"/g, '""') + '"';
+const uiSheet = () => `Worksheets(${shown + 1})`;
+const a1 = (row, col) => columnName(col) + row;
+function uiAddress(box = region()) {
+  return box.top === box.bottom && box.left === box.right
+    ? a1(box.top, box.left) : `${a1(box.top, box.left)}:${a1(box.bottom, box.right)}`;
+}
+const uiRange = () => `${uiSheet()}.Range(${vq(uiAddress())})`;
+const uiCell = () => `${uiSheet()}.Range(${vq(a1(at.row, at.col))})`;
+const uiRows = () => { const box = region(); return `${uiSheet()}.Rows(${vq(box.top + ':' + box.bottom)})`; };
+const uiCols = () => {
+  const box = region();
+  return `${uiSheet()}.Columns(${vq(columnName(box.left) + ':' + columnName(box.right))})`;
+};
+
+/** Ask for one value in the page (a webview has no prompt()); null if cancelled. */
+function ask(question, value = '') {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ask';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const label = document.createElement('label');
+    label.textContent = question;
+    const input = document.createElement('input');
+    input.value = value;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const ok = document.createElement('button');
+    ok.value = 'ok';
+    ok.textContent = t('ok');
+    const cancel = document.createElement('button');
+    cancel.value = 'cancel';
+    cancel.type = 'button';
+    cancel.textContent = t('cancel');
+    cancel.onclick = () => dialog.close('cancel');
+    row.append(ok, cancel);
+    label.appendChild(input);
+    form.append(label, row);
+    dialog.appendChild(form);
+    document.body.appendChild(dialog);
+    dialog.addEventListener('close', () => {
+      const answer = dialog.returnValue === 'ok' ? input.value : null;
+      dialog.remove();
+      focusGrid();
+      resolve(answer);
+    });
+    dialog.showModal();
+    input.select();
+  });
+}
+
+/** Sort the selected cells, or the table the cursor is in, by the cursor's
+ *  column: 1 ascending, 2 descending. A heading row is left at the top when
+ *  the engine reads the first row as one, as Excel guesses. */
+async function sortBy(order) {
+  const area = spread() ? uiRange() : `${uiCell()}.CurrentRegion`;
+  await runUiMacro([`${area}.Sort Key1:=${uiCell()}, Order1:=${order}, Header:=0`], t('sorted'));
+}
+
+/** Filter buttons on, round the selection or the table the cursor is in; or off. */
+async function toggleFilter() {
+  const sheet = sheetNow();
+  if (!sheet) return;
+  if (sheet.auto_filter) await runUiMacro([`${uiSheet()}.AutoFilterMode = False`]);
+  else await runUiMacro([`${spread() ? uiRange() : uiCell()}.AutoFilter`]);
+}
+
+const sortBox = document.getElementById('sort');
+const filterButton = document.getElementById('filter');
+sortBox.onchange = async () => {
+  const order = Number(sortBox.value);
+  sortBox.value = '';
+  if (order) await sortBy(order);
+  focusGrid();
+};
+filterButton.onclick = async () => { await toggleFilter(); focusGrid(); };
+
+function sayFilter() {
+  const sheet = sheetNow();
+  sortBox.disabled = !book;
+  filterButton.disabled = !book;
+  filterButton.classList.toggle('lit', !!(sheet && sheet.auto_filter));
+}
+
+/** The filter button on heading cell (row, col), in screen pixels, or null. */
+function filterButtonRect(filter, col) {
+  const cell = rectOf(filter.start_row, col);
+  if (!cell || cell.w < 6 || cell.h < 6) return null;
+  const side = Math.max(9, Math.min(15, cell.h - 3, cell.w - 2));
+  return { x: cell.x + cell.w - side - 1, y: cell.y + cell.h - side - 1, w: side, h: side };
+}
+
+/** The ▼ buttons on the filter's heading row; a filtered column's shows a funnel. */
+function paintFilterButtons(ink, view) {
+  const sheet = sheetNow();
+  const filter = sheet && sheet.auto_filter;
+  if (!filter) return;
+  ink.save();
+  ink.beginPath();
+  ink.rect(geom.headWide, geom.headHigh, view.w, view.h);
+  ink.clip();
+  for (let col = filter.start_col; col <= filter.end_col; col++) {
+    const box = filterButtonRect(filter, col);
+    if (!box || box.x > view.w || box.y > view.h || box.x + box.w < geom.headWide) continue;
+    const tested = (filter.columns || []).some((one) => one.field === col - filter.start_col + 1);
+    ink.fillStyle = '#FFFFFF';
+    ink.strokeStyle = '#A0A0A0';
+    ink.lineWidth = 1;
+    ink.fillRect(box.x, box.y, box.w, box.h);
+    ink.strokeRect(box.x + .5, box.y + .5, box.w - 1, box.h - 1);
+    ink.fillStyle = tested ? '#1F6FB2' : '#404040';
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    ink.beginPath();
+    if (tested) {
+      // A funnel: the column is filtered.
+      ink.moveTo(cx - 4, cy - 3); ink.lineTo(cx + 4, cy - 3); ink.lineTo(cx + 1, cy + 1);
+      ink.lineTo(cx + 1, cy + 4); ink.lineTo(cx - 1, cy + 4); ink.lineTo(cx - 1, cy + 1);
+    } else {
+      ink.moveTo(cx - 3.5, cy - 1.5); ink.lineTo(cx + 3.5, cy - 1.5); ink.lineTo(cx, cy + 2.5);
+    }
+    ink.closePath();
+    ink.fill();
+  }
+  ink.restore();
+}
+
+/** The column whose filter button is under the pointer, or null. */
+function filterButtonAt(event) {
+  const sheet = sheetNow();
+  const filter = sheet && sheet.auto_filter;
+  if (!filter || !geom) return null;
+  const frame = sheetBox.getBoundingClientRect();
+  const x = event.clientX - frame.left;
+  const y = event.clientY - frame.top;
+  if (x < geom.headWide || y < geom.headHigh) return null;
+  for (let col = filter.start_col; col <= filter.end_col; col++) {
+    const box = filterButtonRect(filter, col);
+    if (box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) return col;
+  }
+  return null;
+}
+
+let filterPop = null;
+function closeFilterPop() {
+  if (!filterPop) return;
+  filterPop.remove();
+  filterPop = null;
+  document.removeEventListener('pointerdown', onAwayFromFilter, true);
+}
+function onAwayFromFilter(event) {
+  if (filterPop && !filterPop.contains(event.target)) closeFilterPop();
+}
+
+/** The list under a filter button: sort by the column, or tick the values to show. */
+function showFilterPop(col, x, y) {
+  closeFilterPop();
+  closeTabMenu();
+  closeCellMenu();
+  const sheet = sheetNow();
+  const filter = sheet.auto_filter;
+  const field = col - filter.start_col + 1;
+  const block = `${uiSheet()}.Range(${vq(`${a1(filter.start_row, filter.start_col)}:${a1(filter.end_row, filter.end_col)}`)})`;
+  const values = new Set();
+  for (let row = filter.start_row + 1; row <= filter.end_row; row++) {
+    const cell = heldAt(row, col);
+    values.add(cell ? shownText(cell) : '');
+  }
+  const list = [...values].sort((a, b) => a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, undefined, { numeric: true }));
+  const test = (filter.columns || []).find((one) => one.field === field);
+  const kept = test ? new Set(test.criteria.map((c) => c === '=' ? '' : c.replace(/^=/, ''))) : null;
+  filterPop = document.createElement('div');
+  filterPop.className = 'filterpop';
+  const wide = (label, run) => {
+    const button = document.createElement('button');
+    button.className = 'wide';
+    button.textContent = label;
+    button.onclick = () => { closeFilterPop(); run(); };
+    filterPop.appendChild(button);
+  };
+  const keyCell = `${uiSheet()}.Range(${vq(a1(filter.start_row, col))})`;
+  wide(t('sortAsc'), () => runUiMacro([`${block}.Sort Key1:=${keyCell}, Order1:=1, Header:=1`], t('sorted')));
+  wide(t('sortDesc'), () => runUiMacro([`${block}.Sort Key1:=${keyCell}, Order1:=2, Header:=1`], t('sorted')));
+  if (test) wide(t('fClear'), () => runUiMacro([`${block}.AutoFilter Field:=${field}`]));
+  const box = document.createElement('div');
+  box.className = 'vals';
+  const tick = (label, checked) => {
+    const line = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = checked;
+    line.append(input, document.createTextNode(label));
+    box.appendChild(line);
+    return input;
+  };
+  const all = tick(t('fAll'), !kept || list.every((v) => kept.has(v)));
+  const ticks = list.map((value) => [value, tick(value === '' ? t('fBlank') : value, !kept || kept.has(value))]);
+  all.onchange = () => ticks.forEach(([, input]) => { input.checked = all.checked; });
+  for (const [, input] of ticks) {
+    input.onchange = () => { all.checked = ticks.every(([, one]) => one.checked); };
+  }
+  filterPop.appendChild(box);
+  const row = document.createElement('div');
+  row.className = 'row';
+  const ok = document.createElement('button');
+  ok.textContent = t('ok');
+  ok.onclick = () => {
+    const keep = ticks.filter(([, input]) => input.checked).map(([value]) => value);
+    closeFilterPop();
+    if (keep.length === ticks.length) {
+      if (test) runUiMacro([`${block}.AutoFilter Field:=${field}`]);
+      return;
+    }
+    // A blank is "=" in a list of values, as Excel records it.
+    const items = keep.map((value) => vq(value === '' ? '=' : value)).join(', ');
+    runUiMacro([`${block}.AutoFilter Field:=${field}, Criteria1:=Array(${items}), Operator:=7`]);
+  };
+  const cancel = document.createElement('button');
+  cancel.textContent = t('cancel');
+  cancel.onclick = closeFilterPop;
+  row.append(ok, cancel);
+  filterPop.appendChild(row);
+  filterPop.style.left = `${Math.max(4, Math.min(x, window.innerWidth - 240))}px`;
+  filterPop.style.top = `${y}px`;
+  document.body.appendChild(filterPop);
+  const spot = filterPop.getBoundingClientRect();
+  if (spot.bottom > window.innerHeight) filterPop.style.top = `${Math.max(4, window.innerHeight - spot.height - 4)}px`;
+  document.addEventListener('pointerdown', onAwayFromFilter, true);
+}
+
+// The cell menu.
+let cellMenu = null;
+function closeCellMenu() {
+  if (!cellMenu) return;
+  cellMenu.remove();
+  cellMenu = null;
+  document.removeEventListener('pointerdown', onAwayFromCellMenu, true);
+}
+function onAwayFromCellMenu(event) {
+  if (cellMenu && !cellMenu.contains(event.target)) closeCellMenu();
+}
+
+async function pasteFromMenu() {
+  let text = null;
+  try { text = await navigator.clipboard.readText(); } catch { text = null; }
+  // Our own copy is still here when the clipboard cannot be read.
+  if (!text && copied) text = copied.text;
+  if (text) pasteText(text);
+  else sayData(t('cmPasteBlocked'), true);
+}
+
+/** Set the rows' height or the columns' width, from a question. */
+async function askSize(question, start, target, member) {
+  const answer = await ask(question, start);
+  if (answer === null) return;
+  const size = Number(answer);
+  if (Number.isFinite(size) && size >= 0) await runUiMacro([`${target()}.${member} = ${size}`]);
+}
+
+function showCellMenu(x, y) {
+  closeCellMenu();
+  closeTabMenu();
+  closeFilterPop();
+  const sheet = sheetNow();
+  const box = region();
+  const many = spread();
+  // A note counts its cell's row from zero, the grid from one.
+  const note = (sheet.comments || []).some((one) => one.cell && one.cell[0] + 1 === at.row && one.cell[1] === at.col);
+  cellMenu = document.createElement('div');
+  cellMenu.className = 'tabmenu cellmenu';
+  const item = (key, run, enabled = true) => {
+    const button = document.createElement('button');
+    button.textContent = t(key);
+    button.disabled = !enabled;
+    button.onmousedown = (event) => event.preventDefault();
+    button.onclick = () => { closeCellMenu(); run(); };
+    cellMenu.appendChild(button);
+  };
+  const rule = () => cellMenu.appendChild(document.createElement('hr'));
+  item('cmCut', () => { focusGrid(); document.execCommand('cut'); });
+  item('cmCopy', () => { focusGrid(); document.execCommand('copy'); });
+  item('cmPaste', pasteFromMenu);
+  rule();
+  item('cmInsRows', () => runUiMacro([`${uiRows()}.Insert`]));
+  item('cmInsCols', () => runUiMacro([`${uiCols()}.Insert`]));
+  item('cmDelRows', () => runUiMacro([`${uiRows()}.Delete`]));
+  item('cmDelCols', () => runUiMacro([`${uiCols()}.Delete`]));
+  rule();
+  item('cmClear', clearSelection);
+  item('cmClearFormats', () => runUiMacro([`${uiRange()}.ClearFormats`]));
+  item('cmFillDown', () => runUiMacro([`${uiRange()}.FillDown`]), box.bottom > box.top);
+  item('cmFillRight', () => runUiMacro([`${uiRange()}.FillRight`]), box.right > box.left);
+  rule();
+  item('sortAsc', () => sortBy(1));
+  item('sortDesc', () => sortBy(2));
+  item('filter', toggleFilter);
+  rule();
+  item('cmHideRows', () => runUiMacro([`${uiRows()}.Hidden = True`]));
+  item('cmHideCols', () => runUiMacro([`${uiCols()}.Hidden = True`]));
+  item('cmUnhide', () => runUiMacro([`${uiRows()}.Hidden = False`, `${uiCols()}.Hidden = False`]), many);
+  item('cmRowHeight', () => askSize(t('askRowHeight'), '15', uiRows, 'RowHeight'));
+  item('cmColWidth', () => askSize(t('askColWidth'), '8.43', uiCols, 'ColumnWidth'));
+  item('cmAutofit', () => change(() => { for (let col = box.left; col <= box.right; col++) fitColumn(col); }));
+  rule();
+  item('cmComment', async () => {
+    const text = await ask(t('askComment'), '');
+    if (text) await runUiMacro([`${uiCell()}.ClearComments`, `${uiCell()}.AddComment ${vq(text)}`]);
+  });
+  if (note) item('cmNoComment', () => runUiMacro([`${uiCell()}.ClearComments`]));
+  item('cmLink', async () => {
+    const address = await ask(t('askLink'), 'https://');
+    if (!address || address === 'https://') return;
+    const cell = heldAt(at.row, at.col);
+    const label = (cell && shownText(cell)) || address;
+    await runUiMacro([`${uiSheet()}.Hyperlinks.Add Anchor:=${uiCell()}, Address:=${vq(address)}, TextToDisplay:=${vq(label)}`]);
+  });
+  item('cmList', async () => {
+    const choices = await ask(t('askList'), '');
+    if (!choices) return;
+    const list = choices.split(/[,、]/).map((one) => one.trim()).filter(Boolean).join(',');
+    if (!list) return;
+    await runUiMacro([`${uiRange()}.Validation.Delete`,
+      `${uiRange()}.Validation.Add Type:=3, AlertStyle:=1, Operator:=1, Formula1:=${vq(list)}`]);
+  });
+  item('cmNoList', () => runUiMacro([`${uiRange()}.Validation.Delete`]),
+    (sheet.validations || []).length > 0);
+  cellMenu.style.left = `${x}px`;
+  cellMenu.style.top = `${y}px`;
+  document.body.appendChild(cellMenu);
+  const spot = cellMenu.getBoundingClientRect();
+  if (spot.right > window.innerWidth) cellMenu.style.left = `${Math.max(0, window.innerWidth - spot.width - 4)}px`;
+  if (spot.bottom > window.innerHeight) cellMenu.style.top = `${Math.max(0, window.innerHeight - spot.height - 4)}px`;
+  document.addEventListener('pointerdown', onAwayFromCellMenu, true);
+}
+
+// A right-click on a cell outside the selection moves the selection there
+// first, as in Excel; on a heading it takes the column or the row.
+sheetBox.addEventListener('contextmenu', (event) => {
+  if (!book) return;
+  const spot = whatIsAt(event);
+  if (!spot) return;
+  event.preventDefault();
+  if (editor) commit();
+  const box = region();
+  if (spot.row !== undefined) {
+    if (spot.row < box.top || spot.row > box.bottom || spot.col < box.left || spot.col > box.right) goTo(spot.row, spot.col);
+  } else if (spot.headCol !== undefined) {
+    if (spot.headCol < box.left || spot.headCol > box.right) takeColumn(spot.headCol, false);
+  } else if (spot.headRow !== undefined) {
+    if (spot.headRow < box.top || spot.headRow > box.bottom) takeRow(spot.headRow, false);
+  } else if (!spot.all) return;
+  focusGrid();
+  showCellMenu(event.clientX, event.clientY);
+});
 
 // AddChart2's style and type for each kind, as Excel's Insert Chart gallery
 // puts them in.
