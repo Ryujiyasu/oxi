@@ -126,14 +126,12 @@ for (const lang of ['en', 'ja']) {
 for (const lang of ['en', 'ja']) {
   const p = editor('xlsx-demo.html', pageOf('sheets', lang));
   p.swap('the <title>', '<title>Oxi — Spreadsheet Demo</title>', siteHead('sheets', lang));
-  p.swap('the end of the page styles', '</style>', `</style>
-<style>
-header a.src{color:inherit;text-decoration:none;opacity:.85;font-size:13px;padding:5px 8px;border-radius:4px}
-header a.src:hover{opacity:1;background:rgba(255,255,255,.18)}
-</style>`);
-  p.swap('the language buttons', '<span class="langs">',
+  p.swap('the logo', '<span class="logo">Oxicells</span>',
+    `<a class="logo" href="${HOME[lang]}" title="Oxidocs">Oxicells</a>`);
+  p.swap('the title bar buttons', '<select id="langSel" title="Language">',
     `<a class="src" href="#about" data-site-about>${aboutLabel(lang)}</a>
-  <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>\n  <span class="langs">`);
+    <a class="src" href="${SOURCE}" target="_blank" rel="noopener">Source</a>
+    <select id="langSel" title="Language">`);
   withAbout(p, 'sheets', lang);
   p.done();
 }
