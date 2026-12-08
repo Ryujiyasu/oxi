@@ -151,7 +151,7 @@ const savedCalculation = { mode: 'auto', on_save: true };
 // markSaved() writes the word for "save" in whichever language the page is set
 // to. Nothing here reads that word — only whether the button is live — so the
 // lookup just has to answer, and the page keeps its own dictionary.
-const t = (key) => (key === 'saveSome' ? (n) => String(n) : key);
+const t = (key) => (key === 'saveSome' ? (n) => String(n) : { tCount: 'Count', tSum: 'Sum', tAverage: 'Average' }[key] || key);
 const backButton = { disabled: true };
 const onButton = { disabled: true };
 let anyFormulas = false;

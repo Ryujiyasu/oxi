@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Oxi — Spreadsheet Demo</title>
 <link rel="icon" type="image/x-icon" href="./favicon.ico">
+<script src="./office-shell.js"></script>
 <style>
 :root {
   --accent: #2E7D4F;
   --accent-d: #23633E;
   --accent-l: #E8F3EC;
+  --accent-h: #23633E;
+  --act: #CFE5D8;
+  --act-b: #8DC0A2;
   --rule: #D0D7DE;
   --head: #F3F5F7;
   --txt: #24292F;
@@ -29,74 +33,28 @@ body {
   overflow: hidden;
 }
 
-header {
-  background: var(--accent);
-  color: #fff;
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  /* The bar holds enough controls to run off a narrow window, and one that
-     runs off is one whose last few buttons do not exist as far as anyone
-     using it is concerned. */
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  flex-shrink: 0;
-}
-header .name { font-weight: 700; letter-spacing: .3px; color: inherit; text-decoration: none; }
-header a.name:hover { opacity: .78; }
-header .what { opacity: .9; font-size: 13px; }
-header .spacer { flex: 1; }
-header button, header label.file {
-  background: rgba(255, 255, 255, .16);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, .3);
-  border-radius: 4px;
-  padding: 5px 12px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-header button:hover, header label.file:hover { background: rgba(255, 255, 255, .28); }
-header button:disabled, header input:disabled, header select:disabled {
-  opacity: .45;
-  cursor: default;
-}
-header button:disabled:hover { background: rgba(255, 255, 255, .16); }
-header button:not(:disabled):active { background: rgba(255, 255, 255, .36); }
-header button:focus-visible, header input:focus-visible,
-header select:focus-visible, header label.file:focus-within {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
-}
-header input[type=file] { display: none; }
-header .langs { display: inline-flex; gap: 4px; }
-header .langs button { padding: 5px 8px; opacity: .7; }
-header .langs button.on { opacity: 1; background: rgba(255, 255, 255, .34); }
-/* On a phone the wrapped bar grew to nine rows and pushed the sheet into the
-   bottom half of the screen. There it becomes a single row the thumb scrolls
-   sideways, the way a phone's own apps carry a toolbar: every control is still
-   there, one swipe away, and the sheet keeps the screen. Opening a file and
-   the sample, the first things anyone does on arrival, come first. */
-@media (max-width: 720px) {
-  header {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    padding: 6px 10px;
-    gap: 6px;
-  }
-  header::-webkit-scrollbar { display: none; }
-  header > * { flex: none; }
-  header .what, header .spacer { display: none; }
-  header label.file, header #reset, header #fresh { order: -1; }
-  header .name { order: -2; margin-right: 4px; }
-  header button, header label.file { padding: 6px 10px; white-space: nowrap; }
-  header #find { width: 7em; }
-  header #face { width: 8em; }
-  header #points { width: 3.5em; }
-  header #numfmt { width: 6.5em; }
-}
+/* The title bar, ribbon and status bar are the Word editor's
+   (office-shell.js), in Excel's green. */
+.tb label.file{background:none;border:none;color:rgba(255,255,255,.9);cursor:pointer;padding:3px 7px;border-radius:3px;font-size:13px}
+.tb label.file:hover{background:rgba(255,255,255,.18)}
+.tb input[type=file]{display:none}
+.tb button:disabled{opacity:.45;cursor:default;background:none}
+.rib{overflow-x:auto;scrollbar-width:thin}
+.rib .rg{flex-shrink:0}
+.rib button:disabled,.rib input:disabled,.rib select:disabled{opacity:.45;cursor:default}
+.rib .rb:disabled:hover{background:none;border-color:transparent}
+.rib button.lit{background:var(--act);border-color:var(--act-b)}
+/* The boxes take the Word editor's font box for their pattern. */
+.rib .box{font:inherit;font-size:12px;padding:1px 4px;border:1px solid #C0C0C0;border-radius:2px;height:24px;background:#fff;color:#333}
+#face{width:130px} #points{width:46px;text-align:center} #numfmt{width:120px} #find{width:150px}
+/* A colour button: the icon over a bar that is the colour input itself. */
+.cb input[type=color]{-webkit-appearance:none;appearance:none;border:none;padding:0;width:16px;height:4px;background:none;cursor:pointer}
+.cb input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.cb input[type=color]::-webkit-color-swatch{border:none;border-radius:1px}
+.cb input[type=color]::-moz-color-swatch{border:none;border-radius:1px}
+.cb:has(input:disabled){opacity:.45;cursor:default}
+.sb #tally{margin-left:auto;font-variant-numeric:tabular-nums}
+.rtabs .fmenu label.fm-item input{display:none}
 html[data-host="desktop"] aside { display: none; }
 html[data-host="desktop"] #reset { display: none; }
 html[data-host="desktop"] #fresh { display: inline-block; }
@@ -290,7 +248,6 @@ aside ul li::before { content: '·'; position: absolute; left: 4px; color: var(-
 .tabmenu button:hover { background: var(--accent-l); }
 .tabmenu button:disabled { color: var(--mute, #999); cursor: default; background: none; }
 .tabmenu hr { border: none; border-top: 1px solid var(--rule); margin: 4px 2px; }
-header button.lit { background: rgba(255, 255, 255, .36); }
 /* A filter's list of values, under the button on its heading. */
 .filterpop { position: fixed; z-index: 21; background: var(--bg); color: var(--txt); border: 1px solid var(--rule);
   border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); padding: 6px; width: 230px; font-size: 13px; }
@@ -334,8 +291,6 @@ dialog.ask .row { display: flex; gap: 6px; justify-content: flex-end; }
   white-space: nowrap;
 }
 
-/* The two arrows sit together as one control, the way a toolbar pairs them. */
-header .step { font-size: 15px; line-height: 1; padding: 5px 9px; }
 
 #macroBox {
   width: min(720px, 92vw);
@@ -425,21 +380,7 @@ header .step { font-size: 15px; line-height: 1; padding: 5px 9px; }
 #addinPane .head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #addinPane .head button { border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--dim); }
 #addinPane iframe { flex: 1; border: 0; width: 100%; }
-header .dress { min-width: 30px; padding: 5px 7px; line-height: 1; }
-header #left { margin-left: 6px; }
-header #back { margin-left: 6px; }
-header #on { margin-right: 4px; }
 
-/* What the selection comes to, where Excel puts it: the far end of the strip
-   the sheet tabs sit in. */
-#tally {
-  margin-left: auto;
-  padding: 0 14px;
-  color: var(--dim);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .vba-compatibility { margin: 8px 0; }
 .vba-compatibility details { margin-top: 8px; }
 .vba-compatibility summary { cursor: pointer; margin-bottom: 8px; }
@@ -450,20 +391,74 @@ header #on { margin-right: 4px; }
 </head>
 <body>
 
-<header>
-  <a class="name" href="./index.html" title="Oxicells">Oxicells</a>
-  <span class="what" data-i18n="lede">Spreadsheets drawn and edited in the browser, with no server</span>
-  <span class="spacer"></span>
-  <button id="freeze" data-i18n="freeze" data-i18n-title="freezeWhy" title="Hold everything above and left of the cursor in view">Freeze</button>
-  <button id="bold" class="dress" data-i18n-title="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-  <button id="italic" class="dress" data-i18n-title="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-  <button id="under" class="dress" data-i18n-title="under" title="Underline (Ctrl+U)"><u>U</u></button>
-  <button id="left" class="dress" data-i18n-title="alignLeft" title="Align left">&#8676;</button>
-  <button id="centre" class="dress" data-i18n-title="alignCentre" title="Centre">&#8677;&#8676;</button>
-  <button id="right" class="dress" data-i18n-title="alignRight" title="Align right">&#8677;</button>
-  <button id="wrap" class="dress" data-i18n-title="wrap" title="Wrap the text inside the cell">&#8617;</button>
-  <input id="find" disabled data-i18n-placeholder="find" data-i18n-title="findWhy" placeholder="Find" title="Find (Ctrl+F). Enter for the next, Shift+Enter for the one before." />
-  <select id="rules" disabled data-i18n-title="rulesWhy" title="Rules around the cells">
+<!-- Title bar, as the Word editor's -->
+<div class="tb">
+  <span class="logo">Oxicells</span>
+  <div class="qat">
+    <button id="save" disabled data-i18n-title="save" title="Save"><svg><use href="#i-save"/></svg></button>
+    <button id="back" disabled data-i18n-title="undo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+    <button id="on" disabled data-i18n-title="redo" title="Redo (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
+  </div>
+  <span class="dn" id="docName"></span>
+  <div class="ra">
+    <button id="fresh" hidden data-i18n="fresh">New</button>
+    <label class="file" data-i18n-title="openFile" title="Open a .xlsx or .xlsm"><span data-i18n="open">Open</span><input type="file" id="pick" accept=".xlsx,.xlsm"></label>
+    <button id="pdf" disabled data-i18n-title="pdfWhy" title="Save the sheets as a PDF, laid out with their page setup">PDF</button>
+    <select id="langSel" title="Language"><option value="en">EN</option><option value="ja">JA</option></select>
+  </div>
+</div>
+
+<!-- Ribbon tabs -->
+<div class="rtabs">
+  <button class="ftab" id="ftab" data-i18n="file">File</button>
+  <button class="active" data-rib="ribHome" data-i18n="tabHome">Home</button>
+  <button data-rib="ribInsert" data-i18n="tabInsert">Insert</button>
+  <button data-rib="ribView" data-i18n="tabView">View</button>
+  <button data-rib="ribDev" data-i18n="tabDev">Developer</button>
+  <div class="fmenu" id="fileMenu">
+    <button class="fm-item" id="fmSave"><span class="fi">&#128190;</span><span data-i18n="save">Save</span></button>
+    <button class="fm-item" id="fmPdf"><span class="fi">&#128228;</span><span data-i18n="pdfExport">Export (PDF)</span></button>
+    <div class="fm-sep"></div>
+    <button class="fm-item" id="reset"><span class="fi">&#128196;</span><span data-i18n="sample">Sample workbook</span></button>
+  </div>
+</div>
+
+<!-- Home -->
+<div class="rib" id="ribHome">
+  <div class="rg">
+    <div class="rr" style="gap:3px;align-items:stretch;flex:1">
+      <button class="rb big" id="xPaste" data-i18n-title="cmPaste" title="Paste"><svg><use href="#i-paste"/></svg><span data-i18n="cmPaste">Paste</span></button>
+      <div class="rc" style="justify-content:center;gap:2px">
+        <button class="rb sm" id="xCut" data-i18n-title="cmCut" title="Cut"><svg><use href="#i-cut"/></svg><span data-i18n="cmCut">Cut</span></button>
+        <button class="rb sm" id="xCopy" data-i18n-title="cmCopy" title="Copy"><svg><use href="#i-copy"/></svg><span data-i18n="cmCopy">Copy</span></button>
+      </div>
+    </div>
+    <span class="rg-l" data-i18n="gClipboard">Clipboard</span>
+  </div>
+  <div class="rg">
+    <div class="rc" style="gap:3px">
+      <div class="rr">
+        <input id="face" class="box" list="faces" disabled data-i18n-placeholder="font" data-i18n-title="fontWhy" placeholder="Font"
+               title="The typeface the cells are set in" />
+        <datalist id="faces"></datalist>
+        <input id="points" class="box" list="sizes" disabled data-i18n-placeholder="size" data-i18n-title="sizeWhy" placeholder="Size"
+               title="How big the text is, in points" />
+        <datalist id="sizes">
+    <option value="8"></option><option value="9"></option>
+    <option value="10"></option><option value="11"></option>
+    <option value="12"></option><option value="14"></option>
+    <option value="16"></option><option value="18"></option>
+    <option value="20"></option><option value="24"></option>
+    <option value="28"></option><option value="36"></option>
+    <option value="48"></option><option value="72"></option>
+  </datalist>
+      </div>
+      <div class="rr">
+        <button class="rb" id="bold" data-i18n-title="bold" title="Bold (Ctrl+B)"><svg><use href="#i-b"/></svg></button>
+        <button class="rb" id="italic" data-i18n-title="italic" title="Italic (Ctrl+I)"><svg><use href="#i-i"/></svg></button>
+        <button class="rb" id="under" data-i18n-title="under" title="Underline (Ctrl+U)"><svg><use href="#i-u"/></svg></button>
+        <span style="width:4px"></span>
+        <select class="box" id="rules" disabled data-i18n-title="rulesWhy" title="Rules around the cells">
     <option value="" data-i18n="rules">Rules</option>
     <option value="all" data-i18n="rAll">All</option>
     <option value="outline" data-i18n="rOutline">Outline</option>
@@ -473,34 +468,40 @@ header #on { margin-right: 4px; }
     <option value="right" data-i18n="rRight">Right</option>
     <option value="none" data-i18n="rNone">None</option>
   </select>
-  <input id="face" list="faces" disabled data-i18n-placeholder="font" data-i18n-title="fontWhy" placeholder="Font"
-         title="The typeface the cells are set in" />
-  <datalist id="faces"></datalist>
-  <input id="points" list="sizes" disabled data-i18n-placeholder="size" data-i18n-title="sizeWhy" placeholder="Size"
-         title="How big the text is, in points" />
-  <datalist id="sizes">
-    <option value="8"></option><option value="9"></option>
-    <option value="10"></option><option value="11"></option>
-    <option value="12"></option><option value="14"></option>
-    <option value="16"></option><option value="18"></option>
-    <option value="20"></option><option value="24"></option>
-    <option value="28"></option><option value="36"></option>
-    <option value="48"></option><option value="72"></option>
-  </datalist>
-  <input id="ink" type="color" disabled data-i18n-title="ink" title="Text colour" />
-  <button id="autoink" disabled data-i18n="auto" data-i18n-title="autoWhy" title="Automatic text colour">Auto</button>
-  <select id="merge" disabled data-i18n-title="mergeWhy" title="Draw a block of cells as one">
+        <span style="width:4px"></span>
+        <label class="cb" data-i18n-title="fill" title="Fill colour"><svg style="width:14px;height:14px"><use href="#i-fill"/></svg><input id="fill" type="color" disabled data-i18n-title="fill" title="Fill colour" /></label>
+        <button class="rb" id="nofill" disabled data-i18n-title="nofill" title="No fill"><svg><use href="#i-nofill"/></svg></button>
+        <label class="cb" data-i18n-title="ink" title="Text colour"><svg style="width:14px;height:14px"><use href="#i-color"/></svg><input id="ink" type="color" disabled data-i18n-title="ink" title="Text colour" /></label>
+        <button class="rb" id="autoink" disabled data-i18n="auto" data-i18n-title="autoWhy" title="Automatic text colour" style="font-size:11px">Auto</button>
+      </div>
+    </div>
+    <span class="rg-l" data-i18n="gFont">Font</span>
+  </div>
+  <div class="rg">
+    <div class="rc" style="gap:3px">
+      <div class="rr">
+        <button class="rb" id="left" data-i18n-title="alignLeft" title="Align left"><svg><use href="#i-al"/></svg></button>
+        <button class="rb" id="centre" data-i18n-title="alignCentre" title="Centre"><svg><use href="#i-ac"/></svg></button>
+        <button class="rb" id="right" data-i18n-title="alignRight" title="Align right"><svg><use href="#i-ar"/></svg></button>
+      </div>
+      <div class="rr">
+        <button class="rb" id="wrap" data-i18n-title="wrap" title="Wrap the text inside the cell"><svg><use href="#i-wrap"/></svg></button>
+        <select class="box" id="merge" disabled data-i18n-title="mergeWhy" title="Draw a block of cells as one">
     <option value="" data-i18n="merge">Merge</option>
     <option value="centre" data-i18n="mCentre">Merge &amp; centre</option>
     <option value="cells" data-i18n="mCells">Merge cells</option>
     <option value="across" data-i18n="mAcross">Merge across</option>
     <option value="unmerge" data-i18n="mUn">Unmerge</option>
   </select>
-  <input id="fill" type="color" disabled data-i18n-title="fill" title="Fill colour" />
-  <button id="nofill" disabled data-i18n-title="nofill" title="No fill">&#8709;</button>
-  <input id="numfmt" list="numfmts" disabled data-i18n-placeholder="numfmt" data-i18n-title="numfmtWhy" placeholder="Format"
-         title="How the numbers look. Any Excel format code, or pick one." />
-  <datalist id="numfmts">
+      </div>
+    </div>
+    <span class="rg-l" data-i18n="gAlign">Alignment</span>
+  </div>
+  <div class="rg">
+    <div class="rr" style="flex:1">
+      <input id="numfmt" class="box" list="numfmts" disabled data-i18n-placeholder="numfmt" data-i18n-title="numfmtWhy" placeholder="Format"
+             title="How the numbers look. Any Excel format code, or pick one." />
+      <datalist id="numfmts">
     <option value="General">1234.5678 &#8594; 1234.5678</option>
     <option value="0">1234.5678 &#8594; 1235</option>
     <option value="0.00">1234.5678 &#8594; 1234.57</option>
@@ -517,21 +518,38 @@ header #on { margin-right: 4px; }
     <option value="h:mm AM/PM">0.75 &#8594; 6:00 PM</option>
     <option value="0.00E+00">1234.5678 &#8594; 1.23E+03</option>
   </datalist>
-  <button id="addBand" disabled data-i18n="insert" data-i18n-title="insertWhy" title="Insert rows or columns (Ctrl+Shift+Plus)">Insert</button>
-  <button id="cutBand" disabled data-i18n="remove" data-i18n-title="removeWhy" title="Delete rows or columns (Ctrl+Minus)">Delete</button>
-  <select id="sort" disabled data-i18n-title="sortWhy" title="Sort the selected cells, or the table round the cursor, by the cursor's column">
+    </div>
+    <span class="rg-l" data-i18n="gNumber">Number</span>
+  </div>
+  <div class="rg">
+    <div class="rc" style="justify-content:center;gap:2px;flex:1">
+      <button class="rb sm" id="addBand" disabled data-i18n-title="insertWhy" title="Insert rows or columns (Ctrl+Shift+Plus)"><svg><use href="#i-row-above"/></svg><span data-i18n="insert">Insert</span></button>
+      <button class="rb sm" id="cutBand" disabled data-i18n-title="removeWhy" title="Delete rows or columns (Ctrl+Minus)"><svg><use href="#i-del-row"/></svg><span data-i18n="remove">Delete</span></button>
+    </div>
+    <span class="rg-l" data-i18n="gCells">Cells</span>
+  </div>
+  <div class="rg">
+    <div class="rc" style="gap:3px">
+      <div class="rr">
+        <input id="find" class="box" disabled data-i18n-placeholder="find" data-i18n-title="findWhy" placeholder="Find" title="Find (Ctrl+F). Enter for the next, Shift+Enter for the one before." />
+      </div>
+      <div class="rr">
+        <select class="box" id="sort" disabled data-i18n-title="sortWhy" title="Sort the selected cells, or the table round the cursor, by the cursor's column">
     <option value="" data-i18n="sort">Sort</option>
     <option value="1" data-i18n="sortAsc">A &#8594; Z</option>
     <option value="2" data-i18n="sortDesc">Z &#8594; A</option>
   </select>
-  <button id="filter" disabled data-i18n="filter" data-i18n-title="filterWhy" title="Filter buttons on the table's heading row (Ctrl+Shift+L)">Filter</button>
-  <button id="back" class="step" disabled data-i18n-title="undo" title="Undo (Ctrl+Z)">&#8630;</button>
-  <button id="on" class="step" disabled data-i18n-title="redo" title="Redo (Ctrl+Y)">&#8631;</button>
-  <button id="macros" data-i18n="macros" data-i18n-title="macrosWhy" title="Run a VBA macro">Macros</button>
-  <button id="pivot" disabled data-i18n="pivot" data-i18n-title="pivotWhy" title="Summarise the selected table in a pivot table">Pivot table</button>
-  <button id="pivotRefresh" hidden data-i18n="pivotRefresh" data-i18n-title="pivotRefreshWhy" title="Rebuild every pivot table from its source">Refresh pivots</button>
-  <button id="solver" hidden data-i18n="solver" data-i18n-title="solverWhy" title="Run the Solver model this sheet keeps">Solver</button>
-  <select id="chart" disabled data-i18n-title="chartWhy" title="Chart the selected cells, or the table around the cursor">
+        <button class="rb sm" id="filter" disabled data-i18n-title="filterWhy" title="Filter buttons on the table's heading row (Ctrl+Shift+L)"><svg><use href="#i-filter"/></svg><span data-i18n="filter">Filter</span></button>
+      </div>
+    </div>
+    <span class="rg-l" data-i18n="gEditing">Editing</span>
+  </div>
+</div>
+
+<!-- Insert -->
+<div class="rib" id="ribInsert" style="display:none">
+  <div class="rg">
+    <div class="rr" style="gap:4px;flex:1"><svg style="width:20px;height:20px;color:var(--txt)"><use href="#i-chart"/></svg><select class="box" id="chart" disabled data-i18n-title="chartWhy" title="Chart the selected cells, or the table around the cursor">
     <option value="" data-i18n="chart">Chart</option>
     <option value="column" data-i18n="chColumn">Column</option>
     <option value="bar" data-i18n="chBar">Bar</option>
@@ -539,15 +557,46 @@ header #on { margin-right: 4px; }
     <option value="pie" data-i18n="chPie">Pie</option>
     <option value="area" data-i18n="chArea">Area</option>
     <option value="scatter" data-i18n="chScatter">Scatter</option>
-  </select>
-  <button id="addins" disabled data-i18n="addins" data-i18n-title="addinsWhy" title="Open an Office add-in beside the sheet">Add-ins</button>
-  <button id="save" disabled>Save</button>
-  <button id="pdf" disabled data-i18n="pdf" data-i18n-title="pdfWhy" title="Save the sheets as a PDF, laid out with their page setup">PDF</button>
-  <button id="reset" data-i18n="sample">Sample workbook</button>
-  <button id="fresh" hidden data-i18n="fresh">New</button>
-  <label class="file"><span data-i18n="openFile">Open a .xlsx or .xlsm</span><input type="file" id="pick" accept=".xlsx,.xlsm"></label>
-  <span class="langs"><button id="langEn">EN</button><button id="langJa">JA</button></span>
-</header>
+  </select></div>
+    <span class="rg-l" data-i18n="gCharts">Charts</span>
+  </div>
+  <div class="rg">
+    <div class="rr" style="gap:3px;align-items:stretch;flex:1">
+      <button class="rb big" id="pivot" disabled data-i18n-title="pivotWhy" title="Summarise the selected table in a pivot table"><svg><use href="#i-tbl"/></svg><span data-i18n="pivot">Pivot table</span></button>
+      <div class="rc" style="justify-content:center;gap:2px">
+        <button class="rb sm" id="pivotRefresh" hidden data-i18n-title="pivotRefreshWhy" title="Rebuild every pivot table from its source"><span data-i18n="pivotRefresh">Refresh pivots</span></button>
+      </div>
+    </div>
+    <span class="rg-l" data-i18n="gTables">Tables</span>
+  </div>
+</div>
+
+<!-- View -->
+<div class="rib" id="ribView" style="display:none">
+  <div class="rg">
+    <div class="rr" style="align-items:stretch;flex:1">
+      <button class="rb big" id="freeze" data-i18n-title="freezeWhy" title="Hold everything above and left of the cursor in view"><svg><use href="#i-grid"/></svg><span id="freezeName" data-i18n="freeze">Freeze</span></button>
+    </div>
+    <span class="rg-l" data-i18n="gWindow">Window</span>
+  </div>
+</div>
+
+<!-- Developer -->
+<div class="rib" id="ribDev" style="display:none">
+  <div class="rg">
+    <div class="rr" style="align-items:stretch;flex:1">
+      <button class="rb big" id="macros" data-i18n-title="macrosWhy" title="Run a VBA macro"><svg><use href="#i-macro"/></svg><span data-i18n="macros">Macros</span></button>
+    </div>
+    <span class="rg-l" data-i18n="gCode">Code</span>
+  </div>
+  <div class="rg">
+    <div class="rr" style="gap:3px;align-items:stretch;flex:1">
+      <button class="rb big" id="addins" disabled data-i18n-title="addinsWhy" title="Open an Office add-in beside the sheet"><svg><use href="#i-link"/></svg><span data-i18n="addins">Add-ins</span></button>
+      <button class="rb big" id="solver" hidden data-i18n-title="solverWhy" title="Run the Solver model this sheet keeps"><svg><use href="#i-fx"/></svg><span data-i18n="solver">Solver</span></button>
+    </div>
+    <span class="rg-l" data-i18n="gAddins">Add-ins</span>
+  </div>
+</div>
 
 <div class="bar">
   <span id="where">A1</span>
@@ -581,7 +630,8 @@ header #on { margin-right: 4px; }
   </aside>
 </main>
 
-<div class="tabs" id="tabs"><span id="tally"></span></div>
+<div class="tabs" id="tabs"></div>
+<div class="sb"><span data-i18n="ready">Ready</span><span id="tally"></span></div>
 
 <dialog id="macroBox">
   <div class="pad">
@@ -752,6 +802,11 @@ const I18N = {
     undo: 'Undo (Ctrl+Z)', redo: 'Redo (Ctrl+Y)',
     macros: 'Macros', macrosWhy: 'Run a VBA macro',
     sample: 'Sample workbook', fresh: 'New',
+    open: 'Open', file: 'File', pdfExport: 'Export (PDF)', ready: 'Ready',
+    tabHome: 'Home', tabInsert: 'Insert', tabView: 'View', tabDev: 'Developer',
+    gClipboard: 'Clipboard', gFont: 'Font', gAlign: 'Alignment', gNumber: 'Number', gCells: 'Cells',
+    gEditing: 'Editing', gCharts: 'Charts', gTables: 'Tables', gWindow: 'Window', gCode: 'Code', gAddins: 'Add-ins',
+    tCount: 'Count', tSum: 'Sum', tAverage: 'Average',
     openFile: 'Open a .xlsx or .xlsm', drop: 'Drop a .xlsx or .xlsm here',
     read: 'What Oxi read', colWidth: 'Column width',
     theCell: 'Selected cell', notDrawn: 'Not yet drawn',
@@ -846,6 +901,11 @@ const I18N = {
     undo: '元に戻す (Ctrl+Z)', redo: 'やり直し (Ctrl+Y)',
     macros: 'マクロ', macrosWhy: 'VBA マクロを実行します',
     sample: 'サンプルを開く', fresh: '新規',
+    open: '開く', file: 'ファイル', pdfExport: 'エクスポート (PDF)', ready: '準備完了',
+    tabHome: 'ホーム', tabInsert: '挿入', tabView: '表示', tabDev: '開発',
+    gClipboard: 'クリップボード', gFont: 'フォント', gAlign: '配置', gNumber: '数値', gCells: 'セル',
+    gEditing: '編集', gCharts: 'グラフ', gTables: 'テーブル', gWindow: 'ウィンドウ', gCode: 'コード', gAddins: 'アドイン',
+    tCount: 'データの個数', tSum: '合計', tAverage: '平均',
     openFile: '.xlsx / .xlsm を開く', drop: 'ここに .xlsx / .xlsm をドロップ',
     read: 'Oxi が読んだもの', colWidth: '列の幅',
     theCell: '選択中のセル', notDrawn: 'まだ描けていないもの',
@@ -904,18 +964,40 @@ function applyLang() {
     const said = I18N[lang][el.dataset.i18nPlaceholder];
     if (typeof said === 'string') el.placeholder = said;
   }
-  document.getElementById('langEn').className = lang === 'en' ? 'on' : '';
-  document.getElementById('langJa').className = lang === 'ja' ? 'on' : '';
+  document.getElementById('langSel').value = lang;
   markSaved();
   // Two of the controls write their own words, so they are asked again.
   markFrozen();
 }
-for (const picked of ['en', 'ja']) {
-  document.getElementById(picked === 'en' ? 'langEn' : 'langJa').onclick = () => {
-    lang = picked;
-    keepLang(picked);
-    applyLang();
-  };
+document.getElementById('langSel').addEventListener('change', (event) => {
+  lang = event.target.value === 'ja' ? 'ja' : 'en';
+  keepLang(lang);
+  applyLang();
+});
+
+// The ribbon's tabs, and the File menu under the first of them.
+{
+  const fileMenu = document.getElementById('fileMenu');
+  for (const tab of document.querySelectorAll('.rtabs button[data-rib]')) {
+    tab.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('.rtabs button[data-rib]')) {
+        other.classList.toggle('active', other === tab);
+        document.getElementById(other.dataset.rib).style.display = other === tab ? '' : 'none';
+      }
+    });
+  }
+  document.getElementById('ftab').addEventListener('click', (event) => {
+    event.stopPropagation();
+    fileMenu.classList.toggle('show');
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('#fileMenu')) fileMenu.classList.remove('show');
+  });
+  fileMenu.addEventListener('click', (event) => {
+    if (event.target.closest('.fm-item')) fileMenu.classList.remove('show');
+  });
+  document.getElementById('fmSave').addEventListener('click', () => document.getElementById('save').click());
+  document.getElementById('fmPdf').addEventListener('click', () => document.getElementById('pdf').click());
 }
 
 const DESKTOP = document.documentElement.dataset.host === 'desktop';
@@ -959,6 +1041,11 @@ let conditional = new Map();
 // what the screen knows is how an editor quietly throws that away.
 let source = null;
 let fileName = 'workbook.xlsx';
+/** The workbook's name in the title bar, without its extension, as Word shows a document's. */
+function showName() {
+  const box = document.getElementById('docName');
+  if (box) box.textContent = (fileName || '').replace(/\.[^.]+$/, '');
+}
 let macroSourceFileMetadata;
 let macroProjectSource = '';
 let macroSourceBound = false;
@@ -1234,7 +1321,7 @@ function markFrozen() {
   if (!button) return;
   const sheet = sheetNow();
   const on = sheet && ((sheet.frozen_rows || 0) > 0 || (sheet.frozen_cols || 0) > 0);
-  button.textContent = on ? t('unfreeze') : t('freeze');
+  document.getElementById('freezeName').textContent = on ? t('unfreeze') : t('freeze');
   button.title = on ? t('unfreezeWhy') : t('freezeWhy');
 }
 
@@ -3184,7 +3271,6 @@ function describe() {
   tabsBox.appendChild(plus);
   // Redrawing the tabs empties the strip they live in, and the selection's
   // total lives at the far end of that same strip. Put it back.
-  if (countBox) tabsBox.appendChild(countBox);
 }
 
 // ── Sheet tabs: add, rename, delete ─────────────────────────────────────────
@@ -4191,6 +4277,11 @@ function redo() {
   markSteps();
 }
 
+// The Clipboard group does what the cell menu's Cut, Copy and Paste do.
+document.getElementById('xCut').addEventListener('click', () => { focusGrid(); document.execCommand('cut'); });
+document.getElementById('xCopy').addEventListener('click', () => { focusGrid(); document.execCommand('copy'); });
+document.getElementById('xPaste').addEventListener('click', () => pasteFromMenu());
+
 for (const [id, run] of [
   ['freeze', freezeHere],
   ['bold', () => toggle('bold')],
@@ -4458,10 +4549,10 @@ function tally() {
       : undefined;
     if (typeof value === 'number') { numbers++; sum += value; }
   });
-  const parts = [`Count ${held}`];
+  const parts = [`${t('tCount')} ${held}`];
   if (numbers > 0) {
-    parts.unshift(`Sum ${trim(sum)}`);
-    parts.unshift(`Average ${trim(sum / numbers)}`);
+    parts.unshift(`${t('tSum')} ${trim(sum)}`);
+    parts.unshift(`${t('tAverage')} ${trim(sum / numbers)}`);
   }
   countBox.textContent = parts.join('   ');
 }
@@ -5319,7 +5410,7 @@ function markSaved() {
   // work outstanding.
   const needsInitialSave = !/\.(xlsx|xlsm|xltx|xltm)$/i.test(fileName || '');
   saveButton.disabled = macroSaveBusy || (!needsInitialSave && count === 0 && !beyondValues && !macroSourceDirty && !calculationPendingSave() && macroEditRevision === macroSavedEditRevision);
-  saveButton.textContent = count === 0 ? t('save') : t('saveSome')(count);
+  saveButton.title = count === 0 ? t('save') : t('saveSome')(count);
 }
 
 async function save() {
@@ -5335,7 +5426,7 @@ async function save() {
     : getVbaSourceForSave(macroProjectSource) || spreadsheet_vba_source(source, options.projectSourceCodePage) || '';
   macroSaveBusy = true;
   saveButton.disabled = true;
-  saveButton.textContent = t('saving');
+  saveButton.title = t('saving');
   const gridWasInert = sheetBox.inert;
   sheetBox.inert = true;
   const endVbaOperation = macroEditorSettings.beginOperation();
@@ -6343,6 +6434,7 @@ async function open(data, name, modifiedMilliseconds) {
   try {
     source = new Uint8Array(data).slice();
     fileName = name || 'workbook.xlsx';
+    showName();
     const modifiedDate = localFileModificationDate(modifiedMilliseconds);
     macroSourceFileMetadata = modifiedDate === undefined ? undefined
       : {path: 'C:\\' + fileName, value: modifiedDate};
@@ -6498,6 +6590,7 @@ function applyMacroWorkbookView(selection, previous) {
   source = bytes;
   macroSourceFileMetadata = previous?.fileMetadata;
   fileName = selected.name;
+  showName();
   book = selected.workbook;
   macroEditRevision = previous?.editRevision ?? 0;
   macroSavedEditRevision = selected.saved ? macroEditRevision : (previous?.savedEditRevision ?? -1);
@@ -6588,7 +6681,7 @@ function reportMacro(execution) {
 }
 
 function clearClosedMacroWorkbookView() {
-  book = null; source = null; fileName = ''; macroSourceFileMetadata = undefined; shown = 0; geom = null;
+  book = null; source = null; fileName = ''; showName(); macroSourceFileMetadata = undefined; shown = 0; geom = null;
   stretches.clear();
   macroProjectSource = ''; macroSourceBound = false; macroSourceBaseline = '';
   macroSourceDirty = false; macroSourceRevision++;
