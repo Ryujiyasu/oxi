@@ -3620,9 +3620,19 @@ impl<'a> PageLayouter<'a> {
                     // between two tables; Word truth puts it at 242.2 and the next table
                     // at 256.5, Oxi dropped it and the page ran 16pt short). S945 was
                     // derived on a nextPage carrier.
+                    // OXI_CARRIER_AFTER_TEXT (2026-12-09, default ON, opt-out _DISABLE): only
+                    // the TABLE BEFORE gives the carrier its line. After a text line the
+                    // empty carrier rides that line at zero height, whatever follows
+                    // (`_pb_carrier.py` / `_pb_carrier1.py`, 20 arms: before 0 / 12pt, a table
+                    // or a paragraph after, one or two columns -- the mark sits at the end
+                    // of the last text line, and in a balanced 2-column run it is not a
+                    // row). en/reference__01330dfb: the carrier ending the 2-column band
+                    // before the signature table took 24.6pt at the right column's foot, the
+                    // split moved a line left and the table spilled to page 2.
+                    let s1576_next_table = crate::env_flag!("OXI_CARRIER_AFTER_TEXT_DISABLE");
                     let s1576_keep = !crate::env_flag!("OXI_S1576_DISABLE")
                         && para.style.continuous_section_break
-                        && (matches!(page.blocks.get(block_idx + 1), Some(Block::Table(_)))
+                        && ((s1576_next_table && matches!(page.blocks.get(block_idx + 1), Some(Block::Table(_))))
                             // A continuous carrier after a table is also a
                             // real paragraph line, even when text follows it.
                             || block_idx.checked_sub(1).is_some_and(|i|
