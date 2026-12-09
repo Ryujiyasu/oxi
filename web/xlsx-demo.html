@@ -1382,9 +1382,60 @@ function fontOf(style, size) {
   const points = size ?? style?.font_size ?? book?.default_style?.font_size ?? 11;
   const face = faceOf(style);
   const companion = style?.font_name || book?.default_style?.font_name;
-  const fallback = companion && companion !== face ? `"${companion}", ` : '';
+  const faces = [face, ...(companion && companion !== face ? [companion] : [])];
+  // Each face by its own name, so a machine that has it draws with it, and
+  // straight after it the face Oxi ships for it. The stand-in has to sit
+  // right behind its face: anything later loses to the OS, which answers a
+  // name it lacks (游ゴシック on a Mac or under fontconfig) with a face of its
+  // own whose digits are far wider than Excel's advances.
+  const stack = faces.flatMap(name => [name, standInFamily(name)])
+    .filter(Boolean).map(name => `"${name}", `).join('');
   return `${style?.italic ? 'italic ' : ''}${style?.bold ? '700 ' : ''}` +
-    `${Math.round(points * 96 / 72)}px "${face}", ${fallback}"Yu Gothic", sans-serif`;
+    `${Math.round(points * 96 / 72)}px ${stack}"Yu Gothic", sans-serif`;
+}
+
+// A face the machine has not got -- 游ゴシック on a Mac, whose own is called
+// 游ゴシック体, or anything Windows-only on Linux -- would be drawn in the
+// browser's fallback, whose digits are wider than the advances Excel gives
+// them: squeezed to fit, they ran into each other. The engine carries a
+// metric-compatible stand-in for each Office face (OxiGothic with its
+// proportional Latin for 游ゴシック, Carlito for Calibri, …), which goes in
+// under a name of its own so it never shadows the real face.
+const standIns = new Map();
+function standInFamily(face) {
+  if (standIns.has(face)) return standIns.get(face);
+  standIns.set(face, null);
+  loadStandIn(face).then((family) => {
+    if (!family) return;
+    standIns.set(face, family);
+    advances.clear();
+    if (book) requestAnimationFrame(() => paint());
+  }).catch(() => { /* the browser's own fallback stays */ });
+  return null;
+}
+async function loadStandIn(face) {
+  const api = vbaProjectApi;
+  if (typeof api.stand_in_font_program !== 'function') return null;
+  const regular = api.stand_in_font_program(face, false, false);
+  if (!regular) return null;
+  const family = `Oxi stand-in ${face}`;
+  const faces = [new FontFace(family, regular)];
+  // Bold and italic members where the stand-in has them (Carlito does); the
+  // Japanese stand-ins have one, which the browser emboldens or slants.
+  for (const [bold, italic] of [[true, false], [false, true], [true, true]]) {
+    const bytes = api.stand_in_font_program(face, bold, italic);
+    if (bytes && bytes.length !== regular.length) {
+      faces.push(new FontFace(family, bytes,
+        { weight: bold ? '700' : '400', style: italic ? 'italic' : 'normal' }));
+    }
+  }
+  // What the face sets proportionally (游ゴシック's Latin, ＭＳ Ｐゴシック's
+  // Latin and kana) comes from the companion; added last, CSS asks it first.
+  const proportional = api.stand_in_proportional_font_program?.(face);
+  const range = proportional && api.stand_in_proportional_range?.(face);
+  if (range) faces.push(new FontFace(family, proportional, { unicodeRange: range }));
+  for (const one of faces) document.fonts.add(await one.load());
+  return family;
 }
 
 /** Keep measured advances separate from browser shaping for complex scripts. */
