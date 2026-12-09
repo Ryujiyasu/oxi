@@ -1784,6 +1784,7 @@ const shownText = cell => cell.text || '';
 const isNumber = () => false;
 const measurer = () => ({font: '', measureText: text => ({width: text === '0' ? 9 : 13})});
 const advances = new Map();
+const standInFamily = () => null;
 ${lift('faceOf')}
 ${lift('fontOf')}
 ${lift('cellTextMetrics')}
